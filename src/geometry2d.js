@@ -1,0 +1,102 @@
+// คำนวณรูปทรง 2 มิติของแปลน (ใช้ร่วมกันทั้งหน้าจอ SVG และไฟล์ DXF)
+import { pt, rx, ry, wallInfo, onWall, polyArea, polyCenter, rectOf, rectPts, fmt } from './model.js';
+
+// ช่วงผนังทึบ (ตัดช่องเปิดออก) ตามแนวผนัง
+function solidIntervals(L, e, opens) {
+  const cuts = opens.map((o) => [Math.max(0, o.at), Math.min(L, o.at + o.w)]).filter(([a, b]) => b - a > 0.01).sort((a, b) => a[0] - b[0]);
+  const out = [];
+  let s = -e;
+  for (const [a, b] of cuts) {
+    if (a > s + 1e-3) out.push([s, a]);
+    s = Math.max(s, b);
+  }
+  if (L + e > s + 1e-3) out.push([s, L + e]);
+  return out;
+}
+
+const quad = (I, u0, u1, n0, n1) => [onWall(I, u0, n0), onWall(I, u1, n0), onWall(I, u1, n1), onWall(I, u0, n1)];
+
+export function extents(m) {
+  const xs = m.grids.x.map((g) => g.pos), ys = m.grids.y.map((g) => g.pos);
+  const addPts = (pts) => pts.forEach(([x, y]) => { xs.push(x); ys.push(y); });
+  m.rooms.forEach((r) => addPts(r.poly.map((p) => pt(m, p))));
+  [...m.slabs, ...m.ramps, ...m.roofs].forEach((o) => addPts(rectPts(rectOf(m, o))));
+  return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
+}
+
+export function planGeometry(m) {
+  const G = { walls: [], openings: [], rooms: [], grids: [], dims: [], columns: [], railings: [], slabs: [], ramps: [], roofs: [] };
+  const E = extents(m);
+  G.extents = E;
+
+  for (const w of m.walls) {
+    const I = wallInfo(m, w);
+    if (I.L < 0.05) continue;
+    const e = w.t / 2;
+    const opens = m.openings.filter((o) => o.wall === w.id);
+    const parts = solidIntervals(I.L, e, opens).map(([a, b]) => quad(I, a, b, -e, e));
+    G.walls.push({ id: w.id, kind: w.kind, parts, axis: quad(I, 0, I.L, 0, 0).slice(0, 2) });
+
+    for (const o of opens) {
+      const u0 = Math.max(0, o.at), u1 = Math.min(I.L, o.at + o.w);
+      if (u1 - u0 < 0.02) continue;
+      const g = { id: o.id, tag: o.tag, kind: o.kind, wall: w.id, hit: quad(I, u0, u1, -e - 0.12, e + 0.12), rects: [], lines: [], arcs: [] };
+      g.lines.push([onWall(I, u0, -e), onWall(I, u0, e)], [onWall(I, u1, -e), onWall(I, u1, e)]);
+      if (o.kind === 'window') {
+        g.rects.push(quad(I, u0, u1, -e * 0.45, e * 0.45));
+        g.lines.push([onWall(I, u0, 0), onWall(I, u1, 0)]);
+      } else if (o.kind === 'slide') {
+        const mid = (u0 + u1) / 2, th = Math.min(0.04, e * 0.5);
+        g.rects.push(quad(I, u0, mid + 0.05, -e / 3 - th / 2, -e / 3 + th / 2));
+        g.rects.push(quad(I, mid - 0.05, u1, e / 3 - th / 2, e / 3 + th / 2));
+      } else {
+        const side = o.side >= 0 ? 1 : -1;
+        const uh = o.hinge === 'end' ? u1 : u0, uj = o.hinge === 'end' ? u0 : u1;
+        const H = onWall(I, uh, side * e), J = onWall(I, uj, side * e);
+        const width = u1 - u0;
+        const L = [H[0] + I.nx * side * width, H[1] + I.ny * side * width];
+        g.lines.push([H, L]);
+        g.arcs.push({ c: H, r: width, from: L, to: J });
+      }
+      g.tagAt = onWall(I, (u0 + u1) / 2, (o.side >= 0 ? -1 : 1) * (e + 0.28));
+      G.openings.push(g);
+    }
+  }
+
+  for (const r of m.rooms) {
+    const pts = r.poly.map((p) => pt(m, p));
+    G.rooms.push({ id: r.id, name: r.name, pts, area: polyArea(pts), level: r.level, finish: r.finish, center: polyCenter(pts) });
+  }
+  for (const s of m.slabs) G.slabs.push({ id: s.id, pts: rectPts(rectOf(m, s)) });
+  for (const rp of m.ramps) {
+    const b = rectOf(m, rp);
+    const ax = rx(m, rp.x0), bx = rx(m, rp.x1), yMid = (b.y0 + b.y1) / 2;
+    const run = Math.abs(bx - ax), rise = Math.abs(rp.h0 - rp.h1);
+    const up = rp.h0 > rp.h1 ? [[bx, yMid], [ax, yMid]] : [[ax, yMid], [bx, yMid]];
+    G.ramps.push({ id: rp.id, pts: rectPts(b), arrow: up, text: rise > 0 ? `ลาด 1:${(run / rise).toFixed(1)}` : 'ราบ' });
+  }
+  for (const c of m.columns) {
+    const [x, y] = pt(m, c.at), h = c.size / 2;
+    G.columns.push({ id: c.id, pts: rectPts({ x0: x - h, x1: x + h, y0: y - h, y1: y + h }) });
+  }
+  for (const r of m.railings) G.railings.push({ id: r.id, pts: r.pts.map((p) => pt(m, p)) });
+  for (const r of m.roofs) G.roofs.push({ id: r.id, pts: rectPts(rectOf(m, r)) });
+
+  // เส้นกริด + วงกลมชื่อกริด
+  const dimTop = E.y1 + 0.9, dimTop2 = E.y1 + 1.5, bubTop = E.y1 + 2.4;
+  const dimLeft = E.x0 - 0.9, dimLeft2 = E.x0 - 1.5, bubLeft = E.x0 - 2.4;
+  for (const g of m.grids.x) G.grids.push({ axis: 'x', id: g.id, line: [[g.pos, E.y0 - 0.6], [g.pos, bubTop - 0.42]], bubble: [g.pos, bubTop] });
+  for (const g of m.grids.y) G.grids.push({ axis: 'y', id: g.id, line: [[bubLeft + 0.42, g.pos], [E.x1 + 0.6, g.pos]], bubble: [bubLeft, g.pos] });
+
+  // เส้นบอกระยะระหว่างกริด
+  const xs = [...m.grids.x].sort((a, b) => a.pos - b.pos), ys = [...m.grids.y].sort((a, b) => a.pos - b.pos);
+  const dimH = (a, b, y) => G.dims.push({ a: [a, y], b: [b, y], text: fmt(b - a), at: [(a + b) / 2, y + 0.12], rot: 0 });
+  const dimV = (a, b, x) => G.dims.push({ a: [x, a], b: [x, b], text: fmt(b - a), at: [x - 0.12, (a + b) / 2], rot: 90 });
+  for (let i = 1; i < xs.length; i++) dimH(xs[i - 1].pos, xs[i].pos, dimTop);
+  if (xs.length > 2) dimH(xs[0].pos, xs[xs.length - 1].pos, dimTop2);
+  for (let i = 1; i < ys.length; i++) dimV(ys[i - 1].pos, ys[i].pos, dimLeft);
+  if (ys.length > 2) dimV(ys[0].pos, ys[ys.length - 1].pos, dimLeft2);
+
+  G.frame = { x0: bubLeft - 0.8, x1: E.x1 + 1.2, y0: E.y0 - 1.6, y1: bubTop + 0.8 };
+  return G;
+}
