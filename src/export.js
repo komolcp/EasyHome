@@ -19,7 +19,7 @@ export const fileBase = (m) => (m.name || 'house').replace(/[\\/:*?"<>|\s]+/g, '
 
 // ---------- JSON ----------
 export function exportJSON(m, log) {
-  const data = { ...m, revisions: log };
+  const data = { ...m, ...(cat(m).custom ? { houseText: cat(m).text } : {}), revisions: log };
   download(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }), `${fileBase(m)}_${stamp()}.json`);
 }
 
@@ -99,7 +99,7 @@ export function makeDXF(m, log = []) {
     text('A-TEXT', [r.center[0], r.center[1] + 0.1], 0.28, r.name);
     text('A-TEXT', [r.center[0], r.center[1] - 0.3], 0.18, `${r.area.toFixed(2)} ตร.ม.  +${fmt(r.level)}`);
   }
-  for (const r of G.roofs) poly('A-ROOF', r.pts, 'DASHED');
+  for (const r of G.roofs) r.edges ? r.edges.forEach(([a, b]) => line('A-ROOF', a, b, 'DASHED')) : poly('A-ROOF', r.pts, 'DASHED');
   for (const st of G.stairs) { st.treads.forEach((t) => poly('A-SLAB', t)); line('A-SLAB', st.arrow[0], st.arrow[1]); text('A-SLAB', [st.arrow[0][0], st.arrow[0][1] - 0.3], 0.16, st.text); }
   for (const c of G.columns) poly('A-COLS', c.pts);
   for (const r of G.railings) polyline('A-RAIL', r.pts);

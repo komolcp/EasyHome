@@ -43,7 +43,7 @@ const kgm = (d) => (d * d) / 162;
 export function quantities(m) {
   const { FOOTINGS, COLUMNS, BEAMS, SLABS, STEEL, FOOTING_BOTTOM, lean } = cat(m);
   const s = m.structure, steel = { RB6: 0, RB9: 0, DB12: 0, DB16: 0, DB20: 0 };
-  const bar = (d, L) => { steel[(d >= 12 ? 'DB' : 'RB') + d] += kgm(d) * L; };
+  const bar = (d, L) => { const k = (d >= 12 ? 'DB' : 'RB') + d; steel[k] = (steel[k] || 0) + kgm(d) * L; };
   const V = { footing: 0, column: 0, beam: 0, slab: 0, lean: 0 };
   let piles = 0, plank = 0, form = 0;
   for (const f of s.footings) {
@@ -102,6 +102,7 @@ const spanName = (m, b) => {
   return `${g(b.a[0])}/${g(b.a[1])} ถึง ${g(b.b[0])}/${g(b.b[1])}`;
 };
 export function structuralReview(m) {
+  const C = cat(m); if (C.custom && !C.parts.struct) return []; // ไม่มีข้อมูลโครงสร้างให้เทียบ
   const base = defaultHouse(m.houseId), out = [], bs = base.structure, s = m.structure;
   const push = (text, kind, id) => out.push({ level: 'bad', text, kind, id });
   for (const b of s.beams) {
@@ -181,7 +182,7 @@ export function permitChecks(m) {
   add('ที่ว่างปราศจากสิ่งปกคลุม', '≥ 30% ของพื้นที่ชั้นที่มากที่สุด', `${(land - cov).toFixed(1)} ตร.ม. (${((100 * (land - cov)) / area).toFixed(0)}%)`, land - cov >= 0.3 * area, 'หลักเกณฑ์ผังบริเวณ ข้อ 4');
   const mh = m.sanitary.pipes.filter((p) => p.t === 'D').flatMap((p) => { const q = p.pts.map((x) => pt(m, x)); return q.slice(1).map((b, i) => Math.hypot(b[0] - q[i][0], b[1] - q[i][1])); });
   if (mh.length) add('ระยะบ่อพักท่อระบายน้ำ', '≤ 12 ม.', `มากสุด ${fmt(Math.max(...mh))} ม.`, Math.max(...mh) <= 12.005, 'หลักเกณฑ์ผังบริเวณ ข้อ 3');
-  add('ความลาดท่อระบายน้ำรอบบ้าน', '≥ 1:200', cat(m).drain.value, cat(m).drain.ok, 'หลักเกณฑ์ผังบริเวณ ข้อ 3');
+  if (cat(m).drain) add('ความลาดท่อระบายน้ำรอบบ้าน', '≥ 1:200', cat(m).drain.value, cat(m).drain.ok, 'หลักเกณฑ์ผังบริเวณ ข้อ 3');
   for (const r of m.rooms.filter((r) => r.name.includes('นอน'))) {
     const p = r.poly.map((q) => pt(m, q)), xs = p.map((q) => q[0]), ys = p.map((q) => q[1]);
     const A = polyArea(p), W = Math.min(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));

@@ -1,16 +1,28 @@
 // ทะเบียนบ้าน: ข้อมูลแบบ ตารางโครงสร้าง และรายการวัสดุของแต่ละหลังอยู่ใน src/houses/
 import { araya1 } from './houses/araya1.js';
 import { thai5 } from './houses/thai5.js';
+import { parseHouse } from './importer.js';
 
 export const HOUSES = { araya1, thai5 };
 // ตารางของบ้านที่โมเดลนี้มาจาก (ไฟล์รุ่นเก่าที่ไม่มี houseId คือบ้านอารยสถาปัตย์ 1)
 export const cat = (m) => HOUSES[m?.houseId] || araya1;
+// บ้านที่นำเข้าจากข้อความ: เก็บข้อความไว้ในเบราว์เซอร์ แล้วสร้างตารางใหม่ทุกครั้งที่เปิด
+export const isCustomId = (id) => /^u[a-z0-9]{4,20}$/.test(id || '');
+export function registerCustom(id, text) {
+  if (!isCustomId(id)) throw new Error('รหัสบ้านนำเข้าไม่ถูกต้อง');
+  const r = parseHouse(text, id);
+  if (!r.def) throw new Error(r.fatal);
+  HOUSES[id] = r.def;
+  return r;
+}
 export const defaultHouse = (id = 'araya1') => (HOUSES[id] || araya1).create();
 
 // ตรวจไฟล์ที่เปิดเข้ามา และเติมส่วนที่ขาด
 export function normalize(m) {
+  const own = m?.houseText; if (m) delete m.houseText;
   if (!m || !m.grids || !Array.isArray(m.walls)) throw new Error('ไม่ใช่ไฟล์แบบบ้านของโปรแกรมนี้');
-  if (m.houseId && !HOUSES[m.houseId]) throw new Error(`ไม่รู้จักแบบบ้าน "${m.houseId}" (ไฟล์มาจากโปรแกรมรุ่นใหม่กว่า?)`);
+  if (own && isCustomId(m.houseId) && !HOUSES[m.houseId]) registerCustom(m.houseId, String(own));
+  if (m.houseId && !Object.hasOwn(HOUSES, m.houseId)) throw new Error(`ไม่รู้จักแบบบ้าน "${m.houseId}" (ไฟล์มาจากโปรแกรมรุ่นใหม่กว่า?)`);
   m.houseId ??= 'araya1';
   for (const k of ['openings', 'rooms', 'slabs', 'ramps', 'stairs', 'columns', 'porchFrames', 'railings', 'roofs']) m[k] = m[k] || [];
   m.floorLevel ??= 0.4;

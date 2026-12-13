@@ -23,16 +23,20 @@
       <button id="undo" title="Ctrl+Z">↶ เลิกทำ</button>
       <button id="redo" title="Ctrl+Y">↷ ทำซ้ำ</button>
       <span class="sep"></span>
+      <button id="aiImport" class="primary" title="เปิดไฟล์ PDF แบบบ้าน แล้วให้ AI ถอดแบบ">นำเข้าแบบบ้าน (PDF)</button>
+      <button id="aiEdit" hidden>แก้ข้อมูลนำเข้า</button>
       <button id="openJson">เปิดไฟล์งาน</button>
       <button id="saveJson">บันทึกไฟล์งาน</button>
       <input type="file" id="fileIn" accept=".json,application/json" hidden>
       <span class="sep"></span>
+      <button id="check" title="ตรวจความผิดพลาดของแบบ">ตรวจแบบ <span id="checkN" class="badge"></span></button>
       <span class="lbl">ส่งแบบกลับ:</span>
       <button id="exSet" class="primary" title="พิมพ์หรือบันทึกเป็น PDF ขนาด A3">ชุดแบบก่อสร้าง A3</button>
       <button id="exPDF">แปลนแผ่นเดียว</button>
       <button id="exDXF" class="primary">DXF (AutoCAD)</button>
       <button id="exSVG">SVG</button>
       <button id="exGLB">3D (.glb)</button>
+      <button id="exCost" class="primary" title="ถอดปริมาณ ประมาณราคา และส่งออก .xls">ประมาณราคา (.xls)</button>
       <span class="sep"></span>
       <button id="reset">กลับเป็นแบบเดิม</button>
     </div>
@@ -94,7 +98,9 @@
       </details>
     </aside>
   </main>
-  <div id="toast"></div>
+  <dialog id="imp"></dialog>
+  <dialog id="cost"></dialog>
+  <div id="toast" popover="manual"></div>
   <script type="module" src="src/app.js"></script>
 </body>
 </html>

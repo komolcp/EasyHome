@@ -1,5 +1,5 @@
 // คำนวณรูปทรง 2 มิติของแปลน (ใช้ร่วมกันทั้งหน้าจอ SVG และไฟล์ DXF)
-import { pt, rx, ry, wallInfo, onWall, polyArea, polyCenter, rectOf, rectPts, fmt, roofPolys, stairTreads } from './model.js';
+import { pt, rx, ry, wallInfo, onWall, polyArea, polyCenter, rectOf, rectPts, fmt, roofPolys, roofEdges, stairTreads } from './model.js';
 
 // ช่วงผนังทึบ (ตัดช่องเปิดออก) ตามแนวผนัง
 function solidIntervals(L, ea, eb, opens) {
@@ -22,6 +22,7 @@ const isHigh = (o) => o.kind === 'vent' && o.sill > 1.8;
 export function extents(m) {
   const xs = m.grids.x.map((g) => g.pos), ys = m.grids.y.map((g) => g.pos);
   const addPts = (pts) => pts.forEach(([x, y]) => { xs.push(x); ys.push(y); });
+  if (m.pad) for (const l of [xs, ys]) l.push(Math.min(...l) - m.pad, Math.max(...l) + m.pad); // เว้นที่ให้เส้นระยะช่องเปิด
   m.rooms.forEach((r) => addPts(r.poly.map((p) => pt(m, p))));
   [...m.slabs, ...m.ramps, ...m.roofs].forEach((o) => addPts(rectPts(rectOf(m, o))));
   (m.stairs || []).forEach((s) => stairTreads(m, s).forEach((t) => addPts(rectPts(t))));
@@ -90,7 +91,8 @@ export function planGeometry(m) {
     G.columns.push({ id: c.id, pts: rectPts({ x0: x - h, x1: x + h, y0: y - h, y1: y + h }) });
   }
   for (const r of m.railings) G.railings.push({ id: r.id, pts: r.pts.map((p) => pt(m, p)) });
-  for (const r of m.roofs) for (const p of roofPolys(m, r)) G.roofs.push({ id: r.id, pts: p });
+  const edges = m.roofs.some((r) => r.split) ? roofEdges(m) : [];
+  for (const r of m.roofs) for (const [i, p] of roofPolys(m, r).entries()) G.roofs.push({ id: r.id, pts: p, ...(r.split ? { edges: i ? [] : edges.filter((e) => e.r === r.id).map((e) => [e.a, e.b]) } : {}) });
   G.stairs = (m.stairs || []).map((s) => {
     const t = stairTreads(m, s), x = (t[0].x0 + t[0].x1) / 2, dn = s.dir < 0;
     return { id: s.id, treads: t.map(rectPts), arrow: [[x, dn ? t.at(-1).y0 : t.at(-1).y1], [x, dn ? t[0].y1 : t[0].y0]], text: `ขึ้น ${s.n} ขั้น` };

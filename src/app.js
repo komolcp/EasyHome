@@ -1,7 +1,10 @@
 import {
   clone, wallInfo, snap, fmt, rx, ry, refNear, refsOnAxis, moveAlignment, nextId, KIND_LABEL,
 } from './model.js';
-import { HOUSES, cat, defaultHouse, normalize } from './catalog.js';
+import { HOUSES, cat, defaultHouse, normalize, registerCustom, isCustomId } from './catalog.js';
+import { setupImport } from './importui.js';
+import { setupCost } from './costui.js';
+import { allChecks, designReview } from './review.js';
 import { House3D } from './scene3d.js';
 import { Plan2D } from './plan2d.js';
 import { planGeometry } from './geometry2d.js';
@@ -15,6 +18,11 @@ import { openSheetSet } from './sheets.js';
 const keyOf = (id) => (id === 'araya1' ? 'home_project.v1' : `home_project.v1.${id}`), CURRENT = 'home_project.current';
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+
+// บ้านที่นำเข้าเอง: เก็บเฉพาะข้อความย่อ
+const CUSTOM = 'home_project.custom';
+const customTexts = () => { try { return JSON.parse(localStorage.getItem(CUSTOM)) || {}; } catch { return {}; } };
+for (const [id, text] of Object.entries(customTexts())) try { registerCustom(id, text); } catch (e) { console.warn('เปิดบ้านนำเข้าไม่ได้', id, e.message); }
 
 const S = { model: null, log: [], sel: null, undo: [], redo: [] };
 function loadHouse(id) {
@@ -237,12 +245,15 @@ const PROJECT = { owner: 'เจ้าของอาคาร', location: 'ส�
 const open = new Set();
 function reviewHTML(m) {
   const rev = structuralReview(m), chk = permitChecks(m), bad = chk.filter((c) => !c.ok), q = quantities(m), S0 = m.site, { ORIGINAL_BOQ, structNo, steelGroups, STEEL } = cat(m);
-  const steel0 = steelGroups ? steelGroups.reduce((a, g) => a + g[2], 0) : Object.keys(STEEL).reduce((a, k) => a + ORIGINAL_BOQ[k], 0);
+  const steel0 = steelGroups ? steelGroups.reduce((a, g) => a + g[2], 0) : Object.keys(STEEL).reduce((a, k) => a + (ORIGINAL_BOQ[k] || 0), 0) || undefined;
   const sec = (id, title, body) => `<details data-sec="${id}" ${open.has(id) ? 'open' : ''}><summary>${title}</summary>${body}</details>`;
   const badge = (n) => `<span class="badge ${n ? 'bad' : ''}">${n || '✓'}</span>`;
   const num = (path, label, v, step) => `<label class="f"><span>${label}</span><input data-root="1" data-f="${path}" data-t="num" type="number" step="${step}" value="${v}"></label>`;
-  const cmp = (n, v, o, u) => `<tr><td>${n}</td><td>${v}</td><td>${o} ${u}</td></tr>`;
-  return sec('rev', `ต้องให้วิศวกรตรวจ ${badge(rev.length)}`, rev.length ? rev.map((r) => `<div class="chk bad" ${r.kind ? `data-pick="${r.kind}:${r.id}"` : ''}>${esc(r.text)}</div>`).join('') : `<p class="note">โครงสร้างตรงกับแบบต้นฉบับ ${structNo} ยังไม่มีส่วนที่เปลี่ยน</p>`)
+  const cmp = (n, v, o, u) => `<tr><td>${n}</td><td>${v}</td><td>${o === undefined ? '-' : `${o} ${u}`}</td></tr>`;
+  const C = cat(m), noStruct = C.custom && !C.parts.struct;
+  const err = designReview(m), nb = err.filter((c) => c.level === 'bad').length;
+  return sec('err', `ตรวจความผิดพลาดของแบบ <span class="badge ${nb ? 'bad' : ''}">${err.length ? `ผิด ${nb} · ควรตรวจ ${err.length - nb}` : '✓'}</span>`, (err.length ? err.map((c) => `<div class="chk ${c.level}" ${c.kind ? `data-pick="${c.kind}:${c.id}"` : ''}>${c.level === 'bad' ? '✗' : '⚠'} <small>${c.cat}</small> ${esc(c.text)}</div>`).join('') : '<p class="chk ok">✓ ไม่พบข้อผิดพลาดตามเกณฑ์ที่โปรแกรมตรวจได้</p>') + '<p class="note">กดรายการเพื่อดูจุดในแบบ เป็นเกณฑ์เบื้องต้น ไม่แทนการตรวจของวิศวกรหรือสถาปนิก</p>')
+    + (C.ask?.length ? sec('ask', `AI อ่านไม่แน่ใจ ${badge(C.ask.length)}`, C.ask.map((s) => `<div class="chk bad">${esc(s)}</div>`).join('')) : '') + sec('rev', `ต้องให้วิศวกรตรวจ ${badge(rev.length)}`, rev.length ? rev.map((r) => `<div class="chk bad" ${r.kind ? `data-pick="${r.kind}:${r.id}"` : ''}>${esc(r.text)}</div>`).join('') : `<p class="note">${noStruct ? 'ยังไม่ได้นำเข้าข้อมูลโครงสร้าง จึงตรวจไม่ได้' : `โครงสร้างตรงกับแบบต้นฉบับ ${esc(structNo)} ยังไม่มีส่วนที่เปลี่ยน`}</p>`)
     + sec('chk', `เกณฑ์ขออนุญาตเบื้องต้น ${badge(bad.length)}`, chk.map((c) => `<div class="chk ${c.ok ? 'ok' : 'bad'}">${c.ok ? '✓' : '✗'} ${esc(c.name)}: ${esc(c.value)} <span class="note">(เกณฑ์ ${esc(c.rule)})</span></div>`).join('') + '<p class="note">ใช้ตรวจเบื้องต้น ต้องยืนยันกับกฎหมายฉบับปัจจุบันและข้อบัญญัติท้องถิ่น</p>')
     + sec('site', 'ที่ดิน ทิศ และฐานราก', `<label class="f"><span>ชนิดฐานราก</span><select data-root="1" data-f="structure.foundation" data-t="text"><option value="pile" ${m.structure.foundation === 'pile' ? 'selected' : ''}>เสาเข็ม (ดินรับได้ ≤ 6 ตัน/ตร.ม.)</option><option value="spread" ${m.structure.foundation === 'spread' ? 'selected' : ''}>ฐานแผ่ (ดินรับได้ > 6 ตัน/ตร.ม.)</option></select></label>`
       + num('site.north', 'แกนหลังบ้านหันไปทาง (องศา, 0=เหนือ)', S0.north, 5) + num('site.lat', 'ละติจูด', S0.lat, 0.01) + num('site.lon', 'ลองจิจูด', S0.lon, 0.01)
@@ -331,6 +342,9 @@ $('#props').addEventListener('click', (e) => {
   const pick = e.target.closest('[data-pick]');
   if (pick) {
     const [kind, id] = pick.dataset.pick.split(':');
+    // สลับแปลนไปงานที่แสดงของชิ้นนั้น
+    const o = findSel({ kind, id }), d = !o ? null : kind === 'footing' ? 'found' : kind === 'beam' ? (o.level === 'roof' ? 'roofbeam' : 'floor') : kind === 'device' ? (['down', 'batten', 'wall', 'sw', 'photo'].includes(o.t) ? 'light' : 'power') : ['wall', 'opening', 'room', 'roof'].includes(kind) ? 'arch' : null;
+    if (d && plan.opts.disc !== d) { $('#disc').value = d; $('#disc').onchange({ target: $('#disc') }); }
     S.sel = { kind, id };
     return refresh();
   }
@@ -369,18 +383,21 @@ function refresh() {
   renderPanel();
   renderLog();
   $('#house').value = S.model.houseId;
+  $('#aiEdit').hidden = !cat(S.model).custom;
   const noHvac = cat(S.model).noHvac;
   $('#disc option[value="hvac"]').hidden = $('[data-ly="hvac"]').parentElement.hidden = !!noHvac;
   $('#docName').textContent = S.model.name === cat(S.model).name ? '' : S.model.name;
+  { const n = allChecks(S.model), bad = n.some((c) => c.level === 'bad'); $('#checkN').textContent = n.length || '✓'; $('#checkN').className = `badge ${bad ? 'bad' : ''}`; }
   $('#undo').disabled = !S.undo.length;
   $('#redo').disabled = !S.redo.length;
 }
 
 $('#disc').innerHTML = Object.entries(DISCIPLINES).map(([k, l]) => `<option value="${k}">${l}</option>`).join('');
 // ---------------- เลือกบ้าน ----------------
-$('#house').innerHTML = Object.values(HOUSES).map((h) => `<option value="${h.id}">${esc(h.label)}</option>`).join('');
-$('#house').onchange = (e) => {
-  loadHouse(e.target.value);
+const listHouses = () => { $('#house').innerHTML = Object.values(HOUSES).map((h) => `<option value="${h.id}">${esc(h.label)}</option>`).join(''); };
+listHouses();
+const openHouse = (id) => {
+  loadHouse(id);
   localStorage.setItem(CURRENT, S.model.houseId);
   if (cat(S.model).noHvac && plan.opts.disc === 'hvac') { $('#disc').value = 'arch'; $('#disc').onchange({ target: $('#disc') }); }
   three.framed = false;
@@ -389,10 +406,42 @@ $('#house').onchange = (e) => {
   toast(`เปิด${S.model.name}${S.log.length ? ` (มีงานที่แก้ไว้ ${S.log.length} รายการ)` : ''}`);
 };
 
+$('#house').onchange = (e) => openHouse(e.target.value);
+
+// ---------------- นำเข้าบ้านด้วย AI ----------------
+const openImport = setupImport({
+  dialog: $('#imp'), toast, current: () => cat(S.model),
+  build(text, id) {
+    if (id && S.log.length && !confirm(`บ้านนี้มีงานที่แก้ในโปรแกรม ${S.log.length} รายการ ซึ่งจะหายไปเมื่อใช้ข้อมูลใหม่ ทำต่อหรือไม่?`)) return false;
+    const nid = id || 'u' + Date.now().toString(36);
+    try {
+      localStorage.setItem(CUSTOM, JSON.stringify({ ...customTexts(), [nid]: text }));
+      registerCustom(nid, text);
+    } catch (e) { alert('สร้างบ้านไม่ได้: ' + e.message); return false; }
+    localStorage.removeItem(keyOf(nid));
+    listHouses();
+    openHouse(nid);
+    return true;
+  },
+  remove(id) {
+    const all = customTexts(); delete all[id];
+    localStorage.setItem(CUSTOM, JSON.stringify(all)); localStorage.removeItem(keyOf(id)); localStorage.removeItem(`home_project.cost.${id}`);
+    delete HOUSES[id];
+    listHouses();
+    openHouse('araya1');
+  },
+});
+$('#aiImport').onclick = () => openImport(false);
+$('#aiEdit').onclick = () => openImport(true);
+
+$('#exCost').onclick = setupCost({ dialog: $('#cost'), toast: (t) => toast(t), model: () => S.model });
+$('#check').onclick = () => { for (const k of ['err', 'ask', 'rev', 'chk']) open.add(k); S.sel = null; refresh(); document.querySelector('[data-sec="err"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+
 let toastTimer;
 function toast(msg) {
   const t = $('#toast');
   t.textContent = msg;
+  if (t.showPopover) { if (t.matches(':popover-open')) t.hidePopover(); t.showPopover(); } // อยู่เหนือหน้าต่างนำเข้า
   t.classList.add('show');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => t.classList.remove('show'), 2600);
@@ -419,6 +468,10 @@ $('#fileIn').onchange = async (e) => {
   if (!f) return;
   try {
     const data = JSON.parse(await f.text());
+    if (data.houseText && isCustomId(data.houseId)) { // บ้านที่นำเข้าจากเครื่องอื่น หรือข้อมูลนำเข้าไม่ตรงกัน
+      if (HOUSES[data.houseId] && HOUSES[data.houseId].text !== data.houseText) data.houseId = 'u' + Date.now().toString(36);
+      if (!HOUSES[data.houseId]) { registerCustom(data.houseId, String(data.houseText)); localStorage.setItem(CUSTOM, JSON.stringify({ ...customTexts(), [data.houseId]: String(data.houseText) })); listHouses(); }
+    }
     // ไฟล์ของบ้านอีกหลัง: สลับไปบ้านนั้นก่อน งานที่แก้ไว้เดิมของบ้านนั้นจึงย้อนกลับได้ด้วยเลิกทำ
     if (HOUSES[data.houseId || 'araya1'] && (data.houseId || 'araya1') !== S.model.houseId) loadHouse(data.houseId || 'araya1');
     const before = state();

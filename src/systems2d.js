@@ -1,5 +1,5 @@
 // แบบ 2 มิติของโครงสร้างและงานระบบ เป็นรายการเส้น/วง/ข้อความกลาง ใช้ร่วมกันทั้งหน้าจอ ชุดแบบ A3 และ DXF
-import { pt, rx, ry, rectOf, rectPts, fmt, polyCenter, roofPolys } from './model.js';
+import { pt, rx, ry, rectOf, rectPts, fmt, polyCenter, roofPolys, roofEdges } from './model.js';
 import { roofSteel } from './engineering.js';
 import { cat } from './catalog.js';
 
@@ -40,7 +40,7 @@ function foundation(m) {
       const [x, y] = [c[0] + p[0], c[1] + p[1]];
       g.push(ci('S-PILE', [x, y], 0.075, { w: 0.8, c: '#555' }), pl('S-PILE', [[x - 0.12, y], [x + 0.12, y]], { w: 0.6, c: '#555' }), pl('S-PILE', [[x, y - 0.12], [x, y + 0.12]], { w: 0.6, c: '#555' }));
     }
-    g.push(tx('S-TEXT', [c[0], c[1] + F.d / 2 + 0.1], F.noCol ? f.type : `C1,${F.alias || f.type}`, 0.22, { bold: true }));
+    g.push(tx('S-TEXT', [c[0], c[1] + F.d / 2 + 0.1], F.noCol ? f.type : `${cat(m).custom ? s.posts.find((p) => Math.hypot(pt(m, p.at)[0] - c[0], pt(m, p.at)[1] - c[1]) < 0.3)?.type ?? '-' : 'C1'},${F.alias || f.type}`, 0.22, { bold: true }));
     out.push(...tag({ kind: 'footing', id: f.id }, g));
   }
   return [...out, ...columns(m, 'S-COLS')];
@@ -86,7 +86,7 @@ function rafterPlan(m) {
   const out = [], { STEEL } = cat(m);
   for (const r of m.roofs) {
     const ps = roofPolys(m, r);
-    for (const q of ps) out.push(pl('S-STEL', q, { close: true, w: 0.6, dash: '8 4', c: '#777' }));
+    if (!r.split) for (const q of ps) out.push(pl('S-STEL', q, { close: true, w: 0.6, dash: '8 4', c: '#777' }));
     if (r.pieces) { if (ps[0]) { const c = polyCenter(ps[0]), i = r.rise[1] === 'x' ? 1 : 0; if ([...m.grids.x, ...m.grids.y].some((g) => m.grids[i ? 'y' : 'x'].includes(g) && Math.abs(g.pos - c[i]) < 0.5)) c[i] -= 1.2; out.push(...slopeMark(r, c)); } continue; }
     const b = rectOf(m, r);
     const c = [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2 + (r.rise.endsWith('y') ? 0 : 0.9)], d = { '+x': [-1, 0], '-x': [1, 0], '+y': [0, -1], '-y': [0, 1] }[r.rise], n = [-d[1], d[0]], a = r.rise.endsWith('y') ? 0.35 : 0.7;
@@ -94,6 +94,7 @@ function rafterPlan(m) {
     out.push(pl('S-TEXT', [[c[0] - d[0] * a, c[1] - d[1] * a], tip], { w: 1.2 }), pl('S-TEXT', [[tip[0] - d[0] * 0.2 + n[0] * 0.1, tip[1] - d[1] * 0.2 + n[1] * 0.1], tip, [tip[0] - d[0] * 0.2 - n[0] * 0.1, tip[1] - d[1] * 0.2 - n[1] * 0.1]], { w: 1.2 }));
     out.push(tx('S-TEXT', [c[0] + (r.rise.endsWith('y') ? 0.9 : 0), c[1] + (r.rise.endsWith('y') ? -0.07 : 0.15)], `SLOPE ${r.pitch}°`, 0.2));
   }
+  if (m.roofs.some((r) => r.split)) for (const e of roofEdges(m)) if (m.roofs.find((r) => r.id === e.r).split) out.push(pl('S-STEL', [e.a, e.b], { w: 0.6, dash: '8 4', c: '#777' }));
   for (const t of roofSteel(m)) {
     const D = STEEL[t.type].draw;
     if (D === 'tie' || D === 'post') continue;

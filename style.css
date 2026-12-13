@@ -105,3 +105,50 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: 1.1fr 1fr 3
   .logbox { flex: none; max-height: none; overflow: visible; }
 }
 [hidden] { display: none !important; }
+
+/* หน้าต่างนำเข้าบ้านด้วย AI */
+#imp { width: min(1240px, 96vw); height: min(860px, 94vh); padding: 0; border: 0; border-radius: 10px; color: inherit; overflow: hidden; }
+#imp[open] { display: flex; flex-direction: column; }
+#imp::backdrop { background: rgba(16, 32, 42, .55); }
+.imp-head { display: flex; justify-content: space-between; align-items: center; padding: 8px 14px; background: #1d3a4a; color: #fff; font-size: 16px; }
+.imp-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 370px 1fr; }
+.imp-side { overflow: auto; padding: 4px 14px 14px; border-right: 1px solid #d5dbe1; }
+.imp-side h4 { margin: 12px 0 4px; } .imp-side p { margin: 4px 0; }
+.imp-part { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid #edf0f3; }
+.imp-part button { white-space: nowrap; } .imp-part.done b { color: #1f6f5c; }
+#impIssues { margin-bottom: 8px; } #impIssues button.chk { color: #8a5a00; } #impIssues button.chk.bad { color: #b42318; }
+.imp-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.imp-ed { flex: 1; display: flex; min-height: 0; }
+#impNo, #impText { margin: 0; font: 13px/18px Consolas, "Cascadia Mono", Sarabun, monospace; padding: 8px; }
+#impNo { width: 46px; text-align: right; color: #8795a1; background: #f4f6f8; overflow: hidden; }
+#impText { flex: 1; border: 0; outline: 0; resize: none; min-width: 0; white-space: pre; }
+.imp-foot { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px 12px; border-top: 1px solid #d5dbe1; } .grow { flex: 1; }
+#toast[popover] { inset: auto auto 24px 50%; margin: 0; border: 0; }
+@media (max-width: 800px) { .imp-body { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); } .imp-side { border-right: 0; border-bottom: 1px solid #d5dbe1; } }
+.chk.warn { color: #8a5a00; } .chk small { color: #66737f; } .chk[data-pick] { cursor: pointer; } .chk[data-pick]:hover { text-decoration: underline; }
+
+/* ประมาณราคา */
+#cost { width: min(1080px, 96vw); height: min(860px, 94vh); padding: 0; border: 0; border-radius: 10px; color: inherit; overflow: hidden; }
+#cost[open] { display: flex; flex-direction: column; } #cost::backdrop { background: rgba(16, 32, 42, .55); }
+.cost-sum { display: flex; flex-wrap: wrap; gap: 8px 28px; padding: 10px 14px; border-bottom: 1px solid #d5dbe1; }
+.cost-sum span, .cost-sum small { display: block; color: #4b5763; font-size: 12.5px; } .cost-sum b { font-size: 17px; } .cost-sum .big b { font-size: 21px; color: #1f6f5c; } .cost-sum input { width: 86px; padding: 2px 4px; }
+.cost-warn { margin: 0; padding: 6px 14px; background: #fff4e0; color: #8a5a00; }
+.cost-scroll { flex: 1; min-height: 0; overflow: auto; padding: 0 14px 10px; }
+.cost-scroll table { width: 100%; min-width: 640px; border-collapse: collapse; font-size: 13px; } .cost-scroll th { position: sticky; top: 0; background: #f4f6f8; text-align: left; padding: 6px 4px; z-index: 1; }
+.cost-scroll td { padding: 3px 4px; border-bottom: 1px solid #edf0f3; } .cost-scroll td small { display: block; color: #66737f; } .cost-scroll .n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cost-scroll tr.g td { background: #e6f0ee; font-weight: 600; } .cost-scroll input { width: 92px; text-align: right; border: 1px solid #c9d1da; border-radius: 4px; padding: 2px 4px; }
+.cost-scroll input.est { background: #ffe7c7; } .cost-scroll input.own { background: #dcecff; }
+
+/* แผ่นใน PDF */
+.imp-tabs { display: flex; gap: 4px; padding: 6px 12px 0; border-bottom: 1px solid #d5dbe1; background: #f4f6f8; }
+.imp-tabs button { border-radius: 6px 6px 0 0; border-bottom: 0; } .imp-tabs button[aria-selected="true"] { background: #fff; font-weight: 600; color: #1f6f5c; }
+#impPages { flex: 1; min-height: 0; overflow: auto; background: #eef1f4; }
+.pg-empty { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 20px; }
+.pg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; padding: 10px; }
+.pg { background: #fff; border: 2px solid #d5dbe1; border-radius: 8px; overflow: hidden; } .pg.on { border-color: #1f6f5c; }
+.pg-img { display: block; width: 100%; height: 150px; padding: 0; border: 0; border-radius: 0; background: #fff; cursor: zoom-in; } .pg-img img { width: 100%; height: 100%; object-fit: contain; }
+.pg-bar { display: flex; align-items: center; gap: 6px; padding: 2px 6px; } .pg-bar small { flex: 1; color: #4b5763; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pg-chips { display: flex; flex-wrap: wrap; gap: 3px; padding: 0 6px 6px; } .pg-chips button { font-size: 11.5px; padding: 1px 6px; border-radius: 10px; } .pg-chips button[aria-pressed="true"] { background: #1f6f5c; border-color: #1f6f5c; color: #fff; }
+.pg-view { padding: 8px; } .pg-view img { display: block; max-width: none; margin-top: 8px; } .pg-vbar { position: sticky; left: 0; top: 0; }
+.imp-ways label { white-space: nowrap; } .imp-side .row { margin-top: 4px; align-items: center; } .imp-part .col { display: flex; flex-direction: column; gap: 4px; } .imp-part input { width: 130px; padding: 1px 6px; border: 1px solid #c9d1da; border-radius: 5px; }
+@media (max-width: 800px) { .pg-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); } .pg-img { height: 110px; } }

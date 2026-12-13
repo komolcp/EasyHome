@@ -97,9 +97,17 @@ export const wallBase = (m, w) => w.base || (m.raised ? m.floorLevel - 0.02 : 0)
 // r.pieces = [[ [ก, ข], ... ], ...]: ผืนนี้ปรากฏตรงที่ระนาบ ก ไม่สูงกว่าระนาบ ข ครบทุกคู่ (ของชิ้นใดชิ้นหนึ่ง)
 // จั่ว = แต่ละผืนต่ำกว่าผืนตรงข้าม · ปั้นหยา = ต่ำกว่าทุกผืน · ตะเข้ราง = สลับด้าน
 // เส้นสัน ตะเข้สัน ตะเข้รางจึงคำนวณใหม่เองเมื่อย้ายกริดหรือเปลี่ยนความลาด
-const planeGap = (m, [a, b], x, y) => {
+// เงื่อนไขแบบ [ก, ข, e] = ก ต่ำกว่า ข อย่างน้อย e (กันผืนที่ระนาบเดียวกันซ้อนกัน)
+// เงื่อนไขแบบ { e: 'x0', r: ข, o: 1 } = อยู่นอก (o=1) หรือใน (o=0) ขอบนั้นของผืน ข
+const planeGap = (m, c, x, y) => {
+  if (!Array.isArray(c)) {
+    const r = m.roofs.find((q) => q.id === c.r); if (!r) return -1;
+    const d = (c.e[0] === 'x' ? x : y) - rectOf(m, r)[c.e], lo = c.e[1] === '0'; // d<0 = นอกขอบล่าง
+    return (lo ? d : -d) * (c.o ? 1 : -1);
+  }
+  const [a, b, e = 0] = c;
   const A = m.roofs.find((r) => r.id === a), B = m.roofs.find((r) => r.id === b);
-  return A && B ? roofUnderside(m, A, x, y) - roofUnderside(m, B, x, y) : -1;
+  return A && B ? roofUnderside(m, A, x, y) - roofUnderside(m, B, x, y) + e : -1;
 };
 export function roofCovers(m, r, x, y, tol = 1e-6) {
   const b = rectOf(m, r);
@@ -120,6 +128,28 @@ export function roofPolys(m, r) {
   const base = rectPts(rectOf(m, r));
   if (!r.pieces) return [base];
   return r.pieces.map((cs) => cs.reduce((p, c) => (p.length < 3 ? p : clipPoly(p, ([x, y]) => planeGap(m, c, x, y))), base)).filter((p) => p.length >= 3 && polyArea(p) > 0.001);
+}
+// ขอบจริงของหลังคา (ตัดรอยต่อระหว่างรูปย่อยของผืนเดียวกันออก) · to = ผืนที่ต่อกันตรงขอบนั้น (สัน/ตะเฆ่)
+export function roofEdges(m) {
+  const same = (a, b) => a.rise === b.rise && a.pitch === b.pitch && Math.abs(a.eaveH - b.eaveH) < 1e-6 && Math.abs((a.rise[1] === 'x' ? rx : ry)(m, a.eaveRef) - (b.rise[1] === 'x' ? rx : ry)(m, b.eaveRef)) < 1e-6;
+  const all = m.roofs.map((r) => [r, roofPolys(m, r)]), V = all.flatMap(([, ps]) => ps.flat()), out = [];
+  for (const [r, ps] of all) for (const P of ps) {
+    const s = P.reduce((a, p, i) => { const q = P[(i + 1) % P.length]; return a + p[0] * q[1] - q[0] * p[1]; }, 0) > 0 ? 1 : -1;
+    P.forEach((a, i) => {
+      const b = P[(i + 1) % P.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 1e-3) return;
+      const u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], at = (t) => [a[0] + u[0] * t, a[1] + u[1] * t];
+      const ts = [0, L, ...V.filter((v) => Math.abs((v[0] - a[0]) * u[1] - (v[1] - a[1]) * u[0]) < 1e-3).map((v) => (v[0] - a[0]) * u[0] + (v[1] - a[1]) * u[1]).filter((t) => t > 0.01 && t < L - 0.01)].sort((x, y) => x - y);
+      for (let k = 1; k < ts.length; k++) {
+        if (ts[k] - ts[k - 1] < 0.01) continue;
+        const c = at((ts[k] + ts[k - 1]) / 2), o = [c[0] + u[1] * s * 0.005, c[1] - u[0] * s * 0.005];
+        if (roofCovers(m, r, ...o)) continue;
+        const h = roofUnderside(m, r, ...c), to = m.roofs.find((q) => q !== r && roofCovers(m, q, ...o) && Math.abs(roofUnderside(m, q, ...c) - h) < 0.02);
+        if (to && same(r, to)) continue; // ระนาบเดียวกันของหลังคาคนละชุด ไม่ใช่สันหรือตะเฆ่
+        out.push({ r: r.id, to: to?.id, a: at(ts[k - 1]), b: at(ts[k]) });
+      }
+    });
+  }
+  return out;
 }
 export const roofArea = (m, r) => roofPolys(m, r).reduce((a, p) => a + polyArea(p), 0) / Math.cos((r.pitch * Math.PI) / 180);
 

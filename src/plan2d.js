@@ -50,7 +50,8 @@ export function planMarkup(m, opts = {}) {
 
   if (opts.roof !== false)
     for (const r of G.roofs)
-      s += `<polygon data-kind="roof" data-id="${r.id}" points="${pts(r.pts)}" fill="none" stroke="${isSel('roof', r.id) ? '#2f6fed' : '#9b6a2f'}" stroke-width="${isSel('roof', r.id) ? 2.5 : 1}" stroke-dasharray="7 4" ${NS} pointer-events="${disc ? 'none' : 'stroke'}"/>`;
+      if (r.edges) s += r.edges.map(([a, b]) => `<polyline data-kind="roof" data-id="${r.id}" points="${pts([a, b])}" fill="none" stroke="${isSel('roof', r.id) ? '#2f6fed' : '#9b6a2f'}" stroke-width="${isSel('roof', r.id) ? 2.5 : 1}" stroke-dasharray="7 4" ${NS} pointer-events="${disc ? 'none' : 'stroke'}"/>`).join('');
+      else s += `<polygon data-kind="roof" data-id="${r.id}" points="${pts(r.pts)}" fill="none" stroke="${isSel('roof', r.id) ? '#2f6fed' : '#9b6a2f'}" stroke-width="${isSel('roof', r.id) ? 2.5 : 1}" stroke-dasharray="7 4" ${NS} pointer-events="${disc ? 'none' : 'stroke'}"/>`;
 
   s += '<!--grid-->';
   for (const w of G.walls) {
