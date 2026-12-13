@@ -1,10 +1,14 @@
 import {
-  defaultHouse, clone, normalize, wallInfo, snap, fmt, rx, ry, refNear, refsOnAxis, moveAlignment, nextId, KIND_LABEL, FINISHES,
+  defaultHouse, clone, normalize, wallInfo, snap, fmt, rx, ry, refNear, refsOnAxis, moveAlignment, nextId, KIND_LABEL, FINISHES, OPENING_TYPES,
 } from './model.js';
 import { House3D } from './scene3d.js';
 import { Plan2D } from './plan2d.js';
 import { planGeometry } from './geometry2d.js';
 import * as EX from './export.js';
+import { FOOTINGS, BEAMS, DEVICES, structuralReview, permitChecks, quantities, ORIGINAL_BOQ, deviceHeight } from './engineering.js';
+import { DISCIPLINES } from './systems2d.js';
+import { hhmm } from './sun.js';
+import { openSheetSet } from './sheets.js';
 
 const KEY = 'home_project.v1';
 const $ = (s) => document.querySelector(s);
@@ -13,7 +17,12 @@ const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<
 const S = { model: null, log: [], sel: null, undo: [], redo: [] };
 try {
   const saved = JSON.parse(localStorage.getItem(KEY));
-  if (saved && saved.model) { S.model = normalize(saved.model); S.log = saved.log || []; }
+  // งานที่ยังไม่เคยแก้จากรุ่นก่อน ใช้แบบตั้งต้นใหม่ที่ถอดละเอียดกว่า
+  if (saved && saved.model && (saved.model.format === 'home_project/2' || saved.log?.length)) {
+    S.old = saved.model.format !== 'home_project/2';
+    S.model = normalize(saved.model);
+    S.log = saved.log || [];
+  }
 } catch { /* ใช้แบบตั้งต้น */ }
 if (!S.model) S.model = defaultHouse();
 
@@ -42,14 +51,14 @@ function redo() { if (S.redo.length) { S.undo.push(state()); restore(S.redo.pop(
 function findSel(sel = S.sel, m = S.model) {
   if (!sel) return null;
   if (sel.kind === 'grid') return m.grids[sel.axis]?.find((g) => g.id === sel.id) || null;
-  const coll = { wall: m.walls, opening: m.openings, room: m.rooms, roof: m.roofs }[sel.kind];
+  const coll = { wall: m.walls, opening: m.openings, room: m.rooms, roof: m.roofs, footing: m.structure.footings, beam: m.structure.beams, device: m.elec.devices }[sel.kind];
   return coll ? coll.find((o) => o.id === sel.id) || null : null;
 }
 const wallName = (id, m = S.model) => { const w = m.walls.find((w) => w.id === id); return w ? w.name || w.id : id; };
 function selLabel(sel = S.sel, m = S.model) {
   const o = findSel(sel, m);
   if (!o) return '';
-  return { grid: `กริด ${o.id}`, wall: `ผนัง "${o.name || o.id}"`, opening: `${KIND_LABEL[o.kind]} ${o.tag}`, room: o.name, roof: o.name }[sel.kind];
+  return { grid: `กริด ${o.id}`, wall: `ผนัง "${o.name || o.id}"`, opening: `${KIND_LABEL[o.kind]} ${o.tag}`, room: o.name, roof: o.name, footing: `ฐานราก ${o.type}`, beam: `คาน ${o.type}`, device: (DEVICES[o.t]?.name || '').split(' ')[0] + ' ' + o.id }[sel.kind];
 }
 
 // ---------------- 3D + 2D ----------------
@@ -110,6 +119,9 @@ const hooks = {
       const o = findSel(d.info), I = wallInfo(m, m.walls.find((w) => w.id === o.wall));
       d.old = o.at;
       d.grab = (d.start[0] - I.ax) * I.ux + (d.start[1] - I.ay) * I.uy - o.at;
+    } else if (k === 'device') {
+      const p = findSel(d.info).at;
+      d.old = [rx(m, p[0]), ry(m, p[1])];
     } else if (k === 'wall') {
       const w = findSel(d.info), I = wallInfo(m, w);
       d.idx = Math.abs(I.uy) < 1e-6 ? 1 : Math.abs(I.ux) < 1e-6 ? 0 : -1;
@@ -121,7 +133,7 @@ const hooks = {
   dragMove(d, w) {
     if (d.nodrag) return;
     const m = clone(d.base), k = d.info.kind;
-    if (k === 'grid' || (k === 'wall' && d.ref.o === 0 && !d.alt)) {
+    if (k === 'grid' || (k === 'wall' && Math.abs(d.ref.o) < 0.06 && !d.alt)) {
       const axis = k === 'grid' ? d.info.axis : d.axis, id = k === 'grid' ? d.info.id : d.ref.g, idx = axis === 'x' ? 0 : 1;
       const g = m.grids[axis].find((x) => x.id === id), old = d.base.grids[axis].find((x) => x.id === id).pos;
       const others = m.grids[axis].filter((x) => x.id !== id).map((x) => x.pos);
@@ -136,6 +148,10 @@ const hooks = {
       const u = (w[0] - I.ax) * I.ux + (w[1] - I.ay) * I.uy;
       o.at = Math.max(0, Math.min(Math.max(0, I.L - o.w), snap(u - d.grab)));
       d.desc = `เลื่อน${KIND_LABEL[o.kind]} ${o.tag} บน${wallName(o.wall, m)}: ${fmt(d.old)} → ${fmt(o.at)} ม. จากต้นผนัง`;
+    } else if (k === 'device') {
+      const o = findSel(d.info, m), q = [0, 1].map((i) => Math.round((d.old[i] + w[i] - d.start[i]) * 20) / 20);
+      o.at = [refNear(m, 'x', q[0]), refNear(m, 'y', q[1])].map((r, i) => ({ g: r.g, o: Math.round((q[i] - m.grids[i ? 'y' : 'x'].find((g) => g.id === r.g).pos) * 1000) / 1000 }));
+      d.desc = `ย้าย${selLabel(d.info, m)}: (${fmt(d.old[0])}, ${fmt(d.old[1])}) → (${fmt(q[0])}, ${fmt(q[1])}) ม.`;
     } else if (k === 'wall') {
       const newO = snap(d.ref.o + (w[d.idx] - d.start[d.idx]));
       const wall = findSel(d.info, m);
@@ -173,7 +189,7 @@ const RISE = { '+x': 'ลาดขึ้นไปทางขวา (x+)', '-x':
 function fieldsFor(kind, o) {
   if (kind === 'grid') return [['id', 'ชื่อกริด', 'text'], ['pos', 'ตำแหน่ง (ม.)', 'num', 0.05]];
   if (kind === 'wall') return [['name', 'ชื่อ', 'text'], ['a', 'จุดเริ่ม', 'pt'], ['b', 'จุดปลาย', 'pt'], ['t', 'ความหนา (ม.)', 'num', 0.01], ['kind', 'ชนิด', 'select', { ext: 'ผนังภายนอก', int: 'ผนังภายใน' }]];
-  if (kind === 'room') return [['name', 'ชื่อห้อง', 'text'], ['level', 'ระดับพื้น (ม.)', 'num', 0.01], ['finish', 'วัสดุพื้น', 'select', FINISHES]];
+  if (kind === 'room') return [['name', 'ชื่อห้อง', 'text'], ['level', 'ระดับพื้น (ม.)', 'num', 0.01], ['ceiling', 'ความสูงฝ้า (ม.)', 'num', 0.05], ['finish', 'วัสดุพื้น', 'select', FINISHES]];
   if (kind === 'roof') return [['name', 'ชื่อ', 'text'], ['pitch', 'ความลาด (องศา)', 'num', 1], ['eaveH', 'ระดับหลังอะเส (ม.)', 'num', 0.05], ['rise', 'ทิศลาด', 'select', RISE],
     ['eaveRef', 'แนวหลังอะเส', 'ref', o.rise.endsWith('x') ? 'x' : 'y'], ['x0', 'ขอบซ้าย', 'ref', 'x'], ['x1', 'ขอบขวา', 'ref', 'x'], ['y0', 'ขอบหน้า', 'ref', 'y'], ['y1', 'ขอบหลัง', 'ref', 'y'], ['thick', 'ความหนา (ม.)', 'num', 0.01]];
   if (kind === 'opening') {
@@ -183,6 +199,10 @@ function fieldsFor(kind, o) {
     if (o.kind === 'door') f.push(['side', 'เปิดไปทาง', 'select', SIDE], ['hinge', 'บานพับ', 'select', { start: 'ฝั่งต้นผนัง', end: 'ฝั่งปลายผนัง' }]);
     return f;
   }
+  const types = (T) => Object.fromEntries(Object.keys(T).map((k) => [k, k]));
+  if (kind === 'footing') return [['type', 'ชนิดฐานราก', 'select', types(FOOTINGS)]];
+  if (kind === 'beam') return [['type', 'ชนิดคาน', 'select', types(BEAMS)]];
+  if (kind === 'device') return [['at', 'ตำแหน่ง', 'pt'], ...(o.sw ? [['sw', 'รหัสสวิตช์', 'text']] : []), ...(o.ckt ? [['ckt', 'วงจร', 'select', { F1: 'F1', F2: 'F2', F3: 'F3', F4: 'F4' }]] : [])];
   return [];
 }
 
@@ -203,6 +223,24 @@ function fieldHTML(obj, [key, label, type, arg]) {
   return `<label class="f"><span>${label}</span>${input}</label>`;
 }
 
+const PROJECT = { owner: 'เจ้าของอาคาร', location: 'สถานที่ก่อสร้าง', deed: 'โฉนด/น.ส.3 เลขที่', architect: 'สถาปนิก', architectNo: 'เลขใบอนุญาต (สถาปนิก)', engineer: 'วิศวกรโครงสร้าง', engineerNo: 'เลขใบอนุญาต (วิศวกร)', electrical: 'วิศวกรไฟฟ้า', electricalNo: 'เลขใบอนุญาต (ไฟฟ้า)', sanitaryEng: 'วิศวกรสุขาภิบาล', sanitaryNo: 'เลขใบอนุญาต (สุขาภิบาล)', drawn: 'ผู้เขียนแบบ', soil: 'ผลทดสอบดิน' };
+const open = new Set();
+function reviewHTML(m) {
+  const rev = structuralReview(m), chk = permitChecks(m), bad = chk.filter((c) => !c.ok), q = quantities(m), S0 = m.site;
+  const sec = (id, title, body) => `<details data-sec="${id}" ${open.has(id) ? 'open' : ''}><summary>${title}</summary>${body}</details>`;
+  const badge = (n) => `<span class="badge ${n ? 'bad' : ''}">${n || '✓'}</span>`;
+  const num = (path, label, v, step) => `<label class="f"><span>${label}</span><input data-root="1" data-f="${path}" data-t="num" type="number" step="${step}" value="${v}"></label>`;
+  const cmp = (n, v, o, u) => `<tr><td>${n}</td><td>${v}</td><td>${o} ${u}</td></tr>`;
+  return sec('rev', `ต้องให้วิศวกรตรวจ ${badge(rev.length)}`, rev.length ? rev.map((r) => `<div class="chk bad" ${r.kind ? `data-pick="${r.kind}:${r.id}"` : ''}>${esc(r.text)}</div>`).join('') : '<p class="note">โครงสร้างตรงกับแบบต้นฉบับ S-62076 ยังไม่มีส่วนที่เปลี่ยน</p>')
+    + sec('chk', `เกณฑ์ขออนุญาตเบื้องต้น ${badge(bad.length)}`, chk.map((c) => `<div class="chk ${c.ok ? 'ok' : 'bad'}">${c.ok ? '✓' : '✗'} ${esc(c.name)}: ${esc(c.value)} <span class="note">(เกณฑ์ ${esc(c.rule)})</span></div>`).join('') + '<p class="note">ใช้ตรวจเบื้องต้น ต้องยืนยันกับกฎหมายฉบับปัจจุบันและข้อบัญญัติท้องถิ่น</p>')
+    + sec('site', 'ที่ดิน ทิศ และฐานราก', `<label class="f"><span>ชนิดฐานราก</span><select data-root="1" data-f="structure.foundation" data-t="text"><option value="pile" ${m.structure.foundation === 'pile' ? 'selected' : ''}>เสาเข็ม (ดินรับได้ ≤ 6 ตัน/ตร.ม.)</option><option value="spread" ${m.structure.foundation === 'spread' ? 'selected' : ''}>ฐานแผ่ (ดินรับได้ > 6 ตัน/ตร.ม.)</option></select></label>`
+      + num('site.north', 'แกนหลังบ้านหันไปทาง (องศา, 0=เหนือ)', S0.north, 5) + num('site.lat', 'ละติจูด', S0.lat, 0.01) + num('site.lon', 'ลองจิจูด', S0.lon, 0.01)
+      + num('site.x0', 'เขตที่ดินซ้าย', S0.x0, 0.1) + num('site.x1', 'เขตที่ดินขวา', S0.x1, 0.1) + num('site.y0', 'เขตที่ดินหน้า', S0.y0, 0.1) + num('site.y1', 'เขตที่ดินหลัง', S0.y1, 0.1))
+    + sec('proj', 'ข้อมูลโครงการ (ลงหัวกระดาษ)', Object.entries(PROJECT).map(([k, l]) => `<label class="f"><span>${l}</span><input data-root="1" data-f="project.${k}" data-t="text" value="${esc(m.project[k])}"></label>`).join(''))
+    + sec('qty', 'ปริมาณวัสดุหลัก', `<table><tr><th>รายการ</th><th>แบบนี้</th><th>ปร.4 เดิม</th></tr>${cmp('เสาเข็ม', q.piles, ORIGINAL_BOQ.piles, 'ต้น')}${cmp('คอนกรีต', q.concrete.toFixed(1), ORIGINAL_BOQ.concrete, 'ลบ.ม.')}${['RB6', 'RB9', 'DB12', 'DB16', 'DB20'].map((k) => cmp(k, q.rebar[k].toFixed(0), ORIGINAL_BOQ[k], 'กก.')).join('')}${cmp('เหล็กหลังคา', Object.values(q.steel).reduce((a, b) => a + b, 0).toFixed(0), 1116 + 529 + 1141 + 106, 'กก.')}${cmp('แผ่นหลังคา', q.roofArea.toFixed(0), ORIGINAL_BOQ.roof, 'ตร.ม.')}</table><p class="note">คิดสุทธิจากแบบ ปร.4 เดิมรวมเผื่อเสียหาย/ทาบเหล็ก</p>`);
+}
+$('#props').addEventListener('toggle', (e) => { const k = e.target.dataset?.sec; if (k) e.target.open ? open.add(k) : open.delete(k); }, true);
+
 function renderPanel() {
   const el = $('#props'), m = S.model, o = findSel();
   if (!o) {
@@ -216,11 +254,12 @@ function renderPanel() {
       <h4>หลังคา</h4>${m.roofs.map((r) => `<button class="link" data-pick="roof:${r.id}">${esc(r.name)} · ${r.pitch}° · หลังอะเส +${fmt(r.eaveH)}</button>`).join('')}
       <h4>พื้นที่ห้อง</h4><table>${G.rooms.map((r) => `<tr data-pick="room:${r.id}"><td>${esc(r.name)}</td><td>${r.area.toFixed(2)} ตร.ม.</td></tr>`).join('')}
       <tr><th>รวม</th><th>${total.toFixed(2)} ตร.ม.</th></tr></table>
+      ${reviewHTML(m)}
       <p class="note">${esc(m.source || '')}</p>`;
     return;
   }
-  const kindName = { grid: 'เส้นกริด', wall: 'ผนัง', opening: KIND_LABEL[o.kind], room: 'ห้อง', roof: 'หลังคา' }[S.sel.kind];
-  let html = `<h3>${kindName} <small>${esc(o.tag || o.name || o.id)}</small></h3>`;
+  const kindName = { grid: 'เส้นกริด', wall: 'ผนัง', opening: KIND_LABEL[o.kind], room: 'ห้อง', roof: 'หลังคา', footing: 'ฐานราก', beam: 'คาน', device: 'อุปกรณ์ไฟฟ้า' }[S.sel.kind];
+  let html = `<h3>${kindName} <small>${esc(o.tag || o.name || o.type || o.id)}</small></h3>`;
   html += fieldsFor(S.sel.kind, o).map((f) => fieldHTML(o, f)).join('');
   if (S.sel.kind === 'wall') {
     const I = wallInfo(m, o), ops = m.openings.filter((x) => x.wall === o.id);
@@ -236,6 +275,9 @@ function renderPanel() {
     const n = refsOnAxis(m, S.sel.axis).filter((r) => r.g === o.id).length;
     html += `<p class="note">มี ${n} จุดที่ผูกกับกริดนี้ (ผนัง ห้อง หลังคา บันได ฯลฯ) จะเลื่อนตามทั้งหมด</p>`;
   }
+  if (S.sel.kind === 'footing') { const F = FOOTINGS[o.type]; html += `<p class="note">${F.w.toFixed(2)}×${F.d.toFixed(2)} ม. หนา ${F.t.toFixed(2)} ม. · ${F.bars}+${F.bars} DB12 # · เสาเข็ม ${F.piles.length} ต้น (${F.ref})</p><p class="chk bad">เปลี่ยนชนิดฐานรากต้องให้วิศวกรรับรอง</p>`; }
+  if (S.sel.kind === 'beam') { const B = BEAMS[o.type], f = (l) => l.map(([n, d]) => `${n}DB${d}`).join('+'); html += `<p class="note">${B.b.toFixed(2)}×${B.h.toFixed(2)} ม. · บน ${f(B.top)} · ล่าง ${f(B.bot)} · ปลอก RB${B.stir[0]} @${B.stir[1]} (${B.ref})${B.sup ? '<br>' + B.sup : ''}</p><p class="chk bad">เปลี่ยนชนิดคานต้องให้วิศวกรรับรอง</p>`; }
+  if (S.sel.kind === 'device') html += `<p class="note">${esc(DEVICES[o.t].name)} · ระดับติดตั้ง +${fmt(deviceHeight(m, o))} ม. · ลากในแบบเพื่อย้าย สายไฟตามไปด้วย</p>`;
   html += `<div class="row"><button data-act="desel">ยกเลิกการเลือก</button></div>`;
   el.innerHTML = html;
 }
@@ -266,6 +308,7 @@ $('#props').addEventListener('change', (e) => {
   }
   if (el.dataset.root && key === 'floorLevel') m.rooms.forEach((r) => { if (Math.abs(r.level - old) < 1e-6) r.level = v; });
   tgt[key] = v;
+  if (!el.dataset.root && S.sel.kind === 'opening' && key === 'tag' && OPENING_TYPES[v]) Object.assign(tgt, { fix: undefined }, OPENING_TYPES[v]); // เปลี่ยนรหัส = ใช้ขนาดตามตาราง
   const show = (x) => (typeof x === 'number' ? fmt(x) : x);
   const desc = el.dataset.root && path[0] === 'grids'
     ? `ย้ายกริด ${m.grids[path[1]][path[2]].id}: ${fmt(old)} → ${fmt(v)} ม. (ทุกอย่างที่ผูกกับกริดนี้เลื่อนตาม)`
@@ -368,6 +411,7 @@ $('#fileIn').onchange = async (e) => {
 $('#exDXF').onclick = () => { EX.download(EX.makeDXF(S.model, S.log), `${EX.fileBase(S.model)}_plan.dxf`); toast('ส่งออก DXF แล้ว (หน่วยมิลลิเมตร)'); };
 $('#exSVG').onclick = () => EX.exportSVG(S.model);
 $('#exGLB').onclick = () => EX.exportGLB(S.model, three).then(() => toast('ส่งออกโมเดล 3 มิติ (.glb) แล้ว'));
+$('#exSet').onclick = () => openSheetSet(S.model, S.log, three, () => refresh());
 $('#exPDF').onclick = () => EX.printSheet(S.model, S.log, three.snapshot());
 $('#reset').onclick = () => {
   if (!confirm('กลับไปใช้แบบเดิมจาก PDF? (กด "เลิกทำ" ย้อนกลับได้)')) return;
@@ -390,6 +434,50 @@ document.addEventListener('keydown', (e) => {
   else if (k === 'escape') { if (plan.tool !== 'select') setTool('select'); else { S.sel = null; refresh(); } }
 });
 
-window.homeProject = { S, three, plan }; // สำหรับตรวจสอบใน DevTools
+// ---------------- งานที่แสดง / ชั้นข้อมูล 3 มิติ ----------------
+$('#disc').innerHTML = Object.entries(DISCIPLINES).map(([k, l]) => `<option value="${k}">${l}</option>`).join('');
+const LAYER_FOR = { found: ['struct'], floor: ['struct'], roofbeam: ['struct', 'steel'], rafter: ['steel'], light: ['elec'], power: ['elec'], san: ['san'], hvac: ['hvac'] };
+function setLayers(arch, list) {
+  three.opts.arch = arch;
+  $('#lyArch').value = arch;
+  document.querySelectorAll('[data-ly]').forEach((c) => { c.checked = list.includes(c.dataset.ly); three.opts[c.dataset.ly] = c.checked; });
+  schedule3D();
+}
+$('#disc').onchange = (e) => {
+  const d = e.target.value;
+  plan.opts.disc = d;
+  setTool('select');
+  $('#archTools').style.display = d === 'arch' ? '' : 'none';
+  S.sel = null;
+  setLayers(d === 'arch' ? 'solid' : 'xray', LAYER_FOR[d] || []);
+  plan.fit(S.model);
+  refresh();
+};
+$('#lyArch').onchange = (e) => { three.opts.arch = e.target.value; schedule3D(); };
+document.querySelectorAll('[data-ly]').forEach((c) => (c.onchange = () => { three.opts[c.dataset.ly] = c.checked; if (c.checked && three.opts.arch === 'solid') { three.opts.arch = 'xray'; $('#lyArch').value = 'xray'; } schedule3D(); }));
+
+// ---------------- แสงแดด ----------------
+function sun(patch = {}) {
+  Object.assign(three.sunTime, patch);
+  const i = three.updateSun();
+  $('#sunDate').value = three.sunTime.date;
+  $('#sunHour').value = three.sunTime.hour;
+  if (i) $('#sunText').textContent = `${hhmm(three.sunTime.hour)} น. ${i.alt > 0 ? `สูง ${i.alt.toFixed(0)}° ทิศ ${i.az.toFixed(0)}°` : `กลางคืน (ขึ้น ${hhmm(i.rise)} ตก ${hhmm(i.set)})`}`;
+}
+three.onBuilt = () => sun();
+$('#sunDate').onchange = (e) => e.target.value && sun({ date: e.target.value });
+$('#sunHour').oninput = (e) => sun({ hour: +e.target.value });
+document.querySelectorAll('[data-sun]').forEach((b) => (b.onclick = () => sun({ date: `${three.sunTime.date.slice(0, 4)}-${b.dataset.sun}` })));
+$('#optLamps').onchange = (e) => { three.opts.lamps = e.target.checked; sun(); };
+let play = null;
+$('#sunPlay').onclick = () => {
+  if (play) { clearInterval(play); play = null; $('#sunPlay').textContent = '▶ ทั้งวัน'; return; }
+  $('#sunPlay').textContent = '■ หยุด';
+  let h = 6;
+  play = setInterval(() => { h += 0.1; if (h > 18.5) h = 6; sun({ hour: Math.round(h * 100) / 100 }); }, 60);
+};
+if (S.old) toast('เปิดงานที่แก้ไว้จากรุ่นก่อน: กด "กลับเป็นแบบเดิม" เพื่อใช้แบบที่ถอดละเอียดรุ่นใหม่');
+
+window.homeProject = { S, three, plan, openSheetSet }; // สำหรับตรวจสอบใน DevTools
 setTool('select');
 refresh();

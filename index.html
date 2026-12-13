@@ -28,7 +28,8 @@
       <input type="file" id="fileIn" accept=".json,application/json" hidden>
       <span class="sep"></span>
       <span class="lbl">ส่งแบบกลับ:</span>
-      <button id="exPDF" class="primary">PDF</button>
+      <button id="exSet" class="primary" title="พิมพ์หรือบันทึกเป็น PDF ขนาด A3">ชุดแบบก่อสร้าง A3</button>
+      <button id="exPDF">แปลนแผ่นเดียว</button>
       <button id="exDXF" class="primary">DXF (AutoCAD)</button>
       <button id="exSVG">SVG</button>
       <button id="exGLB">3D (.glb)</button>
@@ -40,12 +41,15 @@
   <main>
     <section class="pane">
       <div class="bar">
-        <b>แปลน 2 มิติ</b>
+        <b>แบบ 2 มิติ</b>
+        <select id="disc" title="เลือกงานที่จะแสดงและแก้ไข"></select>
+        <span id="archTools">
         <button data-tool="select">เลือก/ลาก</button>
         <button data-tool="wall">วาดผนัง</button>
         <button data-tool="window">+ หน้าต่าง</button>
         <button data-tool="door">+ ประตู</button>
         <button data-tool="slide">+ ประตูเลื่อน</button>
+        </span>
         <span class="sep"></span>
         <label><input type="checkbox" id="optUnderlay"> ซ้อนแบบเดิม</label>
         <input type="range" id="optOpacity" min="0.1" max="1" step="0.05" value="0.45" title="ความเข้มภาพแบบเดิม">
@@ -60,10 +64,24 @@
     <section class="pane">
       <div class="bar">
         <b>บ้าน 3 มิติ</b>
+        <label>สถาปัตย์ <select id="lyArch"><option value="solid">ปกติ</option><option value="xray">โปร่งใส</option><option value="hide">ซ่อน</option></select></label>
+        <label><input type="checkbox" data-ly="struct"> โครงสร้าง คสล.</label>
+        <label><input type="checkbox" data-ly="steel"> โครงหลังคา</label>
+        <label><input type="checkbox" data-ly="elec"> ไฟฟ้า</label>
+        <label><input type="checkbox" data-ly="san"> สุขาภิบาล</label>
+        <label><input type="checkbox" data-ly="hvac"> แอร์</label>
+        <span class="sep"></span>
         <label><input type="checkbox" id="optRoof"> ซ่อนหลังคา</label>
         <label><input type="checkbox" id="optCut"> ตัดผนังดูภายใน</label>
         <button id="view3dReset">มุมมองเริ่มต้น</button>
-        <span class="note">ลากเพื่อหมุน · คลิกขวาลากเพื่อเลื่อน · ล้อเมาส์ซูม</span>
+      </div>
+      <div class="bar sunbar">
+        <b>แสงแดด</b>
+        <input type="date" id="sunDate">
+        <button data-sun="03-21" title="วันกลางคืนเท่ากลางวัน">มี.ค.</button><button data-sun="06-21" title="ครีษมายัน">มิ.ย.</button><button data-sun="12-22" title="เหมายัน">ธ.ค.</button>
+        <input type="range" id="sunHour" min="0" max="24" step="0.25"><span id="sunText"></span>
+        <button id="sunPlay">▶ ทั้งวัน</button>
+        <label><input type="checkbox" id="optLamps" checked> เปิดไฟกลางคืน</label>
       </div>
       <div id="view3d"></div>
     </section>

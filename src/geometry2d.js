@@ -2,15 +2,15 @@
 import { pt, rx, ry, wallInfo, onWall, polyArea, polyCenter, rectOf, rectPts, fmt } from './model.js';
 
 // ช่วงผนังทึบ (ตัดช่องเปิดออก) ตามแนวผนัง
-function solidIntervals(L, e, opens) {
+function solidIntervals(L, ea, eb, opens) {
   const cuts = opens.map((o) => [Math.max(0, o.at), Math.min(L, o.at + o.w)]).filter(([a, b]) => b - a > 0.01).sort((a, b) => a[0] - b[0]);
   const out = [];
-  let s = -e;
+  let s = -ea;
   for (const [a, b] of cuts) {
     if (a > s + 1e-3) out.push([s, a]);
     s = Math.max(s, b);
   }
-  if (L + e > s + 1e-3) out.push([s, L + e]);
+  if (L + eb > s + 1e-3) out.push([s, L + eb]);
   return out;
 }
 
@@ -34,7 +34,8 @@ export function planGeometry(m) {
     if (I.L < 0.05) continue;
     const e = w.t / 2;
     const opens = m.openings.filter((o) => o.wall === w.id);
-    const parts = solidIntervals(I.L, e, opens).map(([a, b]) => quad(I, a, b, -e, e));
+    if (w.base) { G.walls.push({ id: w.id, kind: 'high', parts: [quad(I, 0, I.L, -e, e)], axis: quad(I, 0, I.L, 0, 0).slice(0, 2) }); continue; }
+    const parts = solidIntervals(I.L, w.ea ?? e, w.eb ?? e, opens).map(([a, b]) => quad(I, a, b, -e, e));
     G.walls.push({ id: w.id, kind: w.kind, parts, axis: quad(I, 0, I.L, 0, 0).slice(0, 2) });
 
     for (const o of opens) {

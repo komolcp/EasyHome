@@ -3,9 +3,11 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
-import { pt, wallInfo, wallTopAt, roofUnderside, rectOf, rectPts, groundAt, rampHeight } from './model.js';
+import { pt, wallInfo, wallTopAt, roofUnderside, rectOf, rectPts, groundAt, inPoly, onWall as onWallPt, rampHeight } from './model.js';
+import { sunVector } from './sun.js';
+import { buildSystems, buildLamps } from './systems3d.js';
 
-const V = (x, h, y) => new THREE.Vector3(x, h, -y);
+export const V = (x, h, y) => new THREE.Vector3(x, h, -y);
 
 function makeMaterials() {
   const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...o });
@@ -16,13 +18,13 @@ function makeMaterials() {
     glass: new THREE.MeshStandardMaterial({ color: 0x9ec9e8, transparent: true, opacity: 0.35, roughness: 0.05, metalness: 0.1, depthWrite: false }),
     roof: std(0x56606a, { side: THREE.DoubleSide, roughness: 0.55, metalness: 0.25 }),
     plinth: std(0x8f8a80),
-    floor: { tile: std(0xdcd5c6), wood: std(0xbf946a), wet: std(0xc3d2d8), porch: std(0xa9a197), concrete: std(0xb3ada3) },
+    floor: { vinyl: std(0xc9a77c), ramp: std(0x9b9389), tile: std(0xdcd5c6), wood: std(0xbf946a), wet: std(0xc3d2d8), porch: std(0xa9a197), concrete: std(0xb3ada3) },
     steel: std(0x6f777e, { metalness: 0.6, roughness: 0.35 }),
     frameBeige: std(0xcabca8),
   };
 }
 
-function prism(corners, bot, top) {
+export function prism(corners, bot, top) {
   const B = corners.map(([x, y], i) => V(x, bot[i], y));
   const T = corners.map(([x, y], i) => V(x, top[i], y));
   const pos = [];
@@ -37,7 +39,7 @@ function prism(corners, bot, top) {
   return g;
 }
 
-function extrudePlan(pts, bottom, top) {
+export function extrudePlan(pts, bottom, top) {
   const shape = new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y)));
   const g = new THREE.ExtrudeGeometry(shape, { depth: top - bottom, bevelEnabled: false });
   g.rotateX(-Math.PI / 2);
@@ -51,7 +53,7 @@ function wallMatrix(I) {
   return new THREE.Matrix4().makeBasis(U, Y, W).setPosition(I.ax, 0, -I.ay);
 }
 
-function bar(a, b, r, mat) {
+export function bar(a, b, r, mat) {
   const dir = new THREE.Vector3().subVectors(b, a);
   const len = dir.length();
   const mesh = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 8), mat);
@@ -77,16 +79,19 @@ export class House3D {
     this.controls = new OrbitControls(this.camera, r.domElement);
     this.controls.enableDamping = true;
     this.controls.maxPolarAngle = Math.PI * 0.495;
+    this.sunTime = { date: '2026-03-21', hour: 9 };
 
-    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x8a9a70, 1.2));
+    this.sky = new THREE.HemisphereLight(0xffffff, 0x8a9a70, 1.2);
+    this.scene.add(this.sky);
     const sun = (this.sun = new THREE.DirectionalLight(0xffffff, 2.2));
     sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
-    Object.assign(sun.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20, near: 1, far: 90 });
-    sun.shadow.bias = -0.0005;
+    sun.shadow.mapSize.set(4096, 4096);
+    Object.assign(sun.shadow.camera, { left: -17, right: 17, top: 17, bottom: -17, near: 1, far: 120 });
+    sun.shadow.bias = -0.0003;
+    sun.shadow.normalBias = 0.02;
     this.scene.add(sun, sun.target);
 
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshStandardMaterial({ color: 0xa6c287, roughness: 1 }));
+    const ground = this.ground = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshStandardMaterial({ color: 0xa6c287, roughness: 1 }));
     ground.rotation.x = -Math.PI / 2;
     ground.position.y = -0.003;
     ground.receiveShadow = true;
@@ -96,8 +101,9 @@ export class House3D {
     this.scene.add(this.group);
     this.mats = makeMaterials();
     this.tmpMats = [];
+    this.casterMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide });
     this.cutPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 2);
-    this.opts = { showRoof: true, cut: false };
+    this.opts = { showRoof: true, cut: false, arch: 'solid', struct: false, steel: false, elec: false, san: false, hvac: false, lamps: true };
     this.framed = false;
 
     new ResizeObserver(() => this.resize()).observe(el);
@@ -118,7 +124,7 @@ export class House3D {
   }
 
   clear() {
-    this.group.traverse((o) => o.geometry && o.geometry.dispose());
+    this.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.isLight) o.dispose?.(); });
     this.group.clear();
     this.tmpMats.forEach((m) => m.dispose());
     this.tmpMats = [];
@@ -126,7 +132,19 @@ export class House3D {
 
   build(m, sel) {
     this.clear();
-    const g = this.group, M = this.mats, fl = m.floorLevel;
+    const root = this.group, g = new THREE.Group(), M = this.mats, fl = m.floorLevel;
+    this.arch = g;
+    root.add(g);
+    this.model = m;
+    // เอ็กซเรย์: ทำวัสดุสถาปัตย์ให้โปร่งเพื่อดูโครงสร้างและงานระบบ
+    const xray = this.opts.arch === 'xray';
+    for (const mt of [...Object.values(M.floor), ...Object.values(M).filter((x) => x.isMaterial)]) {
+      const glass = mt === M.glass;
+      mt.transparent = xray || glass;
+      mt.opacity = xray ? 0.13 : glass ? 0.35 : 1;
+      mt.depthWrite = !xray && !glass;
+      mt.needsUpdate = true;
+    }
     const clip = this.opts.cut ? [this.cutPlane] : null;
     this.cutPlane.constant = fl + 1.5;
     for (const mt of [M.wallExt, M.wallInt, M.frame, M.wood, M.woodLight, M.glass, M.frameBeige]) {
@@ -168,27 +186,28 @@ export class House3D {
       const I = wallInfo(m, w);
       if (I.L < 0.05) continue;
       const e = w.t / 2;
-      const us = new Set([-e, I.L + e]);
+      const ea = w.ea ?? e, eb = w.eb ?? e;
+      const us = new Set([-ea, I.L + eb]);
       const cross = (val, axis) => {
         const comp = axis === 'x' ? I.ux : I.uy;
         if (Math.abs(comp) < 1e-9) return;
         const u = (val - (axis === 'x' ? I.ax : I.ay)) / comp;
-        if (u > -e && u < I.L + e) { us.add(Math.max(-e, u - 1e-4)); us.add(Math.min(I.L + e, u + 1e-4)); }
+        if (u > -ea && u < I.L + eb) { us.add(Math.max(-ea, u - 1e-4)); us.add(Math.min(I.L + eb, u + 1e-4)); }
       };
       for (const r of m.roofs) {
         const b = rectOf(m, r);
         cross(b.x0, 'x'); cross(b.x1, 'x'); cross(b.y0, 'y'); cross(b.y1, 'y');
       }
       const list = [...us].sort((a, b) => a - b);
-      const topAt = (u) => wallTopAt(m, I.ax + I.ux * u, I.ay + I.uy * u, w.kind === 'ext');
+      const topAt = (u) => wallTopAt(m, I.ax + I.ux * u, I.ay + I.uy * u, !!w.base);
       const shape = new THREE.Shape();
-      shape.moveTo(-e, 0);
-      shape.lineTo(I.L + e, 0);
+      shape.moveTo(-ea, w.base || 0);
+      shape.lineTo(I.L + eb, w.base || 0);
       for (let k = list.length - 1; k >= 0; k--) shape.lineTo(list[k], topAt(list[k]));
       shape.closePath();
-      for (const o of m.openings.filter((o) => o.wall === w.id)) {
+      for (const [k, o] of m.openings.filter((o) => o.wall === w.id).entries()) {
         const u0 = Math.max(0.01, o.at), u1 = Math.min(I.L - 0.01, o.at + o.w);
-        const v0 = fl + o.sill, v1 = Math.min(v0 + o.h, Math.min(topAt(u0), topAt(u1)) - 0.08);
+        const v0 = fl + o.sill + k * 4e-4, /* เลี่ยงสามเหลี่ยมแบนเมื่อขอบล่างตรงกัน */ v1 = Math.min(fl + o.sill + o.h - k * 4e-4, Math.min(topAt(u0), topAt(u1)) - 0.08);
         if (u1 - u0 < 0.05 || v1 - v0 < 0.05) continue;
         const hole = new THREE.Path();
         hole.moveTo(u0, v0); hole.lineTo(u1, v0); hole.lineTo(u1, v1); hole.lineTo(u0, v1); hole.closePath();
@@ -207,7 +226,7 @@ export class House3D {
       if (!w) continue;
       const I = wallInfo(m, w);
       const u0 = Math.max(0.01, o.at), u1 = Math.min(I.L - 0.01, o.at + o.w);
-      const topAt = (u) => wallTopAt(m, I.ax + I.ux * u, I.ay + I.uy * u, w.kind === 'ext');
+      const topAt = (u) => wallTopAt(m, I.ax + I.ux * u, I.ay + I.uy * u, !!w.base);
       const v0 = fl + o.sill, v1 = Math.min(v0 + o.h, Math.min(topAt(u0), topAt(u1)) - 0.08);
       const ww = u1 - u0, hh = v1 - v0;
       if (ww < 0.05 || hh < 0.05) continue;
@@ -231,6 +250,7 @@ export class House3D {
       if (o.kind === 'window') {
         const n = Math.max(1, o.panels || 2);
         for (let k = 1; k < n; k++) box(0.03, ih, D * 0.8, -iw / 2 + (iw * k) / n, cy, 0, fm);
+        if (o.fix) box(iw, 0.04, D * 0.9, 0, -hh / 2 + o.fix, 0, fm);
         box(iw, ih, 0.01, 0, cy, 0, M.glass, false);
       } else if (o.kind === 'door') {
         box(iw, ih, 0.04, 0, cy, 0, leaf);
@@ -244,6 +264,11 @@ export class House3D {
             box(0.04, ih, 0.04, x + pw / 2 - 0.02, cy, z, fm);
           } else box(pw + 0.02, ih, 0.035, x, cy, z, leaf);
         }
+      }
+      // บัวปูนปั้นเหนือช่องเปิดภายนอก 10×10 ซม. ยื่นข้างละ 10 ซม. (A-17, A-18)
+      if (w.kind === 'ext') {
+        const mid = onWallPt(I, u0 + ww / 2, 0.6), inside = m.rooms.some((r) => r.level >= fl - 0.021 && !/เฉลียง|ซักล้าง/.test(r.name) && inPoly(mid[0], mid[1], r.poly.map((p) => pt(m, p)), 0));
+        box(ww + 0.2, 0.1, 0.1, 0, hh / 2 + 0.05, (inside ? 1 : -1) * (w.t / 2 + 0.05), M.wallExt);
       }
       grp.position.set(u0 + ww / 2, v0 + hh / 2, 0);
       grp.updateMatrix();
@@ -265,6 +290,7 @@ export class House3D {
       bx(b.x1 - b.x0 + 0.2, f.beam, 0.2, cx, beamY, yf, M.frameBeige);
       bx(0.2, f.beam, b.y1 - b.y0, b.x0, beamY, cy, M.frameBeige);
       bx(0.2, f.beam, b.y1 - b.y0, b.x1, beamY, cy, M.frameBeige);
+      if (f.slabTop) add(new THREE.Mesh(extrudePlan(rectPts(b), f.slabTop - 0.1, f.slabTop), M.frameBeige));
       for (let h = f.louverBottom; h < f.top - f.beam - 0.03; h += 0.12) {
         bx(b.x1 - b.x0 - 0.2, 0.05, 0.06, cx, h, yf, M.woodLight);
         bx(0.06, 0.05, b.y1 - b.y0 - 0.1, b.x0, h, cy, M.woodLight);
@@ -291,28 +317,130 @@ export class House3D {
       }
     }
 
-    // หลังคา
-    if (this.opts.showRoof && !this.opts.cut) {
-      for (const r of m.roofs) {
-        const c = rectPts(rectOf(m, r));
-        const bot = c.map(([x, y]) => roofUnderside(m, r, x, y));
-        const top = bot.map((h) => h + (r.thick || 0.15));
-        add(new THREE.Mesh(prism(c, bot, top), isSel('roof', r.id) ? hi(M.roof) : M.roof));
-      }
+    // หลังคา: ตอนซ่อน/ตัดผนัง ยังใช้บังแดดเพื่อให้แสงที่ลอดเข้าบ้านถูกต้อง
+    const hideRoof = !this.opts.showRoof || this.opts.cut;
+    for (const r of m.roofs) {
+      const c = rectPts(rectOf(m, r));
+      const bot = c.map(([x, y]) => roofUnderside(m, r, x, y));
+      const top = bot.map((h) => h + (r.thick || 0.15));
+      add(new THREE.Mesh(prism(c, bot, top), hideRoof ? this.casterMat : isSel('roof', r.id) ? hi(M.roof) : M.roof));
     }
+    g.visible = this.opts.arch !== 'hide';
+    if (xray) g.traverse((o) => { o.castShadow = false; });
 
+    root.add(buildSystems(m, this.opts, sel));
+    const under = this.opts.struct || this.opts.san;
+    this.ground.material.transparent = under;
+    this.ground.material.opacity = under ? 0.28 : 1;
+    this.ground.material.depthWrite = !under;
+    this.ground.material.needsUpdate = true;
+    this.controls.maxPolarAngle = Math.PI * (under ? 0.75 : 0.495);
+    this.updateSun();
     if (!this.framed) this.frame();
+    this.onBuilt && this.onBuilt();
+  }
+
+  // ดวงอาทิตย์ตามพิกัด วัน เวลา และทิศของบ้าน
+  updateSun() {
+    const m = this.model;
+    if (!m) return null;
+    const s = (this.sunInfo = sunVector(m.site, this.sunTime.date, this.sunTime.hour));
+    const c = this.center || new THREE.Vector3(4.5, 1.5, -6.5), up = s.alt > 0;
+    this.sun.target.position.copy(c);
+    this.sun.position.copy(c).add(V(s.v[0], s.v[2], s.v[1]).multiplyScalar(55));
+    const k = Math.max(0, Math.sin((s.alt * Math.PI) / 180));
+    this.sun.visible = up;
+    this.sun.intensity = up ? 0.6 + 3.1 * Math.pow(k, 0.35) : 0;
+    this.sun.color.setHSL(0.1, 0.75 * (1 - Math.min(1, k * 2)), 0.6 + 0.4 * Math.min(1, k * 2));
+    this.sky.intensity = up ? 0.35 + 0.75 * Math.min(1, k * 2.5) : 0.13;
+    this.scene.background.set(up ? (k < 0.17 ? 0xf3d9c0 : 0xdfe9f1) : 0x1c2740);
+    if (this.lamps) { this.lamps.traverse((o) => o.dispose?.()); this.scene.remove(this.lamps); this.lamps = null; }
+    if (!up && this.opts.lamps) this.scene.add((this.lamps = buildLamps(m)));
+    return s;
   }
 
   frame() {
-    const box = new THREE.Box3().setFromObject(this.group);
+    const box = new THREE.Box3().setFromObject(this.arch || this.group);
     if (box.isEmpty()) return;
-    const c = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3()).length();
+    const c = (this.center = box.getCenter(new THREE.Vector3())), size = box.getSize(new THREE.Vector3()).length();
     this.controls.target.copy(c);
     this.camera.position.copy(c).add(new THREE.Vector3(-0.6, 0.55, 0.85).normalize().multiplyScalar(size * 1.7));
-    this.sun.target.position.copy(c);
-    this.sun.position.copy(c).add(new THREE.Vector3(-14, 24, 16));
+    this.updateSun();
     this.framed = true;
+  }
+
+  // เรนเดอร์ภาพขนาดที่กำหนดโดยไม่รบกวนจอ
+  capture(w, h, cam, type = 'image/png') {
+    const r = this.renderer, pr = r.getPixelRatio();
+    r.setPixelRatio(1);
+    r.setSize(w, h, false);
+    r.render(this.scene, cam);
+    const url = r.domElement.toDataURL(type, 0.88);
+    r.setPixelRatio(pr);
+    this.resize();
+    return url;
+  }
+  perspective(w, h, dir = [-0.6, 0.55, 0.85], dist = 1.08) {
+    // หาระยะกล้องให้เห็นครบทุกจุดยอดของโมเดล (dist = ส่วนเผื่อรอบภาพ)
+    const P = [], v = new THREE.Vector3();
+    this.group.updateMatrixWorld(true);
+    this.group.traverse((o) => {
+      if (!o.isMesh || o.material === this.casterMat) return;
+      const a = o.geometry.attributes.position, st = Math.max(1, Math.floor(a.count / 60));
+      for (let i = 0; i < a.count; i += st) { v.fromBufferAttribute(a, i).applyMatrix4(o.matrixWorld); if (v.y > -2.4) P.push(v.clone()); }
+    });
+    const box = new THREE.Box3().setFromPoints(P), d = new THREE.Vector3(...dir).normalize(), cam = new THREE.PerspectiveCamera(30, w / h, 0.1, 500);
+    const c = box.getCenter(new THREE.Vector3()), T = Math.tan((15 * Math.PI) / 180);
+    cam.position.copy(d); cam.lookAt(0, 0, 0); cam.updateMatrixWorld();
+    const X = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0), Y = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 1);
+    let L = 0;
+    for (let k = 0; k < 4; k++) { // เลื่อนจุดมองให้ภาพอยู่กลางแล้วคำนวณซ้ำ
+      const e = [Infinity, -Infinity, Infinity, -Infinity];
+      L = 0;
+      for (const p of P) { const q = p.clone().sub(c), z = q.dot(d); L = Math.max(L, z + (Math.abs(q.dot(Y)) / T) * dist, z + (Math.abs(q.dot(X)) / (T * cam.aspect)) * dist); }
+      for (const p of P) { const q = p.clone().sub(c), z = L - q.dot(d), x = q.dot(X) / z, y = q.dot(Y) / z; e[0] = Math.min(e[0], x); e[1] = Math.max(e[1], x); e[2] = Math.min(e[2], y); e[3] = Math.max(e[3], y); }
+      if (k < 3) c.addScaledVector(X, ((e[0] + e[1]) / 2) * L).addScaledVector(Y, ((e[2] + e[3]) / 2) * L);
+    }
+    cam.position.copy(c).addScaledVector(d, L);
+    cam.lookAt(c);
+    return this.capture(w, h, cam, 'image/jpeg');
+  }
+  topView(w, h, b) {
+    const hw = (b.x1 - b.x0) / 2, hh = (b.y1 - b.y0) / 2, cam = new THREE.OrthographicCamera(-hw, hw, hh, -hh, 0.1, 100);
+    cam.position.copy(V(b.x0 + hw, 50, b.y0 + hh));
+    cam.up.set(0, 0, -1);
+    cam.lookAt(V(b.x0 + hw, 0, b.y0 + hh));
+    return this.capture(w, h, cam, 'image/jpeg');
+  }
+  // รูปด้าน/รูปตัดแบบเส้น: from = ทิศที่ผู้มองยืน ('-y' = ด้านหน้า) · cut = ระยะแนวตัด
+  lineView(from, b, ppm, cut) {
+    const sgn = from[0] === '-' ? -1 : 1, ax = from[1], white = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+    const glass = new THREE.MeshBasicMaterial({ color: 0xe9f1f5, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+    const roof = new THREE.MeshBasicMaterial({ color: 0xeeeeee, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+    const lm = new THREE.LineBasicMaterial({ color: 0x222222 }), scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xffffff);
+    this.arch.updateMatrixWorld(true);
+    const tmp = [];
+    this.arch.traverse((o) => {
+      if (!o.isMesh) return;
+      const mesh = new THREE.Mesh(o.geometry, o.material === this.mats.glass ? glass : o.material === this.mats.roof || o.material === this.casterMat ? roof : white);
+      mesh.matrixAutoUpdate = false; mesh.matrix.copy(o.matrixWorld);
+      const e = new THREE.EdgesGeometry(o.geometry, 25), ln = new THREE.LineSegments(e, lm);
+      ln.matrixAutoUpdate = false; ln.matrix.copy(o.matrixWorld);
+      tmp.push(e); scene.add(mesh, ln);
+    });
+    const hw = (b.u1 - b.u0) / 2, hh = (b.h1 - b.h0) / 2, cam = new THREE.OrthographicCamera(-hw, hw, hh, -hh, 0.1, 200);
+    const ch = (b.h0 + b.h1) / 2, cu = (b.u0 + b.u1) / 2, at = (d) => (ax === 'y' ? V(cu, ch, d) : V(d, ch, cu));
+    cam.position.copy(at(sgn * 80)); cam.lookAt(at(sgn * 80 - sgn));
+    if (cut !== undefined) this.renderer.clippingPlanes = [ax === 'y' ? new THREE.Plane(new THREE.Vector3(0, 0, sgn), sgn * cut) : new THREE.Plane(new THREE.Vector3(-sgn, 0, 0), sgn * cut)];
+    const keep = this.scene;
+    this.scene = scene;
+    const url = this.capture(Math.round(2 * hw * ppm), Math.round(2 * hh * ppm), cam);
+    this.scene = keep;
+    this.renderer.clippingPlanes = [];
+    tmp.forEach((e) => e.dispose());
+    [white, glass, roof, lm].forEach((x) => x.dispose());
+    return url;
   }
 
   snapshot() {

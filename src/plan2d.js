@@ -1,6 +1,7 @@
 // แปลน 2 มิติ (SVG) ที่คลิกเลือก ลาก และแก้ไขได้
 import { planGeometry } from './geometry2d.js';
 import { fmt } from './model.js';
+import { systemPrims, primsToSVG } from './systems2d.js';
 
 const n3 = (v) => (+v).toFixed(3);
 const P = ([x, y]) => `${n3(x)},${n3(-y)}`;
@@ -8,7 +9,7 @@ const pts = (list) => list.map(P).join(' ');
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const NS = 'vector-effect="non-scaling-stroke"';
 
-const ROOM_FILL = { tile: '#f4eddd', wood: '#f1e2c9', wet: '#dce9ef', porch: '#ebe5d9', concrete: '#e6e3dd' };
+const ROOM_FILL = { vinyl: '#f6ead2', ramp: '#e3ded4', tile: '#f4eddd', wood: '#f1e2c9', wet: '#dce9ef', porch: '#ebe5d9', concrete: '#e6e3dd' };
 
 function arcPath({ c, r, from, to }) {
   const v1 = [from[0] - c[0], -(from[1] - c[1])], v2 = [to[0] - c[0], -(to[1] - c[1])];
@@ -28,6 +29,8 @@ export function planMarkup(m, opts = {}) {
     s += `<image href="${esc(u.src)}" x="${n3(u.x)}" y="${n3(-u.y)}" width="${n3(u.w)}" height="${n3(u.h)}" opacity="${opts.underlayOpacity ?? 0.45}" preserveAspectRatio="none" pointer-events="none"/>`;
   }
   const fillOp = under ? 0.35 : 1;
+  const disc = opts.disc && opts.disc !== 'arch' ? opts.disc : null; // แบบงานวิศวกรรม: สถาปัตย์เป็นพื้นหลังจาง
+  if (disc) s += `<g opacity="${opts.ghost ?? 0.3}" pointer-events="none">`;
 
   for (const r of G.rooms)
     s += `<polygon data-kind="room" data-id="${r.id}" points="${pts(r.pts)}" fill="${ROOM_FILL[r.finish] || '#f4eddd'}" fill-opacity="${fillOp}" stroke="${isSel('room', r.id) ? '#2f6fed' : 'none'}" stroke-width="3" ${NS}/>`;
@@ -42,31 +45,14 @@ export function planMarkup(m, opts = {}) {
 
   if (opts.roof !== false)
     for (const r of G.roofs)
-      s += `<polygon data-kind="roof" data-id="${r.id}" points="${pts(r.pts)}" fill="none" stroke="${isSel('roof', r.id) ? '#2f6fed' : '#9b6a2f'}" stroke-width="${isSel('roof', r.id) ? 2.5 : 1}" stroke-dasharray="7 4" ${NS} pointer-events="stroke"/>`;
+      s += `<polygon data-kind="roof" data-id="${r.id}" points="${pts(r.pts)}" fill="none" stroke="${isSel('roof', r.id) ? '#2f6fed' : '#9b6a2f'}" stroke-width="${isSel('roof', r.id) ? 2.5 : 1}" stroke-dasharray="7 4" ${NS} pointer-events="${disc ? 'none' : 'stroke'}"/>`;
 
-  for (const g of G.grids) {
-    const [a, b] = g.line, on = isSel('grid', g.id, g.axis);
-    const color = on ? '#2f6fed' : '#d9822b';
-    s += `<g data-kind="grid" data-id="${esc(g.id)}" data-axis="${g.axis}" class="grid">`;
-    s += `<line x1="${n3(a[0])}" y1="${n3(-a[1])}" x2="${n3(b[0])}" y2="${n3(-b[1])}" stroke="transparent" stroke-width="12" ${NS}/>`;
-    s += `<line x1="${n3(a[0])}" y1="${n3(-a[1])}" x2="${n3(b[0])}" y2="${n3(-b[1])}" stroke="${color}" stroke-width="${on ? 2 : 0.9}" stroke-dasharray="14 4 2 4" ${NS}/>`;
-    s += `<circle cx="${n3(g.bubble[0])}" cy="${n3(-g.bubble[1])}" r="0.42" fill="${on ? '#e8efff' : '#fff'}" stroke="${color}" stroke-width="1.3" ${NS}/>`;
-    s += `<text x="${n3(g.bubble[0])}" y="${n3(-g.bubble[1] + 0.13)}" class="t-grid" text-anchor="middle">${esc(g.id)}</text></g>`;
-  }
-
-  if (opts.dims !== false)
-    for (const d of G.dims) {
-      const [a, b] = [d.a, d.b];
-      s += `<line x1="${n3(a[0])}" y1="${n3(-a[1])}" x2="${n3(b[0])}" y2="${n3(-b[1])}" stroke="#555" stroke-width="0.8" ${NS}/>`;
-      for (const p of [a, b]) s += `<line x1="${n3(p[0] - 0.1)}" y1="${n3(-p[1] + 0.1)}" x2="${n3(p[0] + 0.1)}" y2="${n3(-p[1] - 0.1)}" stroke="#333" stroke-width="1.4" ${NS}/>`;
-      const tr = d.rot ? ` transform="rotate(-90 ${n3(d.at[0])} ${n3(-d.at[1])})"` : '';
-      s += `<text x="${n3(d.at[0])}" y="${n3(-d.at[1])}" class="t-dim" text-anchor="middle"${tr}>${d.text}</text>`;
-    }
-
+  s += '<!--grid-->';
   for (const w of G.walls) {
     const on = isSel('wall', w.id);
     const fill = on ? '#2f6fed' : w.kind === 'ext' ? '#3b3b3b' : '#5a5a5a';
     s += `<g data-kind="wall" data-id="${w.id}">`;
+    if (w.kind === 'high') { for (const p of w.parts) s += `<polygon points="${pts(p)}" fill="transparent" stroke="${on ? '#2f6fed' : '#9b6a2f'}" stroke-width="0.8" stroke-dasharray="4 3" ${NS}/>`; s += '</g>'; continue; }
     for (const p of w.parts) s += `<polygon points="${pts(p)}" fill="${fill}" fill-opacity="${under ? 0.85 : 1}" stroke="${fill}" stroke-width="0.5" ${NS}/>`;
     s += `</g>`;
   }
@@ -91,14 +77,40 @@ export function planMarkup(m, opts = {}) {
     s += `<text x="${n3(x)}" y="${n3(-y - 0.05)}" class="t-room" text-anchor="middle">${esc(r.name)}</text>`;
     s += `<text x="${n3(x)}" y="${n3(-y + 0.32)}" class="t-small" text-anchor="middle">${r.area.toFixed(2)} ตร.ม. · +${fmt(r.level)}</text>`;
   }
+  if (disc) s += '</g>';
+  let front = s;
+  s = '';
+  for (const g of G.grids) {
+    const [a, b] = g.line, on = isSel('grid', g.id, g.axis);
+    const color = on ? '#2f6fed' : '#d9822b';
+    s += `<g data-kind="grid" data-id="${esc(g.id)}" data-axis="${g.axis}" class="grid">`;
+    s += `<line x1="${n3(a[0])}" y1="${n3(-a[1])}" x2="${n3(b[0])}" y2="${n3(-b[1])}" stroke="transparent" stroke-width="12" ${NS}/>`;
+    s += `<line x1="${n3(a[0])}" y1="${n3(-a[1])}" x2="${n3(b[0])}" y2="${n3(-b[1])}" stroke="${color}" stroke-width="${on ? 2 : 0.9}" stroke-dasharray="14 4 2 4" ${NS}/>`;
+    s += `<circle cx="${n3(g.bubble[0])}" cy="${n3(-g.bubble[1])}" r="0.42" fill="${on ? '#e8efff' : '#fff'}" stroke="${color}" stroke-width="1.3" ${NS}/>`;
+    s += `<text x="${n3(g.bubble[0])}" y="${n3(-g.bubble[1] + 0.13)}" class="t-grid" text-anchor="middle">${esc(g.id)}</text></g>`;
+  }
+
+  if (opts.dims !== false)
+    for (const d of G.dims) {
+      const [a, b] = [d.a, d.b];
+      s += `<line x1="${n3(a[0])}" y1="${n3(-a[1])}" x2="${n3(b[0])}" y2="${n3(-b[1])}" stroke="#555" stroke-width="0.8" ${NS}/>`;
+      for (const p of [a, b]) s += `<line x1="${n3(p[0] - 0.1)}" y1="${n3(-p[1] + 0.1)}" x2="${n3(p[0] + 0.1)}" y2="${n3(-p[1] - 0.1)}" stroke="#333" stroke-width="1.4" ${NS}/>`;
+      const tr = d.rot ? ` transform="rotate(-90 ${n3(d.at[0])} ${n3(-d.at[1])})"` : '';
+      s += `<text x="${n3(d.at[0])}" y="${n3(-d.at[1])}" class="t-dim" text-anchor="middle"${tr}>${d.text}</text>`;
+    }
+
+  s = disc ? front + s : front.replace('<!--grid-->', s);
+  if (disc) s += primsToSVG(systemPrims(m, disc), sel);
+  if (disc === 'san') G.frame = siteFrame(m, G.frame);
   return { markup: s, G };
 }
+export const siteFrame = (m, f) => ({ x0: Math.min(f.x0, m.site.x0 - 1.6), x1: Math.max(f.x1, m.site.x1 + 2.6), y0: Math.min(f.y0, m.site.y0 - 1.2), y1: Math.max(f.y1, m.site.y1 + 1.4) });
 
 export class Plan2D {
   constructor(svg, hooks) {
     this.svg = svg;
     this.hooks = hooks;
-    this.opts = { underlay: false, underlayOpacity: 0.45, roof: true, dims: true, tags: true };
+    this.opts = { underlay: false, underlayOpacity: 0.45, roof: true, dims: true, tags: true, disc: 'arch' };
     this.tool = 'select';
     this.draft = null;
     this.view = null;
@@ -113,7 +125,7 @@ export class Plan2D {
 
   fit(m) {
     this.userMoved = false;
-    const { G } = planMarkup(m, {});
+    const { G } = planMarkup(m, { disc: this.opts.disc });
     const f = G.frame, w = this.svg.clientWidth || 600, h = this.svg.clientHeight || 600;
     this.view = { cx: (f.x0 + f.x1) / 2, cy: (f.y0 + f.y1) / 2, s: Math.min(w / (f.x1 - f.x0), h / (f.y1 - f.y0)) * 0.95 };
     this.applyView();
@@ -188,7 +200,7 @@ export class Plan2D {
       }
       if (!info) return;
       this.hooks.select(info);
-      if (info.kind === 'grid' || info.kind === 'opening' || info.kind === 'wall') {
+      if (['grid', 'opening', 'wall', 'device'].includes(info.kind)) {
         drag = { info, start: w, moved: false, alt: e.altKey };
         this.hooks.dragStart(drag);
         capture(e);

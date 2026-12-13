@@ -31,13 +31,27 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: 1.1fr 1fr 3
 .bar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 6px 8px; border-bottom: 1px solid #e4e8ec; }
 .bar label { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
 .bar input[type=range] { width: 70px; }
+.bar select { padding: 2px 4px; border: 1px solid #c9d1da; border-radius: 5px; }
+#archTools { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+.sunbar { background: #fffaf0; font-size: 13px; }
+.sunbar button { padding: 1px 7px; }
+.sunbar input[type=range] { flex: 1; min-width: 110px; width: auto; }
+.sunbar input[type=date] { border: 1px solid #c9d1da; border-radius: 5px; }
+#sunText { min-width: 118px; font-variant-numeric: tabular-nums; }
+#props details { border-top: 1px solid #edf0f3; padding: 6px 0; }
+#props summary { cursor: pointer; font-weight: 600; color: #33414e; }
+.chk { font-size: 12.5px; padding: 3px 0; border-bottom: 1px dashed #e4e8ec; }
+.chk.bad { color: #b42318; } .chk.ok { color: #1f6f5c; }
+.badge { display: inline-block; min-width: 18px; text-align: center; border-radius: 9px; padding: 0 6px; font-size: 12px; background: #d1f0e4; color: #17594a; }
+.badge.bad { background: #fde2df; color: #b42318; }
 .note { color: #66737f; font-size: 12.5px; }
 
 #plan { flex: 1; width: 100%; min-height: 0; background: #fcfcfa; cursor: grab; touch-action: none; user-select: none; }
 #plan[data-tool="wall"], #plan[data-tool="window"], #plan[data-tool="door"], #plan[data-tool="slide"] { cursor: crosshair; }
 #plan [data-kind="grid"] { cursor: ew-resize; }
 #plan [data-kind="grid"][data-axis="y"] { cursor: ns-resize; }
-#plan [data-kind="opening"], #plan [data-kind="wall"] { cursor: move; }
+#plan [data-kind="opening"], #plan [data-kind="wall"], #plan [data-kind="device"] { cursor: move; }
+#plan [data-kind="footing"], #plan [data-kind="beam"] { cursor: pointer; }
 #plan [data-kind="room"], #plan [data-kind="roof"] { cursor: pointer; }
 #plan text { pointer-events: none; }
 .t-room { font: 600 0.3px Sarabun, Tahoma, sans-serif; fill: #222; }
