@@ -3,7 +3,7 @@ import { parseHouse, tidy, PART } from './importer.js';
 import { PROMPT_PARTS, makePrompt, makeFixPrompt } from './aiprompts.js';
 import { download } from './export.js';
 import { setupPages, parseRange, showRange } from './pdfimport.js';
-import { MODELS, guessCost, readPDF, friendly } from './airead.js';
+import { MODELS, PROVIDERS, guessCost, readPDF, friendly } from './airead.js';
 
 const DRAFT = 'home_project.importDraft';
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -17,13 +17,14 @@ export function setupImport({ dialog, toast, current, build, remove }) {
       <div class="row"><button data-x="pdf" class="primary">เปิดไฟล์ PDF</button><span id="pdfName" class="note">เปิดได้ทั้งเล่ม ไฟล์ไม่ถูกส่งออกจากเครื่องจนกว่าจะสั่งให้ AI อ่าน</span></div>
       <input type="file" id="pdfFile" accept="application/pdf,.pdf" hidden>
       <h4>2. ให้ AI อ่านแบบ</h4>
-      <div class="row imp-ways"><label><input type="radio" name="way" value="auto" checked> อัตโนมัติ (Claude API key)</label><label><input type="radio" name="way" value="hand"> ใช้ AI ตัวอื่นเอง</label></div>
+      <div class="row imp-ways"><label><input type="radio" name="way" value="auto" checked> อัตโนมัติ (ใช้ API key)</label><label><input type="radio" name="way" value="hand"> ใช้ AI ตัวอื่นเอง</label></div>
       <div id="wayAuto">
-        <label class="f"><span>API key</span><input type="password" id="aiKey" autocomplete="off" spellcheck="false" placeholder="sk-ant-..."></label>
         <label class="f"><span>โมเดล</span><select id="aiModel">${Object.entries(MODELS).map(([k, v]) => `<option value="${k}">${v.name}</option>`).join('')}</select></label>
+        <label class="f"><span id="aiKeyName"></span><input type="password" id="aiKey" autocomplete="off" spellcheck="false"></label>
+        <label id="skipRow" hidden><input type="checkbox" id="aiSkip" checked> <span id="skipText"></span></label>
         <button data-x="auto" class="primary" id="autoBtn">อ่านแบบอัตโนมัติ</button> <span id="autoCost" class="note"></span>
         <p id="autoStep" class="chk" role="status" hidden></p>
-        <p class="note">ถ้ายังไม่เลือกแผ่น AI จะคัดแผ่นให้ ภาพแผ่นแบบส่งตรงไป Anthropic และคิดเงินกับบัญชีของคุณ สร้าง key ได้ที่ <a href="https://platform.claude.com/" target="_blank" rel="noopener">platform.claude.com</a> โปรแกรมไม่บันทึก key ปิดหน้านี้แล้วหายไป</p>
+        <p class="note" id="aiNote"></p>
       </div>
       <div id="wayHand" hidden><p class="note">ใช้ AI ตัวใดก็ได้ที่อ่าน PDF ได้ ทำทีละงาน: เลือกแผ่น บันทึก PDF เฉพาะแผ่น แนบไปกับคำสั่งที่คัดลอก แล้ววางคำตอบในหน้า ข้อมูลบ้าน ทำสถาปัตย์ก่อนเสมอ</p></div>
       <div id="impParts"></div>
@@ -42,7 +43,14 @@ export function setupImport({ dialog, toast, current, build, remove }) {
     </section>
   </div>`;
   const $ = (s) => dialog.querySelector(s), ta = $('#impText');
-  let editing = null, res = null, timer, way = 'auto', job = null;
+  let editing = null, res = null, timer, way = 'auto', job = null, by = '';
+  const keys = {}; // key ของแต่ละค่าย อยู่ในหน่วยความจำเท่านั้น
+  const provider = () => {
+    const p = MODELS[$('#aiModel').value].by, k = $('#aiKey'); if (p === by) return;
+    if (by) keys[by] = k.value;
+    by = p; k.value = keys[p] || ''; k.placeholder = PROVIDERS[p].hold; $('#aiKeyName').textContent = `${PROVIDERS[p].name} key`; $('#aiNote').innerHTML = `ถ้ายังไม่เลือกแผ่น AI จะคัดแผ่นให้ ${PROVIDERS[p].note} โปรแกรมไม่บันทึก key ปิดหน้านี้แล้วหายไป`;
+  };
+  const doneParts = () => PROMPT_PARTS.map((p) => p.id).filter((d) => res?.parts[d]);
   const pages = setupPages({ root: $('#impPages'), toast, onChange: () => showParts() });
   const tab = (t) => { dialog.querySelectorAll('[data-tab]').forEach((b) => b.setAttribute('aria-selected', b.dataset.tab === t)); $('#impPages').hidden = t !== 'pages'; $('.imp-ed').hidden = t !== 'data'; };
   // รายการงานทั้งห้า: แผ่นที่เลือก สถานะ และปุ่มสำหรับใช้ AI ตัวอื่น
@@ -51,18 +59,22 @@ export function setupImport({ dialog, toast, current, build, remove }) {
     $('#impParts').innerHTML = PROMPT_PARTS.map((p, i) => { const l = pages.list(p.id); return `<div class="imp-part ${res?.parts[p.id] ? 'done' : ''}"><div><b>${i + 1}. ${PART[p.id]}</b> ${res?.parts[p.id] ? '✓' : ''}<br><span class="note">${n ? `<label>แผ่น <input data-range="${p.id}" value="${showRange(l)}" placeholder="เช่น 8-10,12"></label>` : p.pages}</span></div>${way === 'hand' ? `<span class="col"><button data-part="${p.id}">คัดลอกคำสั่ง</button>${l.length ? `<button data-sub="${p.id}">บันทึก PDF ${l.length} แผ่น</button>` : ''}</span>` : ''}</div>`; }).join('');
     if (n) $('#pdfName').textContent = `${pages.name} · ${n} แผ่น${pages.ready < n ? ` · เปิดภาพแล้ว ${pages.ready}` : ''}`;
     $('#autoBtn').disabled = !n && !job;
-    if (!job) $('#autoCost').textContent = n ? `ประมาณ $${guessCost($('#aiModel').value, n, Object.fromEntries(PROMPT_PARTS.map((p) => [p.id, pages.list(p.id)]))).toFixed(2)}` : '';
+    const dn = doneParts(); $('#skipRow').hidden = !dn.length; $('#skipText').textContent = `ข้ามงานที่มีข้อมูลแล้ว (${res?.model?.name || 'ข้อมูลเดิม'}: ${dn.map((d) => PART[d]).join(', ')})`;
+    if (!job) $('#autoCost').textContent = n && by === 'gemini' ? 'ใช้โควตาฟรีได้' : n ? `ประมาณ $${guessCost($('#aiModel').value, n, Object.fromEntries(PROMPT_PARTS.map((p) => [p.id, pages.list(p.id)]))).toFixed(2)}` : '';
   }
-  const openPDF = async (f) => { if (!f) return; if (job) { toast('กำลังอ่านแบบอยู่ กดหยุดก่อนเปิดไฟล์ใหม่'); return; } $('#pdfName').textContent = 'กำลังเปิดไฟล์'; try { if (await pages.open(f)) tab('pages'); else if (!pages.count) $('#pdfName').textContent = 'เปิดได้เฉพาะไฟล์ PDF'; } catch (e) { $('#pdfName').textContent = e.message; } showParts(); };
+  const openPDF = async (f) => { if (!f) return; if (job) { toast('กำลังอ่านแบบอยู่ กดหยุดก่อนเปิดไฟล์ใหม่'); return; } $('#pdfName').textContent = 'กำลังเปิดไฟล์'; try { const had = pages.count; if (await pages.open(f)) { if (had) $('#aiSkip').checked = false; tab('pages'); } else if (!pages.count) $('#pdfName').textContent = 'เปิดได้เฉพาะไฟล์ PDF'; } catch (e) { $('#pdfName').textContent = e.message; } showParts(); };
   async function auto() {
     if (job) { job.abort(); return; }
     const key = $('#aiKey').value.trim(), model = $('#aiModel').value, st = $('#autoStep');
     if (!key) { toast('ใส่ API key ก่อน หรือเลือก ใช้ AI ตัวอื่นเอง'); $('#aiKey').focus(); return; }
-    if (ta.value.trim() && !confirm('งานที่อ่านใหม่จะแทนข้อมูลงานเดียวกันที่มีอยู่ ทำต่อหรือไม่?')) return;
+    if (PROVIDERS[by].bad.test(key)) { toast(`key นี้ไม่ใช่ของ ${PROVIDERS[by].name} ตรวจโมเดลที่เลือก`); return; }
+    const skip = $('#aiSkip').checked ? doneParts() : [], picked = PROMPT_PARTS.map((p) => p.id).filter((d) => pages.list(d).length);
+    if (skip.length && (picked.length ? picked : PROMPT_PARTS.map((p) => p.id)).every((d) => skip.includes(d))) { toast('งานที่เลือกมีข้อมูลครบแล้ว เอาเครื่องหมาย ข้าม ออกถ้าต้องการอ่านใหม่'); return; }
+    if (doneParts().length > skip.length && !confirm('งานที่อ่านใหม่จะแทนข้อมูลงานเดียวกันที่มีอยู่ ทำต่อหรือไม่?')) return;
     job = new AbortController(); $('#autoBtn').textContent = 'หยุด'; st.hidden = false; st.className = 'chk'; let usd = 0, A = null;
     try {
-      await readPDF({ key, model, pages, signal: job.signal, get: () => ta.value, put: (t) => { ta.value = `${ta.value.trimEnd()}\n\n${t}`; run(true); }, step: (s) => { st.textContent = s; }, spend: (v) => { usd = v; $('#autoCost').textContent = `ใช้ไปราว $${v.toFixed(2)}`; }, onSorted: showParts, sdk: (x) => { A = x; } });
-      st.className = 'chk ok'; st.textContent = `✓ อ่านครบแล้ว ใช้ไปราว $${usd.toFixed(2)} ตรวจตัวเลขกับแบบก่อนสร้างบ้าน`; tab('data');
+      await readPDF({ key, model, pages, skip, signal: job.signal, get: () => ta.value, put: (t) => { ta.value = `${ta.value.trimEnd()}\n\n${t}`; run(true); }, step: (s) => { st.textContent = s; }, spend: (v) => { usd = v; $('#autoCost').textContent = `ใช้ไปราว $${v.toFixed(2)}`; }, onSorted: showParts, sdk: (x) => { A = x; } });
+      st.className = 'chk ok'; st.textContent = `✓ อ่านครบแล้ว${usd ? ` ใช้ไปราว $${usd.toFixed(2)}` : ''} ตรวจตัวเลขกับแบบก่อนสร้างบ้าน`; tab('data');
     } catch (e) { st.className = 'chk bad'; st.textContent = `${job.signal.aborted ? 'หยุดแล้ว ข้อมูลที่อ่านเสร็จยังอยู่' : friendly(e, A)}${usd ? ` · ใช้ไปราว $${usd.toFixed(2)}` : ''}`; }
     job = null; $('#autoBtn').textContent = 'อ่านแบบอัตโนมัติ'; showParts(); if (usd) $('#autoCost').textContent = '';
   }
@@ -106,7 +118,7 @@ export function setupImport({ dialog, toast, current, build, remove }) {
   dialog.onchange = (e) => {
     if (e.target.name === 'way') { way = e.target.value; $('#wayAuto').hidden = way !== 'auto'; $('#wayHand').hidden = $('#allBtn').hidden = way !== 'hand'; showParts(); }
     if (e.target.dataset.range) { pages.set(e.target.dataset.range, parseRange(e.target.value, pages.count)); showParts(); }
-    if (e.target.id === 'aiModel') showParts();
+    if (e.target.id === 'aiModel') { provider(); showParts(); }
   };
   dialog.onclick = async (e) => {
     const b = e.target.closest('button'); if (!b) return;
@@ -132,5 +144,5 @@ export function setupImport({ dialog, toast, current, build, remove }) {
       if (build(ta.value, editing)) { if (!editing) localStorage.removeItem(DRAFT); dialog.close(); }
     }
   };
-  return (edit) => { editing = edit ? current().id : null; ta.value = edit ? current().text : localStorage.getItem(DRAFT) || ''; buildLabel(); tab(ta.value.trim() && !pages.count ? 'data' : 'pages'); if (!dialog.open) dialog.showModal(); run(true); };
+  return (edit) => { editing = edit ? current().id : null; ta.value = edit ? current().text : localStorage.getItem(DRAFT) || ''; buildLabel(); provider(); tab(ta.value.trim() && !pages.count ? 'data' : 'pages'); if (!dialog.open) dialog.showModal(); run(true); };
 }
