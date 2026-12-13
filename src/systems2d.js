@@ -1,6 +1,7 @@
 // แบบ 2 มิติของโครงสร้างและงานระบบ เป็นรายการเส้น/วง/ข้อความกลาง ใช้ร่วมกันทั้งหน้าจอ ชุดแบบ A3 และ DXF
-import { pt, rx, ry, rectOf, rectPts, fmt, polyCenter } from './model.js';
-import { FOOTINGS, BEAMS, COLUMNS, SLABS, PIPES, roofSteel } from './engineering.js';
+import { pt, rx, ry, rectOf, rectPts, fmt, polyCenter, roofPolys } from './model.js';
+import { roofSteel } from './engineering.js';
+import { cat } from './catalog.js';
 
 export const DISCIPLINES = {
   arch: 'สถาปัตย์', found: 'ฐานราก', floor: 'เสา คาน พื้น', roofbeam: 'อะเส/คานหลังคา', rafter: 'โครงหลังคาเหล็ก',
@@ -16,7 +17,8 @@ const rc = (w, h) => [[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2
 const tag = (sel, list) => list.map((p) => ({ ...p, sel }));
 
 function columns(m, L, o = {}) {
-  return m.structure.posts.map((p) => { const C = COLUMNS[p.type]; return pl(L, shift(rc(C.b, C.h), pt(m, p.at)), { close: true, fill: '#222', ...o }); });
+  const { upper, ...st } = o; // upper = เฉพาะเสาที่ขึ้นไปรับหลังคา
+  return m.structure.posts.filter((p) => !upper || p.top > m.floorLevel + 1).map((p) => { const C = cat(m).COLUMNS[p.type]; return pl(L, shift(rc(C.b, C.h), pt(m, p.at)), { close: true, fill: '#222', ...st }); });
 }
 
 function beamBand(m, b, B, L, o = {}) {
@@ -30,7 +32,7 @@ function beamLabel(m, b, L, off = 0.2, o = {}) {
 }
 
 function foundation(m) {
-  const out = [], s = m.structure;
+  const out = [], s = m.structure, { FOOTINGS } = cat(m);
   for (const f of s.footings) {
     const F = FOOTINGS[f.type], c = pt(m, f.at);
     const g = [pl('S-FNDN', shift(F.shape, c), { close: true, fill: 'rgba(190,200,210,.25)', w: 1.4 })];
@@ -38,16 +40,16 @@ function foundation(m) {
       const [x, y] = [c[0] + p[0], c[1] + p[1]];
       g.push(ci('S-PILE', [x, y], 0.075, { w: 0.8, c: '#555' }), pl('S-PILE', [[x - 0.12, y], [x + 0.12, y]], { w: 0.6, c: '#555' }), pl('S-PILE', [[x, y - 0.12], [x, y + 0.12]], { w: 0.6, c: '#555' }));
     }
-    g.push(tx('S-TEXT', [c[0], c[1] + F.d / 2 + 0.1], `C1,${f.type}`, 0.22, { bold: true }));
+    g.push(tx('S-TEXT', [c[0], c[1] + F.d / 2 + 0.1], F.noCol ? f.type : `C1,${F.alias || f.type}`, 0.22, { bold: true }));
     out.push(...tag({ kind: 'footing', id: f.id }, g));
   }
   return [...out, ...columns(m, 'S-COLS')];
 }
 
 function floorFrame(m) {
-  const out = [], s = m.structure;
+  const out = [], s = m.structure, { BEAMS } = cat(m);
   for (const p of s.panels) {
-    if (p.top > 2) continue;
+    if (p.top > m.floorLevel + 1.6) continue;
     const r = rectOf(m, p), c = [(r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2], w = r.x1 - r.x0, h = r.y1 - r.y0;
     out.push(pl('S-SLAB', rectPts(r), { close: true, fill: p.type === 'SP' ? 'rgba(120,150,190,.10)' : 'rgba(200,170,110,.18)', w: 0.4, c: '#999' }));
     out.push(ci('S-SLAB', c, 0.2, { w: 1, fill: '#fff' }), tx('S-TEXT', [c[0], c[1] - 0.07], p.type, 0.19, { bold: true }));
@@ -62,36 +64,46 @@ function floorFrame(m) {
 }
 
 function roofBeams(m) {
-  const out = [], s = m.structure;
-  for (const p of s.panels.filter((p) => p.top > 2)) {
+  const out = [], s = m.structure, { BEAMS, STEEL } = cat(m);
+  for (const p of s.panels.filter((p) => p.top > m.floorLevel + 1.6)) {
     const r = rectOf(m, p), c = [(r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2];
     out.push(pl('S-SLAB', rectPts(r), { close: true, fill: 'rgba(200,170,110,.18)', w: 0.4, c: '#999' }), ci('S-SLAB', c, 0.2, { fill: '#fff' }), tx('S-TEXT', [c[0], c[1] - 0.07], p.type, 0.19, { bold: true }));
   }
   for (const b of s.beams.filter((b) => b.level === 'roof')) out.push(...tag({ kind: 'beam', id: b.id }, [beamBand(m, b, BEAMS[b.type], 'S-BEAM', { fill: '#fff' }), beamLabel(m, b, 'S-TEXT')]));
-  for (const t of s.ties) out.push(beamBand(m, t, { b: 0.075 }, 'S-STEL', { c: '#9a3412', fill: '#fff', w: 1 }), beamLabel(m, t, 'S-TEXT', 0.17, { c: '#9a3412' }));
-  for (const p of s.posts) if (p.at[0].g === '2' && p.at[1].g !== 'A') { const c = pt(m, p.at); out.push(tx('S-TEXT', [c[0] + 0.35, c[1] - 0.32], 'CX', 0.19, { c: '#9a3412', bold: true })); }
-  return [...out, ...columns(m, 'S-COLS', { fill: '#fff' })];
+  for (const t of s.ties) out.push(beamBand(m, t, { b: STEEL[t.type].b }, 'S-STEL', { c: '#9a3412', fill: '#fff', w: 1 }), beamLabel(m, t, 'S-TEXT', 0.17, { c: '#9a3412' }));
+  for (const t of roofSteel(m)) if (STEEL[t.type].draw === 'post') out.push(tx('S-TEXT', [t.a[0] + 0.35, t.a[1] - 0.32], t.type, 0.19, { c: '#9a3412', bold: true }));
+  return [...out, ...columns(m, 'S-COLS', { fill: '#fff', upper: m.raised })];
 }
 
+// ลูกศรทิศน้ำไหลและความลาดของหลังคาหนึ่งผืน
+export function slopeMark(r, c) {
+  const d = { '+x': [-1, 0], '-x': [1, 0], '+y': [0, -1], '-y': [0, 1] }[r.rise], n = [-d[1], d[0]], a = 0.45, t = [c[0] + d[0] * a, c[1] + d[1] * a];
+  return [pl('S-TEXT', [[c[0] - d[0] * a, c[1] - d[1] * a], t], { w: 1.6 }),
+    pl('S-TEXT', [[t[0] - d[0] * 0.2 + n[0] * 0.1, t[1] - d[1] * 0.2 + n[1] * 0.1], t, [t[0] - d[0] * 0.2 - n[0] * 0.1, t[1] - d[1] * 0.2 - n[1] * 0.1]], { w: 1.6 }),
+    tx('S-TEXT', d[0] ? [c[0], c[1] + 0.15] : [c[0] + 0.62, c[1] - 0.07], `ลาด ${r.pitch}°`, 0.22, { bold: true })];
+}
 function rafterPlan(m) {
-  const out = [];
+  const out = [], { STEEL } = cat(m);
   for (const r of m.roofs) {
+    const ps = roofPolys(m, r);
+    for (const q of ps) out.push(pl('S-STEL', q, { close: true, w: 0.6, dash: '8 4', c: '#777' }));
+    if (r.pieces) { if (ps[0]) { const c = polyCenter(ps[0]), i = r.rise[1] === 'x' ? 1 : 0; if ([...m.grids.x, ...m.grids.y].some((g) => m.grids[i ? 'y' : 'x'].includes(g) && Math.abs(g.pos - c[i]) < 0.5)) c[i] -= 1.2; out.push(...slopeMark(r, c)); } continue; }
     const b = rectOf(m, r);
-    out.push(pl('S-STEL', rectPts(b), { close: true, w: 0.6, dash: '8 4', c: '#777' }));
     const c = [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2 + (r.rise.endsWith('y') ? 0 : 0.9)], d = { '+x': [-1, 0], '-x': [1, 0], '+y': [0, -1], '-y': [0, 1] }[r.rise], n = [-d[1], d[0]], a = r.rise.endsWith('y') ? 0.35 : 0.7;
     const tip = [c[0] + d[0] * a, c[1] + d[1] * a];
     out.push(pl('S-TEXT', [[c[0] - d[0] * a, c[1] - d[1] * a], tip], { w: 1.2 }), pl('S-TEXT', [[tip[0] - d[0] * 0.2 + n[0] * 0.1, tip[1] - d[1] * 0.2 + n[1] * 0.1], tip, [tip[0] - d[0] * 0.2 - n[0] * 0.1, tip[1] - d[1] * 0.2 - n[1] * 0.1]], { w: 1.2 }));
     out.push(tx('S-TEXT', [c[0] + (r.rise.endsWith('y') ? 0.9 : 0), c[1] + (r.rise.endsWith('y') ? -0.07 : 0.15)], `SLOPE ${r.pitch}°`, 0.2));
   }
   for (const t of roofSteel(m)) {
-    if (t.type === 'BS1' || t.type === 'CX') continue;
-    out.push(pl('S-STEL', [t.a.slice(0, 2), t.b.slice(0, 2)], { w: t.type === 'RAF' ? 2.6 : 0.9, c: t.type === 'RAF' ? '#7c2d12' : '#b45309' }));
+    const D = STEEL[t.type].draw;
+    if (D === 'tie' || D === 'post') continue;
+    out.push(pl('S-STEL', [t.a.slice(0, 2), t.b.slice(0, 2)], { w: D === 'main' ? 2.6 : 0.9, c: D === 'main' ? '#7c2d12' : '#b45309' }));
   }
-  return [...out, ...columns(m, 'S-COLS')];
+  return [...out, ...columns(m, 'S-COLS', { upper: m.raised })];
 }
 
 // ---------- สัญลักษณ์ไฟฟ้าตาม EE-01 ----------
-function symbol(d, at) {
+function symbol(d, at, D = {}) {
   const L = DEV_LAYER(d.t), o = { w: 1.2 };
   if (d.t === 'down') return [ci(L, at, 0.11, o), pl(L, shift([[-0.17, 0], [0.17, 0]], at), o), pl(L, shift([[0, -0.17], [0, 0.17]], at), o)];
   if (d.t === 'batten') return [pl(L, shift(rc(1.2, 0.08), at, d.rot || 0), { ...o, close: true, fill: '#fff' }), ci(L, at, 0.1, { ...o, fill: '#fff' })];
@@ -102,7 +114,7 @@ function symbol(d, at) {
   }
   if (d.t === 'sw') return Array.from({ length: d.n || 1 }, (_, i) => ci(L, [at[0] + (i - ((d.n || 1) - 1) / 2) * 0.17, at[1]], 0.065, { ...o, fill: '#222' }));
   if (d.t === 'photo') return [ci(L, at, 0.11, o), tx(L, [at[0], at[1] - 0.06], 'P', 0.16, { bold: true })];
-  if (d.t === 'cu') return [pl(L, shift(rc(0.2, 0.4), at), { ...o, close: true, fill: '#fff' }), pl(L, shift([[-0.1, -0.2], [0.1, 0.2], [-0.1, 0.2]], at), { ...o, close: true, fill: '#222' }), tx(L, [at[0] + 0.38, at[1] - 0.1], 'CU', 0.24, { bold: true })];
+  if (d.t === 'cu') return [pl(L, shift(rc(0.2, 0.4), at), { ...o, close: true, fill: '#fff' }), pl(L, shift([[-0.1, -0.2], [0.1, 0.2], [-0.1, 0.2]], at), { ...o, close: true, fill: '#222' }), tx(L, [at[0] + 0.38, at[1] - 0.1], D[d.t]?.sym || 'CU', 0.24, { bold: true })];
   if (d.t === 'rb') return [pl(L, shift(rc(0.18, 0.36), at), { ...o, close: true, fill: '#fff' }), tx(L, [at[0] + 0.38, at[1] - 0.1], 'RB', 0.24, { bold: true })];
   if (d.t === 'outlet' || d.t === 'wp') return [ci(L, at, 0.12, { ...o, fill: '#fff' }), pl(L, shift([[-0.12, 0.035], [0.12, 0.035]], at), o), pl(L, shift([[-0.12, -0.035], [0.12, -0.035]], at), o), ...(d.t === 'wp' ? [tx(L, [at[0], at[1] + 0.17], 'WP +1.30', 0.16, { bold: true })] : [])];
   if (d.t === 'rj') return [ci(L, at, 0.12, { ...o, fill: '#fff' }), tx(L, [at[0], at[1] - 0.06], 'C', 0.17, { bold: true })];
@@ -121,20 +133,20 @@ function arcWire(a, b, bend = 0.18) {
   for (let i = 0; i <= 12; i++) { const t = i / 12, u = 1 - t; out.push([u * u * a[0] + 2 * u * t * c[0] + t * t * b[0], u * u * a[1] + 2 * u * t * c[1] + t * t * b[1]]); }
   return out;
 }
-const CKT_COLOR = { F1: '#333', F2: '#1769c2', F3: '#b91c1c', F4: '#b45309', TV: '#8a4fbf', LAN: '#1f8a4c' };
+const CKT_COLOR = { F1: '#333', F2: '#1769c2', F3: '#b91c1c', F4: '#b45309', 1: '#333', 2: '#1769c2', 3: '#b91c1c', 4: '#b45309', TV: '#8a4fbf', LAN: '#1f8a4c' };
 
 function electrical(m, power) {
-  const out = [], by = Object.fromEntries(m.elec.devices.map((d) => [d.id, d]));
+  const out = [], light = cat(m).lightCkt, by = Object.fromEntries(m.elec.devices.map((d) => [d.id, d]));
   for (const [a, b, ckt] of m.elec.links) {
-    const A = by[a], B = by[b]; if (!A || !B || (ckt === 'F1') === power) continue;
+    const A = by[a], B = by[b]; if (!A || !B || (ckt === light) === power) continue;
     const p = symAt(m, A), q = symAt(m, B), home = A.t === 'cu' || B.t === 'cu';
-    if (ckt === 'F1') out.push(pl('E-LITE', arcWire(p, q), { w: 1.1, c: CKT_COLOR.F1, dash: home ? '6 4' : '' }));
+    if (ckt === light) out.push(pl('E-LITE', arcWire(p, q), { w: 1.1, c: CKT_COLOR.F1, dash: home ? '6 4' : '' }));
     else out.push(pl('E-POWR', Math.abs(p[0] - q[0]) < 0.15 || Math.abs(p[1] - q[1]) < 0.15 ? [p, q] : [p, [p[0], q[1]], q], { w: 1.2, c: CKT_COLOR[ckt] || '#333', dash: ckt === 'TV' || ckt === 'LAN' ? '5 3' : '' }));
   }
   for (const d of m.elec.devices) {
     const isL = LIGHTS.has(d.t), both = d.t === 'cu' || d.t === 'rb';
     if (!both && isL === power) continue;
-    const at = pt(m, d.at), s = symbol(d, at), c = symAt(m, d);
+    const at = pt(m, d.at), s = symbol(d, at, cat(m).DEVICES), c = symAt(m, d);
     if (d.sw) s.push(tx(DEV_LAYER(d.t), [c[0] + 0.2, c[1] - 0.25], d.sw, 0.17, { c: '#b45309', bold: true }));
     if (d.ckt) s.push(tx(DEV_LAYER(d.t), [c[0] + 0.24, c[1] - 0.22], d.ckt, 0.13, { c: CKT_COLOR[d.ckt] }));
     s.push(ci('HIT', c, 0.22, { hit: true }));
@@ -146,7 +158,7 @@ function electrical(m, power) {
 // ---------- สุขาภิบาล ----------
 const LP = { CW: 'P-WATR', S: 'P-SANR', W: 'P-SANR', K: 'P-SANR', V: 'P-VENT', R: 'P-STRM', D: 'P-STRM' };
 function sanitaryPlan(m, { site = true } = {}) {
-  const out = [], s = m.sanitary;
+  const out = [], s = m.sanitary, { PIPES } = cat(m);
   if (site) out.push(...siteLines(m));
   for (const g of s.gutters) {
     const p = g.pts.map((q) => pt(m, q));
@@ -174,8 +186,8 @@ function sanitaryPlan(m, { site = true } = {}) {
     else if (e.t === 'meter') { g.push(ci(L, c, 0.17, { fill: '#fff' })); lab('M', -0.06); }
     else if (e.t === 'fd') { g.push(pl(L, shift(rc(0.16, 0.16), c), { close: true, fill: '#fff' }), ci(L, c, 0.05)); lab(e.id === 'rd' ? 'RD+RL 3"' : 'FD', 0.14, 0.13); }
     else if (e.t === 'fco') { g.push(ci(L, c, 0.08, { fill: '#fff' }), pl(L, shift([[0, -0.12], [0, 0.12]], c))); lab('FCO', -0.25, 0.12); }
-    else if (e.t === 'wc') g.push(pl(L, shift(rc(0.5, 0.2), [c[0], c[1] + 0.28]), { close: true, fill: '#fff' }), pl(L, shift(Array.from({ length: 20 }, (_, i) => [0.19 * Math.cos((i * Math.PI) / 10), 0.28 * Math.sin((i * Math.PI) / 10)]), [c[0], c[1] - 0.06]), { close: true, fill: '#fff' }));
-    else if (e.t === 'lav') g.push(pl(L, shift(rc(0.5, 0.42), c), { close: true, fill: '#fff' }), ci(L, c, 0.13));
+    else if (e.t === 'wc') g.push(...turn(e, c, pl(L, shift(rc(0.5, 0.2), [c[0], c[1] + 0.28]), { close: true, fill: '#fff' }), pl(L, shift(Array.from({ length: 20 }, (_, i) => [0.19 * Math.cos((i * Math.PI) / 10), 0.28 * Math.sin((i * Math.PI) / 10)]), [c[0], c[1] - 0.06]), { close: true, fill: '#fff' })));
+    else if (e.t === 'lav') g.push(...turn(e, c, pl(L, shift(rc(0.5, 0.42), c), { close: true, fill: '#fff' }), ci(L, c, 0.13)));
     else if (e.t === 'sink') g.push(pl(L, shift(rc(0.45, 0.8), c), { close: true, fill: '#fff' }), pl(L, shift(rc(0.33, 0.35), [c[0], c[1] + 0.17]), { close: true }));
     else if (e.t === 'sh') { g.push(ci(L, c, 0.07, { fill: '#222' })); lab('SH', -0.2, 0.13); }
     else if (e.t === 'tap') { g.push(pl(L, shift([[-0.07, -0.07], [0.07, 0.07]], c), { w: 1.6 }), pl(L, shift([[-0.07, 0.07], [0.07, -0.07]], c), { w: 1.6 })); lab('C.', 0.1, 0.13); }
@@ -183,6 +195,8 @@ function sanitaryPlan(m, { site = true } = {}) {
   }
   return out;
 }
+// หมุนสัญลักษณ์สุขภัณฑ์รอบจุดติดตั้ง
+const turn = (e, c, ...list) => (e.rot ? list.map((p) => (p.pts ? { ...p, pts: p.pts.map((q) => { const v = rot([q[0] - c[0], q[1] - c[1]], e.rot); return [v[0] + c[0], v[1] + c[1]]; }) } : p)) : list);
 function offsetLine(p, d) {
   return p.map((q, i) => {
     const a = p[Math.max(0, i - 1)], b = p[Math.min(p.length - 1, i + 1)];

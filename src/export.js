@@ -3,6 +3,7 @@ import { planGeometry } from './geometry2d.js';
 import { planMarkup } from './plan2d.js';
 import { fmt } from './model.js';
 import { systemPrims } from './systems2d.js';
+import { cat } from './catalog.js';
 
 export function download(blob, name) {
   const a = document.createElement('a');
@@ -99,13 +100,14 @@ export function makeDXF(m, log = []) {
     text('A-TEXT', [r.center[0], r.center[1] - 0.3], 0.18, `${r.area.toFixed(2)} ตร.ม.  +${fmt(r.level)}`);
   }
   for (const r of G.roofs) poly('A-ROOF', r.pts, 'DASHED');
+  for (const st of G.stairs) { st.treads.forEach((t) => poly('A-SLAB', t)); line('A-SLAB', st.arrow[0], st.arrow[1]); text('A-SLAB', [st.arrow[0][0], st.arrow[0][1] - 0.3], 0.16, st.text); }
   for (const c of G.columns) poly('A-COLS', c.pts);
   for (const r of G.railings) polyline('A-RAIL', r.pts);
   for (const s of G.slabs) poly('A-SLAB', s.pts);
   for (const rp of G.ramps) { poly('A-SLAB', rp.pts); line('A-SLAB', rp.arrow[0], rp.arrow[1]); text('A-SLAB', [(rp.arrow[0][0] + rp.arrow[1][0]) / 2, rp.arrow[0][1] + 0.2], 0.16, rp.text); }
   // งานวิศวกรรม: วางเป็นแปลนแยกเรียงไปทางขวา ใช้กริดชุดเดียวกัน
   const step = Math.ceil(f.x1 - f.x0 + 6);
-  [['found', 'แปลนฐานราก'], ['floor', 'แปลนเสา คาน พื้น'], ['roofbeam', 'แปลนอะเส'], ['rafter', 'แปลนโครงหลังคา'], ['light', 'ไฟฟ้าแสงสว่าง'], ['power', 'เต้ารับ'], ['san', 'สุขาภิบาล'], ['hvac', 'ปรับอากาศ']].forEach(([disc, name], i) => {
+  [['found', 'แปลนฐานราก'], ['floor', 'แปลนเสา คาน พื้น'], ['roofbeam', 'แปลนอะเส'], ['rafter', 'แปลนโครงหลังคา'], ['light', 'ไฟฟ้าแสงสว่าง'], ['power', 'เต้ารับ'], ['san', 'สุขาภิบาล'], ['hvac', 'ปรับอากาศ']].filter(([d]) => d !== 'hvac' || !cat(m).noHvac).forEach(([disc, name], i) => {
     const dx = step * (i + 1), mv = (p) => [p[0] + dx, p[1]];
     for (const g of G.grids) { line('A-GRID', mv(g.line[0]), mv(g.line[1])); circle('A-GRID', mv(g.bubble), 0.42); text('A-GRID', mv(g.bubble), 0.3, g.id); }
     if (disc !== 'found') for (const w of G.walls) w.parts.forEach((p) => poly('A-SLAB', p.map(mv)));

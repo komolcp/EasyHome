@@ -21,6 +21,7 @@ header {
   display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 8px 12px; background: #1d3a4a; color: #fff;
 }
 .brand { font-weight: 700; font-size: 17px; }
+#house { font-weight: 600; font-size: 14px; max-width: 360px; padding: 3px 6px; border-radius: 6px; border: 0; margin-left: 8px; }
 #docName { font-weight: 400; opacity: .8; margin-left: 8px; }
 .actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-left: auto; }
 header .lbl { opacity: .85; }
@@ -103,3 +104,4 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: 1.1fr 1fr 3
   .side .scroll { flex: none; overflow: visible; }
   .logbox { flex: none; max-height: none; overflow: visible; }
 }
+[hidden] { display: none !important; }

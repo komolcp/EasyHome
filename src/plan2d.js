@@ -9,7 +9,7 @@ const pts = (list) => list.map(P).join(' ');
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const NS = 'vector-effect="non-scaling-stroke"';
 
-const ROOM_FILL = { vinyl: '#f6ead2', ramp: '#e3ded4', tile: '#f4eddd', wood: '#f1e2c9', wet: '#dce9ef', porch: '#ebe5d9', concrete: '#e6e3dd' };
+const ROOM_FILL = { vinyl: '#f6ead2', ramp: '#e3ded4', tile: '#f4eddd', wood: '#f1e2c9', wet: '#dce9ef', porch: '#ebe5d9', concrete: '#e6e3dd', plank: '#f0ebe0' };
 
 function arcPath({ c, r, from, to }) {
   const v1 = [from[0] - c[0], -(from[1] - c[1])], v2 = [to[0] - c[0], -(to[1] - c[1])];
@@ -41,6 +41,11 @@ export function planMarkup(m, opts = {}) {
     s += `<line x1="${n3(a[0])}" y1="${n3(-a[1])}" x2="${n3(b[0])}" y2="${n3(-b[1])}" stroke="#444" stroke-width="1" ${NS} marker-end="url(#arr)" pointer-events="none"/>`;
     s += `<text x="${n3((a[0] + b[0]) / 2)}" y="${n3(-(a[1] + b[1]) / 2 - 0.12)}" class="t-small" text-anchor="middle">${rp.text}</text>`;
   }
+  for (const st of G.stairs) {
+    for (const t of st.treads) s += `<polygon points="${pts(t)}" fill="#f3e3cc" fill-opacity="${fillOp}" stroke="#777" stroke-width="0.8" ${NS} pointer-events="none"/>`;
+    const [a, b] = st.arrow;
+    s += `<line x1="${n3(a[0])}" y1="${n3(-a[1])}" x2="${n3(b[0])}" y2="${n3(-b[1])}" stroke="#444" stroke-width="1" ${NS} marker-end="url(#arr)" pointer-events="none"/><text x="${n3(a[0])}" y="${n3(-a[1] + 0.3)}" class="t-small" text-anchor="middle">${st.text}</text>`;
+  }
   s = s.replace('</defs>', `<marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#444"/></marker></defs>`);
 
   if (opts.roof !== false)
@@ -62,7 +67,7 @@ export function planMarkup(m, opts = {}) {
     const c = on ? '#2f6fed' : '#222';
     s += `<g data-kind="opening" data-id="${o.id}" class="opening">`;
     s += `<polygon points="${pts(o.hit)}" fill="${on ? 'rgba(47,111,237,.12)' : 'transparent'}"/>`;
-    for (const r of o.rects) s += `<polygon points="${pts(r)}" fill="#fff" stroke="${c}" stroke-width="${on ? 1.6 : 0.9}" ${NS}/>`;
+    for (const r of o.rects) s += `<polygon points="${pts(r)}" fill="${o.high ? 'none' : '#fff'}"${o.high ? ' stroke-dasharray="4 3"' : ''} stroke="${c}" stroke-width="${on ? 1.6 : 0.9}" ${NS}/>`;
     for (const [a, b] of o.lines) s += `<line x1="${n3(a[0])}" y1="${n3(-a[1])}" x2="${n3(b[0])}" y2="${n3(-b[1])}" stroke="${c}" stroke-width="${on ? 1.6 : 0.9}" ${NS}/>`;
     for (const a of o.arcs) s += `<path d="${arcPath(a)}" fill="none" stroke="${c}" stroke-width="0.7" stroke-dasharray="3 2" ${NS}/>`;
     if (opts.tags !== false) s += `<text x="${n3(o.tagAt[0])}" y="${n3(-o.tagAt[1] + 0.06)}" class="t-tag" text-anchor="middle" fill="${on ? '#2f6fed' : '#7a4a14'}">${esc(o.tag)}</text>`;

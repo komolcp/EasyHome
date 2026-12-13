@@ -1,5 +1,5 @@
 // คำนวณรูปทรง 2 มิติของแปลน (ใช้ร่วมกันทั้งหน้าจอ SVG และไฟล์ DXF)
-import { pt, rx, ry, wallInfo, onWall, polyArea, polyCenter, rectOf, rectPts, fmt } from './model.js';
+import { pt, rx, ry, wallInfo, onWall, polyArea, polyCenter, rectOf, rectPts, fmt, roofPolys, stairTreads } from './model.js';
 
 // ช่วงผนังทึบ (ตัดช่องเปิดออก) ตามแนวผนัง
 function solidIntervals(L, ea, eb, opens) {
@@ -16,11 +16,15 @@ function solidIntervals(L, ea, eb, opens) {
 
 const quad = (I, u0, u1, n0, n1) => [onWall(I, u0, n0), onWall(I, u1, n0), onWall(I, u1, n1), onWall(I, u0, n1)];
 
+// ช่องระบายอากาศเหนือระดับตัดแปลน: ไม่ตัดผนัง แสดงเป็นเส้นประ
+const isHigh = (o) => o.kind === 'vent' && o.sill > 1.8;
+
 export function extents(m) {
   const xs = m.grids.x.map((g) => g.pos), ys = m.grids.y.map((g) => g.pos);
   const addPts = (pts) => pts.forEach(([x, y]) => { xs.push(x); ys.push(y); });
   m.rooms.forEach((r) => addPts(r.poly.map((p) => pt(m, p))));
   [...m.slabs, ...m.ramps, ...m.roofs].forEach((o) => addPts(rectPts(rectOf(m, o))));
+  (m.stairs || []).forEach((s) => stairTreads(m, s).forEach((t) => addPts(rectPts(t))));
   return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
 }
 
@@ -35,7 +39,7 @@ export function planGeometry(m) {
     const e = w.t / 2;
     const opens = m.openings.filter((o) => o.wall === w.id);
     if (w.base) { G.walls.push({ id: w.id, kind: 'high', parts: [quad(I, 0, I.L, -e, e)], axis: quad(I, 0, I.L, 0, 0).slice(0, 2) }); continue; }
-    const parts = solidIntervals(I.L, w.ea ?? e, w.eb ?? e, opens).map(([a, b]) => quad(I, a, b, -e, e));
+    const parts = solidIntervals(I.L, w.ea ?? e, w.eb ?? e, opens.filter((o) => !isHigh(o))).map(([a, b]) => quad(I, a, b, -e, e));
     G.walls.push({ id: w.id, kind: w.kind, parts, axis: quad(I, 0, I.L, 0, 0).slice(0, 2) });
 
     for (const o of opens) {
@@ -43,7 +47,12 @@ export function planGeometry(m) {
       if (u1 - u0 < 0.02) continue;
       const g = { id: o.id, tag: o.tag, kind: o.kind, wall: w.id, hit: quad(I, u0, u1, -e - 0.12, e + 0.12), rects: [], lines: [], arcs: [] };
       g.lines.push([onWall(I, u0, -e), onWall(I, u0, e)], [onWall(I, u1, -e), onWall(I, u1, e)]);
-      if (o.kind === 'window') {
+      if (isHigh(o)) { g.high = true; g.hit = quad(I, u0, u1, -e, e); g.rects.push(g.hit); g.lines = []; }
+      else if (o.kind === 'vent') {
+        const n = Math.max(1, Math.round((u1 - u0) / 0.2));
+        g.rects.push(quad(I, u0, u1, -e, e));
+        for (let k = 1; k < n; k++) { const u = u0 + ((u1 - u0) * k) / n; g.lines.push([onWall(I, u, -e), onWall(I, u, e)]); }
+      } else if (o.kind === 'window') {
         g.rects.push(quad(I, u0, u1, -e * 0.45, e * 0.45));
         g.lines.push([onWall(I, u0, 0), onWall(I, u1, 0)]);
       } else if (o.kind === 'slide') {
@@ -59,7 +68,7 @@ export function planGeometry(m) {
         g.lines.push([H, L]);
         g.arcs.push({ c: H, r: width, from: L, to: J });
       }
-      g.tagAt = onWall(I, (u0 + u1) / 2, (o.side >= 0 ? -1 : 1) * (e + 0.28));
+      g.tagAt = onWall(I, (u0 + u1) / 2, (o.side >= 0 ? -1 : 1) * (e + 0.28) * (g.high ? -1 : 1));
       G.openings.push(g);
     }
   }
@@ -81,7 +90,11 @@ export function planGeometry(m) {
     G.columns.push({ id: c.id, pts: rectPts({ x0: x - h, x1: x + h, y0: y - h, y1: y + h }) });
   }
   for (const r of m.railings) G.railings.push({ id: r.id, pts: r.pts.map((p) => pt(m, p)) });
-  for (const r of m.roofs) G.roofs.push({ id: r.id, pts: rectPts(rectOf(m, r)) });
+  for (const r of m.roofs) for (const p of roofPolys(m, r)) G.roofs.push({ id: r.id, pts: p });
+  G.stairs = (m.stairs || []).map((s) => {
+    const t = stairTreads(m, s), x = (t[0].x0 + t[0].x1) / 2, dn = s.dir < 0;
+    return { id: s.id, treads: t.map(rectPts), arrow: [[x, dn ? t.at(-1).y0 : t.at(-1).y1], [x, dn ? t[0].y1 : t[0].y0]], text: `ขึ้น ${s.n} ขั้น` };
+  });
 
   // เส้นกริด + วงกลมชื่อกริด
   const dimTop = E.y1 + 0.9, dimTop2 = E.y1 + 1.5, bubTop = E.y1 + 2.4;
