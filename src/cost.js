@@ -6,6 +6,7 @@ import { PRICES, pipePrice, factorF, FACTOR_F, SOURCES, LINKS, PRICE_DATE } from
 import { makeXLS } from './xls.js';
 import { allChecks } from './review.js';
 import { unitCost, buyCount, lacks, sizeGap } from './products.js';
+import { extras, boq13, GRADE } from './design.js';
 
 const WASTE = { RB6: 1.05, RB9: 1.07, DB10: 1.07, DB12: 1.09, DB16: 1.11, DB20: 1.13, DB25: 1.15 }; // เผื่อทาบ งอปลาย และเศษ
 const r2 = (v) => Math.round(v * 100) / 100;
@@ -19,10 +20,10 @@ export function estimate(m, user = {}) {
   const group = (name) => groups.push(g = { name, items: [] });
   const add = (id, qty, o = {}) => {
     const b = o.price || PRICES[o.key || id]; if (!b || !(qty > 0.004)) return;
-    const k = o.k ?? 1, up = user.prices?.[id], uq = user.qty?.[id], slot = o.slot || id, key = o.key || id, pd = m.products?.[slot], baseMat = r2(b[2] * k), mat = pd ? unitCost(pd) : baseMat, lab = r2((o.lab ?? b[3]) * k);
+    const k = o.k ?? 1, up = user.prices?.[id], uq = user.qty?.[id], slot = o.slot || id, key = o.key || id, pd = m.products?.[slot], grade = m.brief && GRADE.items.test(key) ? GRADE.k[m.brief.grade] || 1 : 1, baseMat = r2(b[2] * k * grade), mat = pd ? unitCost(pd) : baseMat, lab = r2((o.lab ?? b[3]) * k);
     g.items.push({
       id, name: o.name || b[0], unit: o.unit || b[1], qty: uq ?? r2(qty), auto: r2(qty), mat: up?.[0] ?? mat, lab: up?.[1] ?? lab,
-      slot, key, product: pd, base: b[2] > 0, baseMat, srcM: up?.[0] != null ? 'ผ' : pd ? 'ร' : b[4], srcL: up?.[1] != null ? 'ผ' : b[5], note: [pd && `ใช้ ${pd.name}`, pd && lacks(pd, key) && `ยังไม่รวม${lacks(pd, key)}`, pd && o.o && sizeGap(pd, o.o), o.note, uq != null ? `แก้จำนวนเอง (ถอดได้ ${r2(qty)})` : ''].filter(Boolean).join(' · '),
+      slot, key, product: pd, base: b[2] > 0, baseMat, srcM: up?.[0] != null ? 'ผ' : pd ? 'ร' : grade !== 1 && b[2] ? 'ป' : b[4], srcL: up?.[1] != null ? 'ผ' : b[5], note: [pd && `ใช้ ${pd.name}`, pd && lacks(pd, key) && `ยังไม่รวม${lacks(pd, key)}`, pd && o.o && sizeGap(pd, o.o), o.note, uq != null ? `แก้จำนวนเอง (ถอดได้ ${r2(qty)})` : ''].filter(Boolean).join(' · '),
     });
   };
   const inside = m.rooms.filter((r) => !OUTDOOR.test(r.name)), area = (l) => l.reduce((a, r) => a + polyArea(roomPts(m, r)), 0);
@@ -68,7 +69,8 @@ export function estimate(m, user = {}) {
     W[sd ? 'siding' : w.t > 0.17 ? 'brick2' : 'brick'] += a; W.in += ext ? a : 2 * a; W.out += ext ? a : 0;
     if (!sd) { W.plastIn += ext ? a : 2 * a; W.plastOut += ext ? a : 0; }
   }
-  for (const k of ['brick', 'brick2', 'siding', 'plastIn', 'plastOut']) add(k, W[k]);
+  const bk = m.brief?.brick; // วัสดุผนังที่ผู้ใช้เลือก
+  for (const k of ['brick', 'brick2', 'siding', 'plastIn', 'plastOut']) add(k, W[k], k === 'brick' && PRICES[`brick_${bk}`] ? { price: PRICES[`brick_${bk}`] } : {});
   const tile = inside.filter((r) => /น้ำ/.test(r.name)).reduce((a, r) => { const p = roomPts(m, r); return a + Math.max(0, p.reduce((s, c, i) => { const d = p[(i + 1) % p.length]; return s + Math.hypot(c[0] - d[0], c[1] - d[1]); }, 0) * 1.8 - 1.4); }, 0);
   add('wallTile', tile, { note: 'หักประตู 1 บานต่อห้อง' });
   const fl = {}; for (const r of m.rooms) fl[r.finish] = (fl[r.finish] || 0) + polyArea(roomPts(m, r));
@@ -100,6 +102,9 @@ export function estimate(m, user = {}) {
   // ---------- 5 ปรับอากาศ ----------
   group('งานปรับอากาศ');
   for (const u of m.hvac?.units || []) { const btu = +((u.text || '').match(/([\d,]+)\s*BTU/)?.[1] || '0').replace(/,/g, ''); if (btu) add(`ac_${u.id}`, 1, { key: 'ac', name: `เครื่องปรับอากาศ ${u.name} ${u.text}`, k: Math.max(0.6, btu / 18000) }); }
+
+  // ---------- 6 งานเพิ่มตามกรอบ 13 หมวด ----------
+  if (m.brief) { group('งานเพิ่มตามกรอบ 13 หมวด'); for (const [id, qty, note, o] of extras(m, q)) add(id, qty, { note, ...o }); }
 
   for (const x of groups) { for (const i of x.items) i.total = r2(i.qty * i.mat) + r2(i.qty * i.lab); x.total = x.items.reduce((a, i) => a + i.total, 0); }
   const list = groups.filter((x) => x.items.length), direct = list.reduce((a, x) => a + x.total, 0), f = user.f || factorF(direct);
@@ -138,6 +143,15 @@ export function costXLS(m, user) {
   s5.push([tx(''), tx('พื้นที่ใช้สอยรวมระเบียง (ตร.ม.)'), num(r2(E.floor), 'input'), tx(''), tx('วัดถึงศูนย์กลางผนัง')], [tx(''), tx('เฉลี่ยต่อตารางเมตร'), tx(''), { f: `D${tr}/C${tr + 1}`, s: 'num' }, tx('')], []);
   const notes = [`มูลค่างานต้นทุนที่ใช้ราคาประเมิน (ป) ${Math.round(E.guess * 100)}% ของทั้งหมด`, EXCLUDED, E.missing.length ? `ยังไม่ได้นำเข้าข้อมูลงาน: ${E.missing.join(', ')} ราคานี้จึงยังไม่ครบ` : 'ต้องให้ผู้ประมาณราคาหรือวิศวกรตรวจปริมาณและราคาก่อนใช้ทำสัญญา'], n0 = s5.length;
   for (const n of notes) s5.push([null, tx(n, 'notewrap')]);
+  // สรุปตามกรอบ 13 หมวด
+  const c13 = boq13(m, E), s7 = [...top('ประมาณการแยก 13 หมวดงาน'), ['หมวด', 'รายการ', 'ปริมาณ', 'หน่วย', 'วัสดุ/หน่วย', 'แรงงาน/หน่วย', 'รวมเงิน', 'ที่มาของแบบ'].map((h) => tx(h, 'head'))], sub13 = [];
+  for (const c of c13) {
+    s7.push([tx(String(c.no), 'group'), tx(c.name, 'group'), ...gap(5, 'group'), tx(c.source, 'group')]); const a = s7.length + 1;
+    for (const i of c.items) { const r = s7.length + 1; s7.push([tx(''), tx(i.name), num(i.qty, 'input'), tx(i.unit, 'center'), num(i.mat, i.srcM === 'ป' ? 'est' : 'input'), num(i.lab, i.srcL === 'ป' ? 'est' : 'input'), { f: `ROUND(C${r}*E${r},2)+ROUND(C${r}*F${r},2)`, s: 'num' }, tx('')]); }
+    if (!c.items.length) s7.push([tx(''), tx('ยังไม่มีรายการ'), ...gap(6, 'cell')]);
+    s7.push([tx('', 'group'), tx(`รวมหมวด ${c.no}`, 'group'), ...gap(4, 'group'), { f: `SUM(G${a}:G${s7.length})`, s: 'groupnum' }, tx('', 'group')]); sub13.push(s7.length);
+  }
+  s7.push([tx('', 'total'), tx('รวมค่างานต้นทุน 13 หมวด', 'total'), ...gap(4, 'total'), { f: sub13.map((r) => `G${r}`).join('+'), s: 'totalnum' }, tx('', 'total')]);
   // ตรวจแบบ
   const K = allChecks(m), LV = { bad: ['ผิด', 'bad'], warn: ['ควรตรวจ', 'warn'], ask: ['AI ไม่แน่ใจ', 'warn'] };
   const s3 = [...top('รายการตรวจความผิดพลาดของแบบ').slice(0, 3), [], ['ลำดับ', 'งาน', 'ผล', 'รายละเอียด'].map((h) => tx(h, 'head'))];
@@ -152,6 +166,7 @@ export function costXLS(m, user) {
   const blob = makeXLS([
     { name: 'ปร.5', cols: [8, 44, 22, 22, 62], rows: s5, freeze: 5, landscape: true, heights: { [n0]: 24, [n0 + 1]: 42, [n0 + 2]: 24 }, merges: [[0, 0, 0, 4], ...notes.map((_, i) => [n0 + i, 1, n0 + i, 4])] },
     { name: D, cols: [8, 46, 11, 9, 13, 15, 14, 15, 16, 50], rows, freeze: 5, landscape: true, merges: [[0, 0, 0, 9]] },
+    { name: '13 หมวด', cols: [8, 56, 12, 10, 14, 14, 17, 30], rows: s7, freeze: 5, landscape: true, merges: [[0, 0, 0, 7]] },
     ...(R.length ? [{ name: 'สินค้าที่เลือก', cols: [8, 40, 60, 18, 16, 11, 10, 13, 15, 14, 44, 60], rows: s6, freeze: 5, landscape: true, merges: [[0, 0, 0, 11]] }] : []),
     { name: 'ตรวจแบบ', cols: [8, 22, 14, 110], rows: s3, freeze: 5, landscape: true, merges: [[0, 0, 0, 3]] },
     { name: 'ที่มาราคา', cols: [10, 80, 14], rows: s4, landscape: true, merges: [[0, 0, 0, 2]] },

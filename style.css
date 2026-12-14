@@ -169,3 +169,16 @@ button.danger.solid { background: #b42318; border-color: #b42318; color: #fff; }
 .mat-how { margin-top: 14px; padding: 8px 12px; background: #f4f6f8; border-radius: 8px; } .mark { display: inline-block; padding: 3px 12px; border-radius: 6px; background: #1f6f5c; color: #fff; text-decoration: none; cursor: grab; }
 .cost-scroll input.shop { background: #d9f0e6; }
 @media (max-width: 800px) { .mat-card { flex-wrap: wrap; } .mat-card > div:nth-child(2) { flex-basis: 75%; } }
+
+/* โหมดดู / โหมดแก้ไข */
+#modeText { font-size: 13px; opacity: .9; } body.editing header { background: #6b3f0a; } body.editing #modeText { font-weight: 700; opacity: 1; }
+#editOn { border-color: #f0b65c; font-weight: 600; } #editOn.nudge { animation: nudge .35s 3; } @keyframes nudge { 50% { box-shadow: 0 0 0 5px rgba(240, 182, 92, .7); } }
+@media (prefers-reduced-motion: reduce) { #editOn.nudge { animation: none; outline: 3px solid #f0b65c; } }
+#props :is(input, select):disabled { background: #f4f6f8; color: #1f2933; opacity: 1; }
+
+/* ออกแบบ 13 หมวด */
+#design { width: min(980px, 96vw); height: min(860px, 94vh); padding: 0; border: 0; border-radius: 10px; color: inherit; overflow: hidden; } #design[open] { display: flex; flex-direction: column; } #design::backdrop { background: rgba(16, 32, 42, .55); }
+.d-body { flex: 1; min-height: 0; overflow: auto; padding: 10px 16px 16px; } .d-body h4 { margin: 12px 0 2px; } .d-body ul { margin: 2px 0; padding-left: 20px; } .d-body .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; }
+.dq { border: 1px solid #d5dbe1; border-radius: 8px; margin: 8px 0; padding: 4px 12px 8px; display: flex; flex-wrap: wrap; gap: 4px 18px; } .dq legend { font-weight: 600; padding: 0 4px; } .dq small { font-weight: 400; color: #5b6671; }
+.src { font-size: 12px; font-weight: 400; padding: 1px 8px; border-radius: 10px; background: #e6f0ee; color: #17594a; } .src.auto { background: #fff0d6; color: #7a4a00; } .src.no { background: #fdeeec; color: #8a2a1e; }
+.b13 { border-bottom: 1px solid #e3e8ec; padding: 5px 0; } .b13 summary { display: flex; justify-content: space-between; gap: 8px; cursor: pointer; } .b13 table, .tbl table { width: 100%; border-collapse: collapse; font-size: 13px; } .b13 td, .tbl td, .tbl th { padding: 3px 6px; border-bottom: 1px solid #edf0f3; text-align: left; } .d-body .n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; } .tbl { overflow-x: auto; } .lib li { margin: 3px 0; } .lib button { padding: 0 7px; }

@@ -54,7 +54,7 @@ function archChecks(m, C, say) {
       if (onAny(x, y, 0.25)) continue;
       open += 0.1; if (!rooms.some((o) => o.r !== r && (inPoly(x + nx, y + ny, o.p, 0) || inPoly(x - nx, y - ny, o.p, 0)))) bare += 0.1;
     } });
-    if (bare > 0.5) say('bad', `${r.name} ด้านติดภายนอกไม่มีผนังกั้นยาว ${fmt(bare)} ม.`, 'room', r.id);
+    if (bare > 0.5 && !/จอดรถ|โรงรถ/.test(r.name)) say('bad', `${r.name} ด้านติดภายนอกไม่มีผนังกั้นยาว ${fmt(bare)} ม.`, 'room', r.id);
     const door = m.openings.some((o) => { const I = (o.kind === 'door' || o.kind === 'slide') && W.find((x) => x.w.id === o.wall)?.I; if (!I) return false; const u = o.at + o.w / 2; return [0.3, -0.3].some((n) => inPoly(I.ax + I.ux * u + I.nx * n, I.ay + I.uy * u + I.ny * n, p, 0)); });
     if (!door && open < 0.6) say('bad', `${r.name} ไม่มีประตูหรือช่องทางเข้า`, 'room', r.id);
     if (/ห้องน้ำ/.test(r.name) && r.level >= m.floorLevel - 0.005) say('warn', `${r.name} ระดับพื้น +${fmt(r.level)} ไม่ต่ำกว่าพื้นภายใน น้ำอาจไหลออก`, 'room', r.id);
@@ -102,6 +102,7 @@ function structChecks(m, C, say, boq) {
       if ((p.span === 'x' ? X : Y) < 2) say('bad', `พื้นสำเร็จรูป ${where} พาดตามแกน ${p.span} แต่ไม่มีคานรับครบสองปลาย`);
       if (L > 4.5) say('warn', `พื้นสำเร็จรูป ${where} ช่วงพาด ${fmt(L)} ม. ยาวกว่า 4.50 ม. ตรวจกับผู้ผลิต`);
     } else {
+      if (p.type === 'SG') continue; // พื้นวางบนดิน
       if (X + Y === 0) say('bad', `พื้น ${p.type} ${where} ไม่มีคานรองรับ`);
       if (T.t < Math.min(w, h) / 33) say('warn', `พื้น ${p.type} หนา ${fmt(T.t)} ม. บางสำหรับช่วงสั้น ${fmt(Math.min(w, h))} ม.`);
     }

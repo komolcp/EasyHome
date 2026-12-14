@@ -13,9 +13,9 @@ export function setupImport({ dialog, toast, current, build, remove }) {
   dialog.innerHTML = `<div class="imp-head"><b id="impTitle"></b><button data-x="close" title="ปิด">✕</button></div>
   <div class="imp-body">
     <section class="imp-side">
-      <h4>1. เปิด PDF แบบบ้าน</h4>
-      <div class="row"><button data-x="pdf" class="primary">เปิดไฟล์ PDF</button><span id="pdfName" class="note">เปิดได้ทั้งเล่ม ไฟล์ไม่ถูกส่งออกจากเครื่องจนกว่าจะสั่งให้ AI อ่าน</span></div>
-      <input type="file" id="pdfFile" accept="application/pdf,.pdf" hidden>
+      <h4>1. เปิดแบบบ้าน PDF หรือภาพ</h4>
+      <div class="row"><button data-x="pdf" class="primary">เปิดไฟล์แบบ</button><span id="pdfName" class="note">เปิดได้ทั้งเล่ม ไฟล์ไม่ถูกส่งออกจากเครื่องจนกว่าจะสั่งให้ AI อ่าน</span></div>
+      <input type="file" id="pdfFile" accept="application/pdf,.pdf,image/jpeg,image/png,image/webp" multiple hidden>
       <h4>2. ให้ AI อ่านแบบ</h4>
       <div class="row imp-ways"><label><input type="radio" name="way" value="auto" checked> อัตโนมัติ (ใช้ API key)</label><label><input type="radio" name="way" value="hand"> ใช้ AI ตัวอื่นเอง</label></div>
       <div id="wayAuto">
@@ -34,11 +34,11 @@ export function setupImport({ dialog, toast, current, build, remove }) {
       <button data-x="fix">คัดลอกเฉพาะจุดที่ผิดให้ AI แก้</button>
     </section>
     <section class="imp-main">
-      <div class="imp-tabs" role="tablist"><button data-tab="pages" role="tab">แผ่นใน PDF</button><button data-tab="data" role="tab">ข้อมูลบ้าน</button></div>
+      <div class="imp-tabs" role="tablist"><button data-tab="pages" role="tab">แผ่นแบบ</button><button data-tab="data" role="tab">ข้อมูลบ้าน</button></div>
       <div id="impPages"></div>
       <div class="imp-ed"><pre id="impNo" aria-hidden="true"></pre><textarea id="impText" spellcheck="false" wrap="off" aria-label="ข้อมูลบ้าน" placeholder="วางคำตอบจาก AI ที่นี่ วางต่อท้ายได้ งานเดียวกันที่วางใหม่จะแทนของเดิม"></textarea></div>
       <div class="imp-foot"><span id="impSum"></span><span class="grow"></span>
-        <button data-x="sample">ดูตัวอย่าง</button><button data-x="open">เปิดไฟล์</button><button data-x="save">บันทึก .txt</button><button data-x="del" class="danger">ลบบ้านนี้</button><button data-x="build" class="primary"></button>
+        <button data-x="sample">ตัวอย่างครบทุกงาน</button><button data-x="sample2">ตัวอย่างแปลนพื้นอย่างเดียว</button><button data-x="open">เปิดไฟล์</button><button data-x="save">บันทึก .txt</button><button data-x="del" class="danger">ลบบ้านนี้</button><button data-x="build" class="primary"></button>
         <input type="file" id="impFile" accept=".txt,.md,.js,text/plain" hidden></div>
     </section>
   </div>`;
@@ -104,16 +104,16 @@ export function setupImport({ dialog, toast, current, build, remove }) {
     $('[data-x="build"]').disabled = !res || !!res.fatal;
     $('[data-x="fix"]').disabled = !is.length;
   }
-  const buildLabel = () => { $('[data-x="build"]').textContent = editing ? 'ใช้ข้อมูลนี้กับบ้านที่เปิดอยู่' : 'สร้างบ้าน'; $('[data-x="del"]').hidden = !editing; $('#impTitle').textContent = editing ? `แก้ข้อมูลนำเข้า: ${current().name}` : 'นำเข้าแบบบ้านจาก PDF'; };
+  const buildLabel = () => { $('[data-x="build"]').textContent = editing ? 'ใช้ข้อมูลนี้กับบ้านที่เปิดอยู่' : 'สร้างบ้าน'; $('[data-x="del"]').hidden = !editing; $('#impTitle').textContent = editing ? `แก้ข้อมูลนำเข้า: ${current().name}` : 'นำเข้าแบบบ้านจาก PDF หรือภาพ'; };
   const setText = (t) => { if (ta.value.trim() && ta.value !== t && !confirm('แทนที่ข้อความที่มีอยู่?')) return; ta.value = t; run(true); };
 
   ta.oninput = (e) => { gutter(); clearTimeout(timer); timer = setTimeout(() => run(e.inputType === 'insertFromPaste'), 250); };
   ta.onscroll = () => { $('#impNo').scrollTop = ta.scrollTop; };
   ta.onkeydown = (e) => e.stopPropagation();
   $('#impFile').onchange = async (e) => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; if (f.size > 2e6) { toast('ไฟล์ใหญ่เกิน 2 MB'); return; } setText(await f.text()); tab('data'); };
-  $('#pdfFile').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; openPDF(f); };
+  $('#pdfFile').onchange = (e) => { const f = [...e.target.files]; e.target.value = ''; if (f.length) openPDF(f); };
   dialog.ondragover = (e) => { if ([...e.dataTransfer.types].includes('Files')) e.preventDefault(); };
-  dialog.ondrop = (e) => { const f = e.dataTransfer.files[0]; if (!f) return; e.preventDefault(); openPDF(f); };
+  dialog.ondrop = (e) => { const f = [...e.dataTransfer.files]; if (!f.length) return; e.preventDefault(); openPDF(f); };
   dialog.oncancel = (e) => { e.preventDefault(); close(); };
   dialog.onchange = (e) => {
     if (e.target.name === 'way') { way = e.target.value; $('#wayAuto').hidden = way !== 'auto'; $('#wayHand').hidden = $('#allBtn').hidden = way !== 'hand'; showParts(); }
@@ -132,7 +132,7 @@ export function setupImport({ dialog, toast, current, build, remove }) {
     if (x === 'auto') auto();
     if (x === 'all') copy(makePrompt('all'), 'คัดลอกคำสั่งรวมแล้ว');
     if (x === 'fix') { run(true); copy(makeFixPrompt(ta.value, res.issues), 'คัดลอกจุดที่ผิดแล้ว วางในแชตเดิมของ AI แล้วนำคำตอบมาวางต่อท้าย'); }
-    if (x === 'sample') { const r = await fetch('samples/thai5.txt'); r.ok ? (setText(await r.text()), tab('data')) : toast('เปิดตัวอย่างไม่ได้'); }
+    if (x === 'sample' || x === 'sample2') { const r = await fetch(x === 'sample' ? 'samples/thai5.txt' : 'samples/plan-only.txt'); r.ok ? (setText(await r.text()), tab('data')) : toast('เปิดตัวอย่างไม่ได้'); }
     if (x === 'open') $('#impFile').click();
     if (x === 'save') download(new Blob([ta.value], { type: 'text/plain;charset=utf-8' }), `${(res?.model.name || 'house').replace(/[\\/:*?"<>|\s]+/g, '_')}.txt`);
     if (x === 'del') { close(); if (!dialog.open) remove(editing); }

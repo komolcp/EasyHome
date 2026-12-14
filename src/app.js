@@ -6,6 +6,10 @@ import { setupImport } from './importui.js';
 import { setupCost, userCost } from './costui.js';
 import { setupDelete } from './deleteui.js';
 import { setupMaterials } from './matui.js';
+import { setupDesign } from './designui.js';
+import { genRoof, genStruct, genElec, genSan, stripAuto, autoParts } from './autogen.js';
+import { parseHouse } from './importer.js';
+import { remember, forget } from './knowledge.js';
 import { allChecks, designReview } from './review.js';
 import { House3D } from './scene3d.js';
 import { Plan2D } from './plan2d.js';
@@ -27,9 +31,9 @@ const customTexts = () => { try { return JSON.parse(localStorage.getItem(CUSTOM)
 const broken = {}; // บ้านนำเข้าที่ข้อมูลเสีย: ยังลบได้จากหน้าลบแบบ
 for (const [id, text] of Object.entries(customTexts())) try { registerCustom(id, text); } catch (e) { broken[id] = e.message; console.warn('เปิดบ้านนำเข้าไม่ได้', id, e.message); }
 
-const S = { model: null, log: [], sel: null, undo: [], redo: [] };
+const S = { model: null, log: [], sel: null, undo: [], redo: [], edit: false, round: null };
 function loadHouse(id) {
-  S.model = null; S.log = []; S.old = false; S.sel = null; S.undo = []; S.redo = [];
+  S.edit = false; S.round = null; S.model = null; S.log = []; S.old = false; S.sel = null; S.undo = []; S.redo = [];
   try {
     const saved = JSON.parse(localStorage.getItem(keyOf(id)));
     // งานที่ยังไม่เคยแก้จากรุ่นก่อน ใช้แบบตั้งต้นใหม่ที่ถอดละเอียดกว่า
@@ -46,10 +50,21 @@ function loadHouse(id) {
   loadHouse(HOUSES[want] ? want : 'araya1');
 }
 
-const state = () => ({ model: clone(S.model), log: [...S.log] });
+// บ้านที่นำเข้าเก็บข้อความต้นทางไว้ด้วย เพราะการเติมส่วนที่ขาดเปลี่ยนตารางของบ้าน
+const textOf = (id) => (HOUSES[id]?.custom ? HOUSES[id].text : undefined);
+const putText = (id, text) => { registerCustom(id, text); localStorage.setItem(CUSTOM, JSON.stringify({ ...customTexts(), [id]: text })); };
+const state = () => ({ model: clone(S.model), log: [...S.log], text: textOf(S.model.houseId) });
 const save = () => { localStorage.setItem(keyOf(S.model.houseId), JSON.stringify({ model: S.model, log: S.log })); localStorage.setItem(CURRENT, S.model.houseId); };
 
+// ---------------- โหมดแก้ไข: ทุกการเปลี่ยนแบบผ่าน commit จึงล็อกที่นี่จุดเดียว ----------------
+function needEdit() { if (S.edit) return true; toast('อยู่ในโหมดดู กด "แก้ไขแบบ" ก่อนแก้'); $('#editOn').classList.add('nudge'); setTimeout(() => $('#editOn').classList.remove('nudge'), 1500); return false; }
+function setEdit(on) {
+  if (on === S.edit) return;
+  if (!on) { setTool('select'); const n = S.log.length - (S.round?.log.length || 0); S.round = null; toast(n > 0 ? `จบการแก้ไข บันทึกแล้ว ${n} รายการ` : 'จบการแก้ไข'); } else { S.round = state(); toast('เปิดโหมดแก้ไขแล้ว'); }
+  S.edit = on; refresh();
+}
 function commit(desc, before) {
+  if (!S.edit) { S.model = before.model; S.log = before.log; if (!findSel()) S.sel = null; refresh(); needEdit(); return; }
   S.undo.push(before);
   if (S.undo.length > 200) S.undo.shift();
   S.redo = [];
@@ -59,14 +74,15 @@ function commit(desc, before) {
   toast(desc);
 }
 function restore(s) {
+  if (s.text && s.text !== textOf(s.model.houseId)) putText(s.model.houseId, s.text);
   S.model = s.model;
   S.log = s.log;
   if (!findSel()) S.sel = null;
   save();
   refresh();
 }
-function undo() { if (S.undo.length) { S.redo.push(state()); restore(S.undo.pop()); toast('เลิกทำแล้ว'); } }
-function redo() { if (S.redo.length) { S.undo.push(state()); restore(S.redo.pop()); toast('ทำซ้ำแล้ว'); } }
+function undo() { if (S.undo.length && needEdit()) { S.redo.push(state()); restore(S.undo.pop()); toast('เลิกทำแล้ว'); } }
+function redo() { if (S.redo.length && needEdit()) { S.undo.push(state()); restore(S.redo.pop()); toast('ทำซ้ำแล้ว'); } }
 
 function findSel(sel = S.sel, m = S.model) {
   if (!sel) return null;
@@ -128,6 +144,7 @@ const hooks = {
     commit(`เพิ่ม${KIND_LABEL[kind]} ที่${wallName(wallId)}`, before);
   },
   dragStart(d) {
+    if (!S.edit) { d.nodrag = d.locked = true; return; }
     d.before = state();
     d.base = clone(S.model);
     const m = S.model, k = d.info.kind;
@@ -151,6 +168,7 @@ const hooks = {
     }
   },
   dragMove(d, w) {
+    if (d.locked && !d.told) { d.told = true; needEdit(); }
     if (d.nodrag) return;
     const m = clone(d.base), k = d.info.kind;
     if (k === 'grid' || (k === 'wall' && Math.abs(d.ref.o) < 0.06 && !d.alt)) {
@@ -193,6 +211,7 @@ const hooks = {
 const plan = new Plan2D($('#plan'), hooks);
 
 function setTool(t) {
+  if (t !== 'select' && !needEdit()) return;
   plan.setTool(t);
   document.querySelectorAll('[data-tool]').forEach((b) => b.classList.toggle('on', b.dataset.tool === t));
   $('#hint').textContent = {
@@ -362,7 +381,7 @@ $('#props').addEventListener('click', (e) => {
 
 function deleteSel() {
   const o = findSel();
-  if (!o || !['wall', 'opening', 'room'].includes(S.sel.kind)) return;
+  if (!o || !['wall', 'opening', 'room'].includes(S.sel.kind) || !needEdit()) return;
   const before = state(), m = S.model, label = selLabel();
   if (S.sel.kind === 'wall') { m.walls = m.walls.filter((w) => w.id !== o.id); m.openings = m.openings.filter((x) => x.wall !== o.id); }
   if (S.sel.kind === 'opening') m.openings = m.openings.filter((x) => x.id !== o.id);
@@ -384,6 +403,9 @@ function refresh() {
   plan.render(S.model, S.sel);
   schedule3D();
   renderPanel();
+  document.body.classList.toggle('editing', S.edit);
+  $('#editOn').hidden = S.edit; $('#editDone').hidden = $('#editCancel').hidden = !S.edit; $('#modeText').textContent = S.edit ? `โหมดแก้ไข · แก้แล้ว ${Math.max(0, S.log.length - (S.round?.log.length || 0))} รายการ` : 'โหมดดู';
+  if (!S.edit) $('#props').querySelectorAll('[data-f], [data-act]:not([data-act=desel])').forEach((x) => { x.disabled = true; });
   renderLog();
   $('#house').value = S.model.houseId;
   $('#aiEdit').hidden = !cat(S.model).custom;
@@ -391,8 +413,10 @@ function refresh() {
   $('#disc option[value="hvac"]').hidden = $('[data-ly="hvac"]').parentElement.hidden = !!noHvac;
   $('#docName').textContent = S.model.name === cat(S.model).name ? '' : S.model.name;
   { const n = allChecks(S.model), bad = n.some((c) => c.level === 'bad'); $('#checkN').textContent = n.length || '✓'; $('#checkN').className = `badge ${bad ? 'bad' : ''}`; }
-  $('#undo').disabled = !S.undo.length;
-  $('#redo').disabled = !S.redo.length;
+  $('#undo').disabled = !S.edit || !S.undo.length;
+  $('#redo').disabled = !S.edit || !S.redo.length;
+  $('#reset').disabled = $('#aiEdit').disabled = !S.edit;
+  document.querySelectorAll('[data-tool]:not([data-tool=select])').forEach((b) => { b.disabled = !S.edit; });
 }
 
 $('#disc').innerHTML = Object.entries(DISCIPLINES).map(([k, l]) => `<option value="${k}">${l}</option>`).join('');
@@ -424,6 +448,8 @@ const openImport = setupImport({
     localStorage.removeItem(keyOf(nid));
     listHouses();
     openHouse(nid);
+    remember(S.model);
+    if (missingParts().length) openDesign('ask');
     return true;
   },
   remove: (id) => openDelete(id),
@@ -442,7 +468,7 @@ const openDelete = setupDelete({
   remove(ids) {
     const all = customTexts(), now = S.model.houseId; for (const id of ids) delete all[id];
     localStorage.setItem(CUSTOM, JSON.stringify(all));
-    for (const id of ids) { localStorage.removeItem(keyOf(id)); localStorage.removeItem(`home_project.cost.${id}`); delete HOUSES[id]; delete broken[id]; }
+    for (const id of ids) { localStorage.removeItem(keyOf(id)); localStorage.removeItem(`home_project.cost.${id}`); delete HOUSES[id]; delete broken[id]; forget(id); }
     listHouses();
     if (ids.includes(now)) openHouse('araya1'); else refresh();
   },
@@ -455,6 +481,7 @@ $('#aiEdit').onclick = () => openImport(true);
 const openMaterials = setupMaterials({
   dialog: $('#mat'), toast: (t) => toast(t), model: () => S.model, user: () => userCost(S.model.houseId),
   choose(slot, p, name, ids) {
+    if (!needEdit()) return;
     const before = state(), all = { ...S.model.products }; if (p) all[slot] = p; else delete all[slot];
     const u = userCost(S.model.houseId); // ราคาวัสดุที่เคยแก้เองของรายการนี้ ให้ราคาสินค้าใช้แทน
     if (p && ids.some((id) => u.prices?.[id]?.[0] != null)) { for (const id of ids) if (u.prices[id]) { u.prices[id][0] = null; if (u.prices[id][1] == null) delete u.prices[id]; } localStorage.setItem(`home_project.cost.${S.model.houseId}`, JSON.stringify(u)); }
@@ -463,6 +490,29 @@ const openMaterials = setupMaterials({
   },
 });
 $('#pickMat').onclick = () => openMaterials();
+
+// ---------------- ออกแบบ 13 หมวด ----------------
+// ส่วนที่เติมสร้างจากแบบตั้งต้นของบ้าน แล้วนำมาใส่ในงานที่แก้อยู่ พิกัดผูกกับกริดจึงเลื่อนตามที่แก้ไว้
+const GEN = [['roof', genRoof], ['struct', genStruct], ['elec', genElec], ['san', genSan]];
+const missingParts = () => { const C = cat(S.model); return C.custom ? GEN.map(([k]) => k).filter((k) => !C.parts[k]) : []; };
+function putParts(text, parts) { // ใส่เฉพาะงานที่สร้างใหม่ ไม่แตะผนัง ห้อง และงานที่อ่านจากแบบ
+  const id = S.model.houseId; putText(id, text); const d = defaultHouse(id);
+  if (parts.includes('roof')) S.model.roofs = d.roofs; if (parts.includes('struct')) S.model.structure = d.structure; if (parts.includes('san')) S.model.sanitary = d.sanitary;
+  if (parts.includes('elec')) { S.model.elec = d.elec; S.model.hvac = d.hvac; }
+}
+const openDesign = setupDesign({
+  dialog: $('#design'), toast: (t) => toast(t), model: () => S.model, user: () => userCost(S.model.houseId), editing: () => S.edit, startEdit: () => setEdit(true), missing: missingParts,
+  apply(brief) {
+    const before = state(), C = cat(S.model); let n = [];
+    if (C.custom) {
+      const old = autoParts(C.text); let text = stripAuto(C.text); const have = parseHouse(text, S.model.houseId).parts; n = GEN.filter(([k]) => !have[k]).map(([k]) => k);
+      try { for (const [k, gen] of GEN) if (n.includes(k)) { const b = gen(parseHouse(text, S.model.houseId).model, brief); if (b) text += `\n\n${b}`; } putParts(text, [...new Set([...n, ...old])]); } catch (e) { console.error(e); putText(S.model.houseId, before.text); S.model = before.model; refresh(); alert('เติมส่วนที่ขาดไม่ได้: ' + e.message); return false; }
+    }
+    S.model.brief = brief; commit(n.length ? `ออกแบบ 13 หมวด: เติมงาน${n.map((k) => ({ roof: 'หลังคา', struct: 'โครงสร้าง', elec: 'ไฟฟ้าและแอร์', san: 'สุขาภิบาล' })[k]).join(' ')}ด้วยค่ามาตรฐาน` : 'ใช้คำตอบออกแบบ 13 หมวด', before); return true;
+  },
+  clearAuto() { const before = state(), C = cat(S.model), old = autoParts(C.text); putParts(stripAuto(C.text), old); delete S.model.brief; commit('เอางานที่โปรแกรมเติมให้ออก', before); },
+});
+$('#design13').onclick = () => openDesign();
 // สินค้าที่ส่งมาจากปุ่มเก็บวัสดุบนหน้าเว็บร้าน: แสดงให้ตรวจก่อน ยังไม่เก็บ
 function takeProduct() {
   if (!location.hash.startsWith('#mat=')) return;
@@ -532,7 +582,14 @@ $('#exSVG').onclick = () => EX.exportSVG(S.model);
 $('#exGLB').onclick = () => EX.exportGLB(S.model, three).then(() => toast('ส่งออกโมเดล 3 มิติ (.glb) แล้ว'));
 $('#exSet').onclick = () => openSheetSet(S.model, S.log, three, () => refresh());
 $('#exPDF').onclick = () => EX.printSheet(S.model, S.log, three.snapshot());
+$('#editOn').onclick = () => setEdit(true);
+$('#editDone').onclick = () => setEdit(false);
+$('#editCancel').onclick = () => {
+  const r = S.round; if (r && JSON.stringify(r.model) !== JSON.stringify(S.model)) { if (!confirm('ทิ้งการแก้ไขทั้งหมดของรอบนี้ แล้วกลับไปเป็นแบบก่อนเริ่มแก้?')) return; restore(r); S.undo = []; S.redo = []; }
+  setEdit(false);
+};
 $('#reset').onclick = () => {
+  if (!needEdit()) return;
   if (!confirm('กลับไปใช้แบบเดิมจาก PDF? (กด "เลิกทำ" ย้อนกลับได้)')) return;
   const before = state();
   S.model = defaultHouse(S.model.houseId);
@@ -597,6 +654,7 @@ $('#sunPlay').onclick = () => {
 if (S.old) toast('เปิดงานที่แก้ไว้จากรุ่นก่อน: กด "กลับเป็นแบบเดิม" เพื่อใช้แบบที่ถอดละเอียดรุ่นใหม่');
 
 window.homeProject = { S, three, plan, openSheetSet, HOUSES }; // สำหรับตรวจสอบใน DevTools
+for (const id of Object.keys(HOUSES)) try { remember(defaultHouse(id)); } catch (e) { console.warn('เก็บความรู้จากแบบไม่ได้', id, e.message); } // คลังความรู้จากแบบ
 setTool('select');
 refresh();
 takeProduct();

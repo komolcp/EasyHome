@@ -43,7 +43,8 @@ const kgm = (d) => (d * d) / 162;
 export function quantities(m) {
   const { FOOTINGS, COLUMNS, BEAMS, SLABS, STEEL, FOOTING_BOTTOM, lean } = cat(m);
   const s = m.structure, steel = { RB6: 0, RB9: 0, DB12: 0, DB16: 0, DB20: 0 };
-  const bar = (d, L) => { const k = (d >= 12 ? 'DB' : 'RB') + d; steel[k] = (steel[k] || 0) + kgm(d) * L; };
+  const by = { footing: { form: 0, steel: {} }, column: { form: 0, steel: {} }, beam: { form: 0, steel: {} }, slab: { form: 0, steel: {} } }; let el = 'footing';
+  const bar = (d, L) => { const k = (d >= 12 ? 'DB' : 'RB') + d; steel[k] = (steel[k] || 0) + kgm(d) * L; by[el].steel[k] = (by[el].steel[k] || 0) + kgm(d) * L; };
   const V = { footing: 0, column: 0, beam: 0, slab: 0, lean: 0 };
   let piles = 0, plank = 0, form = 0;
   for (const f of s.footings) {
@@ -56,12 +57,14 @@ export function quantities(m) {
     if (F.extra) bar(F.extra[1], F.extra[0] * (F.w + F.d));
     if (F.tie) bar(F.tie, per);
   }
+  by.footing.form = form; el = 'column';
   for (const p of s.posts) {
     const C = COLUMNS[p.type]; if (!C) continue;
     const L = p.top - FOOTING_BOTTOM - 0.25;
     V.column += C.b * C.h * L; form += 2 * (C.b + C.h) * L;
     bar(C.bars[1], C.bars[0] * (L + 0.7)); bar(C.stir[0], Math.ceil(L / C.stir[1]) * (2 * (C.b + C.h) - 0.05));
   }
+  by.column.form = form - by.footing.form; el = 'beam'; const f1 = form;
   for (const b of s.beams) {
     const B = BEAMS[b.type]; if (!B) continue;
     const L = beamLen(m, b), vis = Math.max(0, L - 0.2);
@@ -72,12 +75,14 @@ export function quantities(m) {
     const n = B.stir[2] ? Math.ceil(Math.min(2, L) / B.stir[2]) + Math.ceil(Math.max(0, L - 2) / B.stir[1]) : Math.ceil(L / B.stir[1]);
     bar(B.stir[0], n * (2 * (B.b + B.h) - 0.05));
   }
+  by.beam.form = form - f1; el = 'slab'; const f2 = form;
   for (const p of s.panels) {
     const r = rectOf(m, p), A = (r.x1 - r.x0) * (r.y1 - r.y0), T = SLABS[p.type];
     if (p.type === 'SP') { plank += A; V.slab += A * 0.05; continue; } // เหล็กทับหน้า: ปร.4 ใช้ WIRE MESH แยกรายการ จึงไม่รวมใน RB6
-    V.slab += A * T.t; form += A;
+    V.slab += A * T.t; if (p.type !== 'SG') form += A; // พื้นวางบนดินไม่ใช้ไม้แบบท้องพื้น
     for (const [d, sp] of T.bars) bar(d, (A / sp) * 1.1);
   }
+  by.slab.form = form - f2;
   const st = Object.fromEntries(Object.keys(STEEL).map((k) => [k, 0]));
   for (const t of roofSteel(m)) st[t.type] += dist3(t.a, t.b) * STEEL[t.type].kg;
   const roofArea = m.roofs.reduce((a, r) => a + planeArea(m, r), 0);
@@ -93,7 +98,7 @@ export function quantities(m) {
   for (const o of m.openings) { const k = `${o.tag}|${fmt(o.w)}×${fmt(o.h)}`; (ops[k] ||= { tag: o.tag, o, n: 0 }).n++; }
   let wallArea = 0; const wallFin = {};
   for (const w of m.walls) { const I = wallInfo(m, w), a = I.L * (w.base ? 1.4 : 3.0) - m.openings.filter((o) => o.wall === w.id).reduce((s0, o) => s0 + o.w * o.h, 0); wallArea += a; wallFin[w.fin || 'brick'] = (wallFin[w.fin || 'brick'] || 0) + a; }
-  return { piles, concrete: V.footing + V.column + V.beam + V.slab, V, form, rebar: steel, plank, steel: st, roofArea, pipes, dev, ops: Object.values(ops), wallArea, wallFin };
+  return { piles, concrete: V.footing + V.column + V.beam + V.slab, V, by, form, rebar: steel, plank, steel: st, roofArea, pipes, dev, ops: Object.values(ops), wallArea, wallFin };
 }
 
 // ---------- ตรวจแบบ: โครงสร้างที่เปลี่ยนจากต้นฉบับ + เกณฑ์เบื้องต้น ----------

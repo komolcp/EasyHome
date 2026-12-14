@@ -20,10 +20,15 @@
   <header>
     <div class="brand">ถอดแบบบ้าน 3 มิติ <select id="house" title="เลือกแบบบ้าน งานที่แก้ของแต่ละหลังเก็บแยกกัน"></select><button id="delHouse" title="ลบแบบที่นำเข้า ต้องพิมพ์ยืนยันก่อน">ลบแบบ</button><span id="docName"></span></div>
     <div class="actions">
+      <span id="modeText" role="status"></span>
+      <button id="editOn" title="การแก้แบบทำได้เฉพาะในโหมดนี้">✎ แก้ไขแบบ</button>
+      <button id="editDone" class="primary" hidden>✓ เสร็จ</button>
+      <button id="editCancel" hidden title="ทิ้งการแก้ไขของรอบนี้">ยกเลิกรอบนี้</button>
+      <span class="sep"></span>
       <button id="undo" title="Ctrl+Z">↶ เลิกทำ</button>
       <button id="redo" title="Ctrl+Y">↷ ทำซ้ำ</button>
       <span class="sep"></span>
-      <button id="aiImport" class="primary" title="เปิดไฟล์ PDF แบบบ้าน แล้วให้ AI ถอดแบบ">นำเข้าแบบบ้าน (PDF)</button>
+      <button id="aiImport" class="primary" title="เปิดไฟล์ PDF หรือภาพแปลนบ้าน แล้วให้ AI ถอดแบบ">นำเข้าแบบบ้าน (PDF/ภาพ)</button>
       <button id="aiEdit" hidden>แก้ข้อมูลนำเข้า</button>
       <button id="openJson">เปิดไฟล์งาน</button>
       <button id="saveJson">บันทึกไฟล์งาน</button>
@@ -31,6 +36,7 @@
       <span class="sep"></span>
       <button id="check" title="ตรวจความผิดพลาดของแบบ">ตรวจแบบ <span id="checkN" class="badge"></span></button>
       <button id="pickMat" class="primary" title="เลือกสินค้าจริงจากร้าน ให้ภาพ 3 มิติและราคาตรงกับของที่ใช้">เลือกวัสดุจริง</button>
+      <button id="design13" class="primary" title="ตอบคำถามสั้น ๆ แล้วให้โปรแกรมเติมส่วนที่แบบไม่มี พร้อมสเปกและราคา 13 หมวด">ออกแบบ 13 หมวด</button>
       <span class="lbl">ส่งแบบกลับ:</span>
       <button id="exSet" class="primary" title="พิมพ์หรือบันทึกเป็น PDF ขนาด A3">ชุดแบบก่อสร้าง A3</button>
       <button id="exPDF">แปลนแผ่นเดียว</button>
@@ -103,6 +109,7 @@
   <dialog id="cost"></dialog>
   <dialog id="mat"></dialog>
   <dialog id="del"></dialog>
+  <dialog id="design"></dialog>
   <div id="toast" popover="manual"></div>
   <script type="module" src="src/app.js"></script>
 </body>

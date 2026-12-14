@@ -36,8 +36,20 @@ export function jpegPDF(images) {
   return new Blob(parts, { type: 'application/pdf' });
 }
 
+// ภาพแปลน (JPG PNG WebP) หลายไฟล์ -> PDF หนึ่งเล่ม แล้วใช้ขั้นตอนเดียวกับ PDF
+const isImage = (f) => /^image\/(jpeg|png|webp)$/.test(f.type) || /\.(jpe?g|png|webp)$/i.test(f.name);
+async function imagesToPDF(files) {
+  const out = [];
+  for (const f of files) {
+    const img = await createImageBitmap(f, { imageOrientation: 'from-image' }).catch(() => { throw new Error(`เปิดภาพ ${f.name} ไม่ได้`); }), k = Math.min(1, 4000 / Math.max(img.width, img.height)), c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+    const g = c.getContext('2d', { alpha: false }); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height); img.close();
+    const b = await new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.92)); out.push({ bytes: new Uint8Array(await b.arrayBuffer()), w: c.width, h: c.height });
+  }
+  return new File([jpegPDF(out)], `${files[0].name.replace(/\.\w+$/, '')}.pdf`, { type: 'application/pdf' });
+}
+
 export function setupPages({ root, toast, onChange }) {
-  root.innerHTML = '<div class="pg-empty"><p><b>ลากไฟล์ PDF แบบบ้านมาวางที่นี่</b></p><p class="note">หรือกดปุ่ม เปิดไฟล์ PDF ไฟล์เปิดอยู่ในเครื่องของคุณ</p></div>';
+  root.innerHTML = '<div class="pg-empty"><p><b>ลากไฟล์ PDF หรือภาพแปลนบ้านมาวางที่นี่</b></p><p class="note">หรือกดปุ่ม เปิดไฟล์แบบ ใช้ PDF ทั้งเล่ม หรือภาพ JPG PNG หลายภาพพร้อมกันก็ได้ ไฟล์เปิดอยู่ในเครื่องของคุณ</p></div>';
   let pdf = null, pages = [], name = '', token = 0;
   const limit = (w, h) => { let k = Math.min(1, EDGE / Math.max(w, h)); while (Math.ceil((w * k) / 28) * Math.ceil((h * k) / 28) > PATCHES) k *= 0.995; return k; };
 
@@ -61,9 +73,10 @@ export function setupPages({ root, toast, onChange }) {
   }
   const grid = () => { root.innerHTML = `<div class="pg-view" hidden></div><div class="pg-grid">${pages.map((_, k) => `<div class="pg" data-pg="${k + 1}"><button class="pg-img" data-g="view" title="ดูแผ่นขนาดใหญ่"><img alt="แผ่น ${k + 1}"></button><div class="pg-bar"><b>${k + 1}</b><small></small><button data-g="rot" title="หมุนแผ่น">⟳</button></div><div class="pg-chips">${IDS.map((d) => `<button data-d="${d}" aria-pressed="false">${SHORT[d]}</button>`).join('')}</div></div>`).join('')}</div>`; };
 
-  async function open(file) {
-    const my = ++token;
-    if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') { toast('ไฟล์นี้ไม่ใช่ PDF'); return false; }
+  async function open(files) {
+    const list = [].concat(files), pics = list.filter(isImage), my = ++token; let file = list[0];
+    if (pics.length) { if (pics.length > 30) { toast('ใช้ภาพได้ครั้งละไม่เกิน 30 ภาพ'); return false; } file = await imagesToPDF(pics); if (my !== token) return false; }
+    if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') { toast('ใช้ได้เฉพาะ PDF หรือภาพ JPG PNG WebP'); return false; }
     const lib = await import(`${CDN}build/pdf.min.mjs`).catch(() => { throw new Error('โหลดตัวอ่าน PDF ไม่ได้ ต้องต่ออินเทอร์เน็ต'); });
     lib.GlobalWorkerOptions.workerSrc = `${CDN}build/pdf.worker.min.mjs`;
     let doc;
@@ -71,7 +84,8 @@ export function setupPages({ root, toast, onChange }) {
     if (my !== token) { doc.destroy(); return false; }
     pages.forEach((p) => p.url && URL.revokeObjectURL(p.url)); pdf?.destroy();
     pdf = doc; name = file.name.replace(/\.pdf$/i, ''); pages = Array.from({ length: doc.numPages }, () => ({ parts: new Set(), rot: 0, title: '' }));
-    grid(); onChange();
+    grid(); if (pics.length && pics.length <= 3) pages.forEach((p, k) => { p.parts.add('arch'); p.title = 'แปลนพื้น'; paint(k + 1); }); // ภาพไม่กี่ภาพ = แปลนพื้น
+    onChange();
     (async () => {
       const hits = [], left = new Set(pages.map((_, k) => k + 1)); let done = 0;
       // เปิดแผ่นที่กำลังมองเห็นก่อน

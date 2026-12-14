@@ -7,7 +7,7 @@ const KEY = {
   H: 'arch', GX: 'arch', GY: 'arch', SITE: 'arch', T: 'arch', W: 'arch', O: 'arch', R: 'arch', SB: 'arch', STAIR: 'arch', RL: 'arch',
   RF: 'roof',
   FDN: 'struct', FT: 'struct', CT: 'struct', BT: 'struct', SL: 'struct', MT: 'struct', F: 'struct', C: 'struct', B: 'struct', S: 'struct', TI: 'struct', CP: 'struct', RS: 'struct', BQ: 'struct',
-  DV: 'elec', CK: 'elec', MN: 'elec', E: 'elec', LK: 'elec',
+  DV: 'elec', AC: 'elec', EF: 'elec', CK: 'elec', MN: 'elec', E: 'elec', LK: 'elec',
   Q: 'san', P: 'san', DR: 'san',
 };
 
@@ -300,6 +300,14 @@ export function parseHouse(text, id = 'custom') {
   });
   each('LK', (r) => { const c = ident(r.a[0], 'วงจร'); for (const s of r.a.slice(1)) { const q = s.split('-'); for (const x of q) if (!m.elec.devices.some((d) => d.id === x)) bad(`สาย ${s}: ไม่พบอุปกรณ์ ${x}`); for (let i = 1; i < q.length; i++) m.elec.links.push([q[i - 1], q[i], c]); } });
 
+  // แอร์และพัดลมดูดอากาศ
+  each('AC', (r, i) => {
+    const u = ident(r.a[0], 'รหัสแอร์'), btu = pos(num((r.a[1] || '').replace(/,/g, '')), 'BTU'), p = xy(r.a[2]), name = r.txt[0] || `แอร์ ${i + 1}`;
+    m.hvac.units.push({ id: u, t: 'wall', name, text: `${btu.toLocaleString('en-US')} BTU/ชม.`, at: ref(p), h: fl + 2.3, ...(num(r.kv.rot) ? { rot: +r.kv.rot } : {}) });
+    if (r.kv.cdu) { const q = xy(r.kv.cdu); m.hvac.units.push({ id: `${u}c`, t: 'cdu', name: `CU-${i + 1}`, text: '', at: ref(q), h: 0.3 }); m.hvac.lines.push({ id: `${u}r`, t: 'ref', pts: [ref(p), ref(q)] }); }
+  });
+  each('EF', (r, i) => m.hvac.units.push({ id: ident(r.a[0], 'รหัสพัดลม'), t: 'fan', name: r.txt[0] || `EF-${i + 1}`, text: '', at: ref(xy(r.a[1])), h: fl + 2.4 }));
+
   // ---------- สุขาภิบาล ----------
   const PIPES = pipes(m.raised, fl);
   each('Q', (r, i) => {
@@ -379,7 +387,7 @@ function definition(id, b) {
   return {
     id, custom: true, text: b.text, parts: b.parts, ask: b.skipped ? [...ask, `มี ${b.skipped} รายการที่อ่านไม่ได้และไม่ได้ใส่ในโมเดล`] : ask, name: m.name, label: `${m.name} (นำเข้า)`, structNo: b.hk.src || 'ที่นำเข้า',
     FOOTING_BOTTOM: num(fd.bottom) || -1, FOOTINGS: b.FOOTINGS, PILE, COLUMNS: b.COLUMNS, BEAMS: b.BEAMS, SLABS, STEEL: b.STEEL, ORIGINAL_BOQ: b.BOQ, DEVICES: b.DEV, CIRCUITS: b.CIRCUITS, PIPES: b.PIPES, OPENING_TYPES: b.OPENING_TYPES, FINISHES,
-    lean: num(fd.lean) || 0.05, sand: num(fd.sand) || 0.05, lightCkt: b.light, outlets: b.CIRCUITS.map((c) => c[0]).filter((c) => c !== b.light), roofSteel: (q) => steelOf(q, b), noHvac: true,
+    lean: num(fd.lean) || 0.05, sand: num(fd.sand) || 0.05, lightCkt: b.light, outlets: b.CIRCUITS.map((c) => c[0]).filter((c) => c !== b.light), roofSteel: (q) => steelOf(q, b), noHvac: !m.hvac.units.length,
     drain: Number.isFinite(drN) ? { value: `1:${drN}`, ok: drN <= 200 } : null,
     cuts: (q) => ({ yA: free(q, 'y'), xB: free(q, 'x') }), viewTop: Math.max(5, maxTop + 0.9), views: { hero: [-0.7, 0.3, 0.9], back: [0.8, 0.34, -0.7], shade: [-0.6, 0.75, 0.75], frame: [-0.7, 0.28, 0.85] },
     levels: (q) => [['ระดับดินเดิม', 0], ['ระดับพื้นภายใน', q.floorLevel], ...eaves(q).map((h, i, a) => [a.length > 1 ? `ระดับหลังอะเส ${i + 1}` : 'ระดับหลังอะเส', h]), ['ระดับหลังคาสูงสุด', top(q)]],

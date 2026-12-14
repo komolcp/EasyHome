@@ -10,6 +10,15 @@ const RULES = `You transcribe Thai house drawings into a compact line format. Ou
 - Take numbers from dimension text, not from measuring the picture. Check that each dimension chain adds up.
 - Never guess. If unreadable or contradictory, use the best value and add a line:  ? what is uncertain, sheet no.
 - Omit items that are not on the sheets. [x] = optional.`;
+// ภาพแปลนอย่างเดียว: เทียบสเกลจากประตู และใช้ค่ามาตรฐานเฉพาะความสูงที่แปลนไม่มีทางบอก
+const PLAN_ONLY = `
+IF THE SHEETS ARE ONLY FLOOR PLAN PICTURES:
+- No dimension text at all: take one standard swing door leaf = 0.90 m, measure several doors, use the median as the scale for the whole plan, and add the line:  ? scale taken from door width 0.90 m
+- Some dimension text: scale from that text, never from doors.
+- No grid lines drawn: make GX and GY on the centre lines of the main walls, 2.5 to 4.5 m apart. Names 1,2,3 and A,B,C.
+- Heights not shown: floor=0.50 wall=3.30, rooms 0.50 2.70, bathrooms 0.45 2.50, porches 0.45 -, doors 2.00 high, windows sill=0.90 and 1.10 high, bathroom windows 0.60x0.50 sill=1.50. Add:  ? heights are standard values, not from the drawing
+- Close every room with walls where the plan shows walls. Open-plan rooms: separate R lines that touch, no W line between them.
+- More than one storey: transcribe the ground floor only and add:  ? upper floor not transcribed`;
 
 const SPEC = {
   arch: {
@@ -70,6 +79,8 @@ E cu cu 2.1,7.7
 E r1 outlet 2.0,8.1 ckt=2
 # types: down batten wall(dir=+x|-x|+y|-y) sw photo cu rb outlet wp rj tv tvbox wh
 LK 1 cu-l1 l1-s1             # wiring: circuit, then pairs of ids
+AC a1 12000 2,7.8 cdu=2,8.6 [rot=90] "ห้องนอน 1"   # air conditioner: id, BTU, indoor unit, outdoor unit
+EF ef1 5.1,7.6 "EF-1"        # exhaust fan
 N elec electrical note in Thai`,
   },
   san: {
@@ -93,6 +104,7 @@ export function makePrompt(part, draft = '') {
 ${grid.length ? `\nUse these grids exactly (do not repeat them in the output):\n${grid.join('\n')}\n` : ''}
 FORMAT (values are examples, replace them):
 ${ids.map((i) => SPEC[i].text).join('\n\n')}
+${ids.includes('arch') ? PLAN_ONLY : ''}
 
 Now read the attached drawing sheets and write the ${ids.map((i) => '=' + i.toUpperCase()).join(', ')} block${ids.length > 1 ? 's' : ''}.`;
 }
