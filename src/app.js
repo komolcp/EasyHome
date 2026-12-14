@@ -1,7 +1,7 @@
 import {
-  clone, wallInfo, snap, fmt, rx, ry, refNear, refsOnAxis, moveAlignment, nextId, KIND_LABEL,
+  clone, wallInfo, snap, fmt, rx, ry, refNear, refsOnAxis, storeyView, storeys, levelOf, moveAlignment, nextId, KIND_LABEL,
 } from './model.js';
-import { HOUSES, cat, defaultHouse, normalize, registerCustom, isCustomId } from './catalog.js';
+import { HOUSES, cat, defaultHouse, normalize, registerCustom, registerBuiltins, isCustomId } from './catalog.js';
 import { setupImport } from './importui.js';
 import { setupCost, userCost } from './costui.js';
 import { setupDelete } from './deleteui.js';
@@ -28,12 +28,14 @@ const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<
 // บ้านที่นำเข้าเอง: เก็บเฉพาะข้อความย่อ
 const CUSTOM = 'home_project.custom';
 const customTexts = () => { try { return JSON.parse(localStorage.getItem(CUSTOM)) || {}; } catch { return {}; } };
+registerBuiltins();
 const broken = {}; // บ้านนำเข้าที่ข้อมูลเสีย: ยังลบได้จากหน้าลบแบบ
 for (const [id, text] of Object.entries(customTexts())) try { registerCustom(id, text); } catch (e) { broken[id] = e.message; console.warn('เปิดบ้านนำเข้าไม่ได้', id, e.message); }
 
-const S = { model: null, log: [], sel: null, undo: [], redo: [], edit: false, round: null };
+const S = { model: null, log: [], sel: null, undo: [], redo: [], edit: false, round: null, f: 1 };
+const vw = (m = S.model) => storeyView(m, S.f); // แปลน 2 มิติแสดงทีละชั้น
 function loadHouse(id) {
-  S.edit = false; S.round = null; S.model = null; S.log = []; S.old = false; S.sel = null; S.undo = []; S.redo = [];
+  S.edit = false; S.round = null; S.f = 1; S.model = null; S.log = []; S.old = false; S.sel = null; S.undo = []; S.redo = [];
   try {
     const saved = JSON.parse(localStorage.getItem(keyOf(id)));
     // งานที่ยังไม่เคยแก้จากรุ่นก่อน ใช้แบบตั้งต้นใหม่ที่ถอดละเอียดกว่า
@@ -74,7 +76,7 @@ function commit(desc, before) {
   toast(desc);
 }
 function restore(s) {
-  if (s.text && s.text !== textOf(s.model.houseId)) putText(s.model.houseId, s.text);
+  if (s.text && isCustomId(s.model.houseId) && s.text !== textOf(s.model.houseId)) putText(s.model.houseId, s.text);
   S.model = s.model;
   S.log = s.log;
   if (!findSel()) S.sel = null;
@@ -124,7 +126,7 @@ const hooks = {
     const L = Math.max(dx, dy);
     if (L < 0.2) return;
     const id = nextId(m.walls, 'w');
-    m.walls.push({ id, name: `ผนังใหม่ ${id}`, a: A, b: B, t: 0.12, kind: 'int' });
+    m.walls.push({ id, name: `ผนังใหม่ ${id}`, a: A, b: B, t: 0.12, kind: 'int', ...(S.f > 1 ? { f: S.f } : {}) });
     S.sel = { kind: 'wall', id };
     commit(`เพิ่มผนัง ${id} ยาว ${fmt(L)} ม.`, before);
   },
@@ -198,7 +200,7 @@ const hooks = {
       d.desc = `ย้ายแนวผนัง "${wall.name || wall.id}" (${d.axis}) ${fmt(from)} → ${fmt(to)} ม.` + (d.alt ? ' เฉพาะผนังนี้' : ' พร้อมผนัง/ห้องที่อยู่แนวเดียวกัน');
     }
     S.model = m;
-    plan.render(m, S.sel);
+    plan.render(vw(m), S.sel);
     schedule3D();
   },
   dragEnd(d) {
@@ -296,7 +298,7 @@ function renderPanel() {
       <h4>เส้นกริด (ลากวงกลมในแปลนได้)</h4>
       <div class="grids">${['x', 'y'].map((ax) => m.grids[ax].map((g, i) => `<label class="f sm"><span>กริด ${esc(g.id)}</span><input data-root="1" data-f="grids.${ax}.${i}.pos" data-t="num" type="number" step="0.05" value="${g.pos}"></label>`).join('')).join('')}</div>
       <h4>หลังคา</h4>${m.roofs.map((r) => `<button class="link" data-pick="roof:${r.id}">${esc(r.name)} · ${r.pitch}° · หลังอะเส +${fmt(r.eaveH)}</button>`).join('')}
-      <h4>พื้นที่ห้อง</h4><table>${G.rooms.map((r) => `<tr data-pick="room:${r.id}"><td>${esc(r.name)}</td><td>${r.area.toFixed(2)} ตร.ม.</td></tr>`).join('')}
+      <h4>พื้นที่ห้อง</h4><table>${G.rooms.map((r, i) => `${m.upper && (m.rooms[i].f || 1) !== (i ? m.rooms[i - 1].f || 1 : 0) ? `<tr><th colspan="2">ชั้น ${m.rooms[i].f || 1}</th></tr>` : ''}<tr data-pick="room:${r.id}"><td>${esc(r.name)}</td><td>${r.area.toFixed(2)} ตร.ม.</td></tr>`).join('')}
       <tr><th>รวม</th><th>${total.toFixed(2)} ตร.ม.</th></tr></table>
       ${reviewHTML(m)}
       <p class="note">${esc(m.source || '')}</p>`;
@@ -350,7 +352,7 @@ $('#props').addEventListener('change', (e) => {
     refsOnAxis(m, S.sel.axis).forEach((r) => { if (r.g === old) r.g = v; });
     S.sel = { ...S.sel, id: v };
   }
-  if (el.dataset.root && key === 'floorLevel') m.rooms.forEach((r) => { if (Math.abs(r.level - old) < 1e-6) r.level = v; });
+  if (el.dataset.root && key === 'floorLevel') m.rooms.forEach((r) => { if (!(r.f > 1) && Math.abs(r.level - old) < 1e-6) r.level = v; });
   tgt[key] = v;
   if (!el.dataset.root && S.sel.kind === 'opening' && key === 'tag' && cat(m).OPENING_TYPES[v]) Object.assign(tgt, { fix: undefined, fixTop: undefined, peak: undefined, louver: undefined, wood: undefined, pvc: undefined }, cat(m).OPENING_TYPES[v]); // เปลี่ยนรหัส = ใช้ขนาดตามตาราง
   const show = (x) => (typeof x === 'number' ? fmt(x) : x);
@@ -368,6 +370,7 @@ $('#props').addEventListener('click', (e) => {
     const o = findSel({ kind, id }), d = !o ? null : kind === 'footing' ? 'found' : kind === 'beam' ? (o.level === 'roof' ? 'roofbeam' : 'floor') : kind === 'device' ? (['down', 'batten', 'wall', 'sw', 'photo'].includes(o.t) ? 'light' : 'power') : ['wall', 'opening', 'room', 'roof'].includes(kind) ? 'arch' : null;
     if (d && plan.opts.disc !== d) { $('#disc').value = d; $('#disc').onchange({ target: $('#disc') }); }
     S.sel = { kind, id };
+    const k = kind === 'opening' ? S.model.walls.find((w) => w.id === o?.wall) : o; if (k && kind !== 'roof' && !((k.f || 1) < S.f && k.top > levelOf(S.model, S.f))) showStorey(k.f || 1);
     return refresh();
   }
   const act = e.target.closest('[data-act]')?.dataset.act;
@@ -400,7 +403,7 @@ function renderLog() {
 }
 
 function refresh() {
-  plan.render(S.model, S.sel);
+  plan.render(vw(), S.sel);
   schedule3D();
   renderPanel();
   document.body.classList.toggle('editing', S.edit);
@@ -408,7 +411,8 @@ function refresh() {
   if (!S.edit) $('#props').querySelectorAll('[data-f], [data-act]:not([data-act=desel])').forEach((x) => { x.disabled = true; });
   renderLog();
   $('#house').value = S.model.houseId;
-  $('#aiEdit').hidden = !cat(S.model).custom;
+  $('#storey').hidden = !S.model.upper?.length; $('#storey').innerHTML = storeys(S.model).map((f) => `<option value="${f}">ชั้น ${f} (+${fmt(levelOf(S.model, f))})</option>`).join(''); $('#storey').value = S.f;
+  $('#aiEdit').hidden = !isCustomId(S.model.houseId);
   const noHvac = cat(S.model).noHvac;
   $('#disc option[value="hvac"]').hidden = $('[data-ly="hvac"]').parentElement.hidden = !!noHvac;
   $('#docName').textContent = S.model.name === cat(S.model).name ? '' : S.model.name;
@@ -421,14 +425,18 @@ function refresh() {
 
 $('#disc').innerHTML = Object.entries(DISCIPLINES).map(([k, l]) => `<option value="${k}">${l}</option>`).join('');
 // ---------------- เลือกบ้าน ----------------
+// เปลี่ยนชั้นที่แสดงในแปลน และชั้นที่ตัดดูในภาพ 3 มิติ
+function showStorey(f) { if (!storeys(S.model).includes(f) || f === S.f) return; S.f = f; three.opts.storey = f; plan.fit(vw()); }
+$('#storey').onchange = (e) => { S.sel = null; showStorey(+e.target.value); refresh(); };
 const listHouses = () => { $('#house').innerHTML = Object.values(HOUSES).map((h) => `<option value="${h.id}">${esc(h.label)}</option>`).join(''); };
 listHouses();
 const openHouse = (id) => {
   loadHouse(id);
   localStorage.setItem(CURRENT, S.model.houseId);
+  three.opts.storey = S.f;
   if (cat(S.model).noHvac && plan.opts.disc === 'hvac') { $('#disc').value = 'arch'; $('#disc').onchange({ target: $('#disc') }); }
   three.framed = false;
-  plan.fit(S.model);
+  plan.fit(vw());
   refresh();
   toast(`เปิด${S.model.name}${S.log.length ? ` (มีงานที่แก้ไว้ ${S.log.length} รายการ)` : ''}`);
 };
@@ -497,7 +505,7 @@ const GEN = [['roof', genRoof], ['struct', genStruct], ['elec', genElec], ['san'
 const missingParts = () => { const C = cat(S.model); return C.custom ? GEN.map(([k]) => k).filter((k) => !C.parts[k]) : []; };
 function putParts(text, parts) { // ใส่เฉพาะงานที่สร้างใหม่ ไม่แตะผนัง ห้อง และงานที่อ่านจากแบบ
   const id = S.model.houseId; putText(id, text); const d = defaultHouse(id);
-  if (parts.includes('roof')) S.model.roofs = d.roofs; if (parts.includes('struct')) S.model.structure = d.structure; if (parts.includes('san')) S.model.sanitary = d.sanitary;
+  if (parts.includes('roof')) { S.model.roofs = d.roofs; S.model.slabs = d.slabs; } if (parts.includes('struct')) S.model.structure = d.structure; if (parts.includes('san')) S.model.sanitary = d.sanitary;
   if (parts.includes('elec')) { S.model.elec = d.elec; S.model.hvac = d.hvac; }
 }
 const openDesign = setupDesign({
@@ -505,8 +513,8 @@ const openDesign = setupDesign({
   apply(brief) {
     const before = state(), C = cat(S.model); let n = [];
     if (C.custom) {
-      const old = autoParts(C.text); let text = stripAuto(C.text); const have = parseHouse(text, S.model.houseId).parts; n = GEN.filter(([k]) => !have[k]).map(([k]) => k);
-      try { for (const [k, gen] of GEN) if (n.includes(k)) { const b = gen(parseHouse(text, S.model.houseId).model, brief); if (b) text += `\n\n${b}`; } putParts(text, [...new Set([...n, ...old])]); } catch (e) { console.error(e); putText(S.model.houseId, before.text); S.model = before.model; refresh(); alert('เติมส่วนที่ขาดไม่ได้: ' + e.message); return false; }
+      const old = autoParts(C.text); let text = stripAuto(C.text), raw = C.text; const have = parseHouse(text, S.model.houseId).parts; n = GEN.filter(([k]) => !have[k]).map(([k]) => k);
+      try { for (const [k, gen] of GEN) if (n.includes(k)) { const b = gen(parseHouse(text, S.model.houseId).model, brief); if (b) text += `\n\n${b}`; } if (text !== raw) putParts(text, [...new Set([...n, ...old])]); } catch (e) { console.error(e); if (isCustomId(S.model.houseId)) putText(S.model.houseId, before.text); S.model = before.model; refresh(); alert('เติมส่วนที่ขาดไม่ได้: ' + e.message); return false; }
     }
     S.model.brief = brief; commit(n.length ? `ออกแบบ 13 หมวด: เติมงาน${n.map((k) => ({ roof: 'หลังคา', struct: 'โครงสร้าง', elec: 'ไฟฟ้าและแอร์', san: 'สุขาภิบาล' })[k]).join(' ')}ด้วยค่ามาตรฐาน` : 'ใช้คำตอบออกแบบ 13 หมวด', before); return true;
   },
@@ -539,10 +547,10 @@ $('#undo').onclick = undo;
 $('#redo').onclick = redo;
 document.querySelectorAll('[data-tool]').forEach((b) => (b.onclick = () => setTool(b.dataset.tool)));
 $('#optUnderlay').onchange = (e) => { plan.opts.underlay = e.target.checked; refresh(); };
-$('#optOpacity').oninput = (e) => { plan.opts.underlayOpacity = +e.target.value; plan.render(S.model, S.sel); };
-$('#optRoofLine').onchange = (e) => { plan.opts.roof = e.target.checked; plan.render(S.model, S.sel); };
-$('#optDims').onchange = (e) => { plan.opts.dims = e.target.checked; plan.render(S.model, S.sel); };
-$('#fit').onclick = () => plan.fit(S.model);
+$('#optOpacity').oninput = (e) => { plan.opts.underlayOpacity = +e.target.value; plan.render(vw(), S.sel); };
+$('#optRoofLine').onchange = (e) => { plan.opts.roof = e.target.checked; plan.render(vw(), S.sel); };
+$('#optDims').onchange = (e) => { plan.opts.dims = e.target.checked; plan.render(vw(), S.sel); };
+$('#fit').onclick = () => plan.fit(vw());
 $('#optRoof').onchange = (e) => { three.opts.showRoof = !e.target.checked; schedule3D(); };
 $('#optCut').onchange = (e) => { three.opts.cut = e.target.checked; schedule3D(); };
 $('#view3dReset').onclick = () => { three.framed = false; three.frame(); };
@@ -569,7 +577,7 @@ $('#fileIn').onchange = async (e) => {
     S.undo.push(before);
     S.log = [...log, { t: Date.now(), desc: `เปิดไฟล์ ${f.name}` }];
     save();
-    plan.fit(S.model);
+    plan.fit(vw());
     three.framed = false;
     refresh();
     toast(`เปิดไฟล์ ${f.name} แล้ว`);
@@ -578,10 +586,10 @@ $('#fileIn').onchange = async (e) => {
   }
 };
 $('#exDXF').onclick = () => { EX.download(EX.makeDXF(S.model, S.log), `${EX.fileBase(S.model)}_plan.dxf`); toast('ส่งออก DXF แล้ว (หน่วยมิลลิเมตร)'); };
-$('#exSVG').onclick = () => EX.exportSVG(S.model);
+$('#exSVG').onclick = () => EX.exportSVG(vw());
 $('#exGLB').onclick = () => EX.exportGLB(S.model, three).then(() => toast('ส่งออกโมเดล 3 มิติ (.glb) แล้ว'));
 $('#exSet').onclick = () => openSheetSet(S.model, S.log, three, () => refresh());
-$('#exPDF').onclick = () => EX.printSheet(S.model, S.log, three.snapshot());
+$('#exPDF').onclick = () => EX.printSheet(vw(), S.log, three.snapshot());
 $('#editOn').onclick = () => setEdit(true);
 $('#editDone').onclick = () => setEdit(false);
 $('#editCancel').onclick = () => {
@@ -625,7 +633,7 @@ $('#disc').onchange = (e) => {
   $('#archTools').style.display = d === 'arch' ? '' : 'none';
   S.sel = null;
   setLayers(d === 'arch' ? 'solid' : 'xray', LAYER_FOR[d] || []);
-  plan.fit(S.model);
+  plan.fit(vw());
   refresh();
 };
 $('#lyArch').onchange = (e) => { three.opts.arch = e.target.value; schedule3D(); };

@@ -17,6 +17,7 @@ const rc = (w, h) => [[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2
 const tag = (sel, list) => list.map((p) => ({ ...p, sel }));
 
 function columns(m, L, o = {}) {
+  if (m.storey) { const seen = new Set(); return m.structure.posts.filter((p) => { const k = pt(m, p.at).map((v) => v.toFixed(2)).join(); return !seen.has(k) && seen.add(k); }).map((p) => { const C = cat(m).COLUMNS[p.type]; return pl(L, shift(rc(C.b, C.h), pt(m, p.at)), { close: true, fill: o.fill || '#222' }); }); }
   const { upper, ...st } = o; // upper = เฉพาะเสาที่ขึ้นไปรับหลังคา
   return m.structure.posts.filter((p) => !upper || p.top > m.floorLevel + 1).map((p) => { const C = cat(m).COLUMNS[p.type]; return pl(L, shift(rc(C.b, C.h), pt(m, p.at)), { close: true, fill: '#222', ...st }); });
 }
@@ -49,7 +50,7 @@ function foundation(m) {
 function floorFrame(m) {
   const out = [], s = m.structure, { BEAMS } = cat(m);
   for (const p of s.panels) {
-    if (p.top > m.floorLevel + 1.6) continue;
+    if (p.roof || p.top > m.floorLevel + 1.6) continue;
     const r = rectOf(m, p), c = [(r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2], w = r.x1 - r.x0, h = r.y1 - r.y0;
     out.push(pl('S-SLAB', rectPts(r), { close: true, fill: p.type === 'SP' ? 'rgba(120,150,190,.10)' : 'rgba(200,170,110,.18)', w: 0.4, c: '#999' }));
     out.push(ci('S-SLAB', c, 0.2, { w: 1, fill: '#fff' }), tx('S-TEXT', [c[0], c[1] - 0.07], p.type, 0.19, { bold: true }));
@@ -65,7 +66,7 @@ function floorFrame(m) {
 
 function roofBeams(m) {
   const out = [], s = m.structure, { BEAMS, STEEL } = cat(m);
-  for (const p of s.panels.filter((p) => p.top > m.floorLevel + 1.6)) {
+  for (const p of s.panels.filter((p) => p.roof || p.top > m.floorLevel + 1.6)) {
     const r = rectOf(m, p), c = [(r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2];
     out.push(pl('S-SLAB', rectPts(r), { close: true, fill: 'rgba(200,170,110,.18)', w: 0.4, c: '#999' }), ci('S-SLAB', c, 0.2, { fill: '#fff' }), tx('S-TEXT', [c[0], c[1] - 0.07], p.type, 0.19, { bold: true }));
   }
@@ -137,11 +138,11 @@ function arcWire(a, b, bend = 0.18) {
 const CKT_COLOR = { F1: '#333', F2: '#1769c2', F3: '#b91c1c', F4: '#b45309', 1: '#333', 2: '#1769c2', 3: '#b91c1c', 4: '#b45309', TV: '#8a4fbf', LAN: '#1f8a4c' };
 
 function electrical(m, power) {
-  const out = [], light = cat(m).lightCkt, by = Object.fromEntries(m.elec.devices.map((d) => [d.id, d]));
+  const out = [], lights = new Set(cat(m).lightCkts || [cat(m).lightCkt]), by = Object.fromEntries(m.elec.devices.map((d) => [d.id, d]));
   for (const [a, b, ckt] of m.elec.links) {
-    const A = by[a], B = by[b]; if (!A || !B || (ckt === light) === power) continue;
+    const A = by[a], B = by[b]; if (!A || !B || lights.has(ckt) === power) continue;
     const p = symAt(m, A), q = symAt(m, B), home = A.t === 'cu' || B.t === 'cu';
-    if (ckt === light) out.push(pl('E-LITE', arcWire(p, q), { w: 1.1, c: CKT_COLOR.F1, dash: home ? '6 4' : '' }));
+    if (lights.has(ckt)) out.push(pl('E-LITE', arcWire(p, q), { w: 1.1, c: CKT_COLOR.F1, dash: home ? '6 4' : '' }));
     else out.push(pl('E-POWR', Math.abs(p[0] - q[0]) < 0.15 || Math.abs(p[1] - q[1]) < 0.15 ? [p, q] : [p, [p[0], q[1]], q], { w: 1.2, c: CKT_COLOR[ckt] || '#333', dash: ckt === 'TV' || ckt === 'LAN' ? '5 3' : '' }));
   }
   for (const d of m.elec.devices) {
@@ -167,6 +168,7 @@ function sanitaryPlan(m, { site = true } = {}) {
     out.push(tx('P-STRM', [(p[0][0] + p[1][0]) / 2, p[0][1] - 0.06], 'รางระบายน้ำ ค.ส.ล. 0.30 ม. ลาด 1:200', 0.15, { c: '#0b5f68' }));
   }
   for (const p of s.pipes) {
+    if (p.riser) { const c = pt(m, p.pts[0]); out.push(ci(LP[p.t], c, 0.06, { c: PIPES[p.t].color, fill: '#fff', w: 1.6 })); continue; } // ท่อดิ่ง
     const P = PIPES[p.t], q = p.pts.map((x) => pt(m, x)), big = /^4|0\.20|^3"/.test(p.size);
     out.push(pl(LP[p.t], q, { c: P.color, dash: P.dash, w: big ? 2.2 : 1.4 }));
     let best = 0, bi = 1;
@@ -229,7 +231,7 @@ function hvacPlan(m) {
     else if (u.t === 'wall') g.push(pl(L, shift(rc(1.0, 0.22), c, u.rot || 0), { close: true, fill: '#fff', w: 1.4 }));
     else if (u.t === 'cdu') g.push(pl(L, shift(rc(0.34, 0.82), c), { close: true, fill: '#dbe4ec', w: 1.4 }), ci(L, c, 0.14));
     else g.push(pl(L, shift(rc(0.3, 0.3), c), { close: true, fill: '#fff' }), pl(L, shift([[-0.15, -0.15], [0.15, 0.15]], c)), pl(L, shift([[-0.15, 0.15], [0.15, -0.15]], c)));
-    const off = u.t === 'cassette' ? -0.68 : u.t === 'cdu' ? 0 : -0.42;
+    const off = u.t === 'cassette' ? -0.68 : u.t === 'cdu' ? 0 : -0.42; // ชื่อใต้เครื่อง
     g.push(tx(L, u.t === 'cdu' ? [c[0] + 0.65, c[1] - 0.06] : [c[0], c[1] + off], `${u.name}${u.text ? ' · ' + u.text : ''}`, 0.16, { bold: true }));
     out.push(...g);
   }

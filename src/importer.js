@@ -4,7 +4,7 @@ import { rx, ry, pt, rectOf, polyArea, inPoly, roofUnderside, roofPolys, roofEdg
 
 export const PART = { arch: 'สถาปัตย์', roof: 'หลังคา', struct: 'โครงสร้าง', elec: 'ไฟฟ้า', san: 'สุขาภิบาล' };
 const KEY = {
-  H: 'arch', GX: 'arch', GY: 'arch', SITE: 'arch', T: 'arch', W: 'arch', O: 'arch', R: 'arch', SB: 'arch', STAIR: 'arch', RL: 'arch',
+  H: 'arch', GX: 'arch', GY: 'arch', SITE: 'arch', FL: 'arch', T: 'arch', W: 'arch', O: 'arch', R: 'arch', SB: 'arch', STAIR: 'arch', RL: 'arch',
   RF: 'roof',
   FDN: 'struct', FT: 'struct', CT: 'struct', BT: 'struct', SL: 'struct', MT: 'struct', F: 'struct', C: 'struct', B: 'struct', S: 'struct', TI: 'struct', CP: 'struct', RS: 'struct', BQ: 'struct',
   DV: 'elec', AC: 'elec', EF: 'elec', CK: 'elec', MN: 'elec', E: 'elec', LK: 'elec',
@@ -67,15 +67,21 @@ function split(line) {
 
 export function parseHouse(text, id = 'custom') {
   const issues = [], say = (line, level, msg) => issues.push({ line, level, msg });
-  const rows = [], ask = [], notes = {};
+  const rows = [], ask = [], notes = {}, upper = []; let cf = 1; // cf = ชั้นที่กำลังอ่าน (FL 2) เริ่มใหม่ทุกบล็อก
   clean(tidy(text)).split('\n').forEach((raw, i) => {
     const s = raw.trim(), n = i + 1;
+    if (s[0] === '=') cf = 1;
     if (!s || s[0] === '#' || s[0] === '=') return;
     if (s[0] === '?') { ask.push(s.slice(1).trim()); return; }
     const k = s.split(/\s/, 1)[0];
     if (k === 'N') { const m = s.match(/^N\s+(\w+)\s+(.*)$/); m && PART[m[1]] ? (notes[m[1]] ||= []).push(m[2].replace(/^"|"$/g, '')) : say(n, 'warn', 'หมายเหตุต้องเป็น N arch|roof|struct|elec|san ข้อความ'); return; }
+    if (k === 'FL') {
+      const q = s.match(/^FL\s+([123])(?:\s+([+-]?[\d.]+))?\s*(?:#.*)?$/); if (!q) { say(n, 'error', 'บรรทัดชั้นต้องเป็น FL 2 3.75 (เลขชั้น ระดับพื้น) หรือ FL 2 ในบล็อกงานอื่น'); return; }
+      cf = +q[1]; if (cf > 1 && q[2] && !upper.some((u) => u.f === cf)) upper.push({ f: cf, level: +q[2] }); else if (cf > 1 && !upper.some((u) => u.f === cf)) say(n, 'warn', `ชั้น ${cf} ยังไม่ระบุระดับพื้น ใส่ในบล็อก =ARCH แบบ FL ${cf} 3.75`);
+      return;
+    }
     if (!KEY[k]) { say(n, 'warn', `ไม่รู้จักคำสั่ง "${k.slice(0, 20)}" ข้ามบรรทัดนี้`); return; }
-    rows.push({ n, k, ...split(s.slice(k.length)) });
+    rows.push({ n, k, F: cf > 1 ? { f: cf } : {}, ...split(s.slice(k.length)) });
   });
   const of = (k) => rows.filter((r) => r.k === k);
   const each = (k, f) => of(k).forEach((r, i) => { try { f(r, i); } catch (e) { if (!(e instanceof Bad)) throw e; say(r.n, 'error', e.message); } });
@@ -120,6 +126,7 @@ export function parseHouse(text, id = 'custom') {
     structure: { foundation: 'pile', footings: [], posts: [], beams: [], ties: [], panels: [], rafters: [] }, elec: { devices: [], links: [] }, sanitary: { equipment: [], pipes: [], gutters: [] }, hvac: { units: [], lines: [] },
     project: Object.fromEntries(['owner', 'location', 'deed', 'architect', 'architectNo', 'engineer', 'engineerNo', 'electrical', 'electricalNo', 'sanitaryEng', 'sanitaryNo', 'drawn', 'soil'].map((k) => [k, ''])),
   };
+  if (upper.length) m.upper = upper.sort((a, b) => a.f - b.f);
   const OPENING_TYPES = {};
   each('T', (r) => {
     const tag = ident(r.a[0], 'รหัสช่องเปิด'), kind = r.a[1], [w, h] = size(r.a[2], 2), f = r.a.slice(3), d = kind === 'door' || kind === 'slide';
@@ -144,7 +151,7 @@ export function parseHouse(text, id = 'custom') {
     p.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
     const w = { id: wid, name: r.txt[0] || `ผนัง ${wid}`, a: ref(p[0]), b: ref(p[1]), t: num(r.kv.t) || 0.1, kind, fin };
     if (num(r.kv.top)) w.top = +r.kv.top;
-    walls[wid] = { w, p, v, n: r.n, s: v ? p[0][1] : p[0][0], L: v ? p[1][1] - p[0][1] : p[1][0] - p[0][0] }; m.walls.push(w);
+    walls[wid] = { w, p, v, n: r.n, s: v ? p[0][1] : p[0][0], L: v ? p[1][1] - p[0][1] : p[1][0] - p[0][0] }; Object.assign(w, r.F); m.walls.push(w);
   });
   each('O', (r) => {
     const W = walls[r.a[0]] || bad(`ไม่พบผนัง "${r.a[0]}"`);
@@ -172,18 +179,19 @@ export function parseHouse(text, id = 'custom') {
     const ar = num(r.kv.area), A = polyArea(poly);
     if (ar && Math.abs(A - ar) / ar > 0.08) say(r.n, 'warn', `${name}: พื้นที่คำนวณได้ ${A.toFixed(2)} แต่แบบระบุ ${ar} ตร.ม.`);
     if (out && !/เฉลียง|ซักล้าง|ระเบียง/.test(name)) R.name = `${name} (ระเบียง)`;
-    m.rooms.push(R);
+    Object.assign(R, r.F); m.rooms.push(R);
   });
-  each('SB', (r, i) => { const [a, b] = r.a.slice(1).map(xy); if (!b) bad('แผ่นพื้นต้องมี 2 มุม'); const q = boxOf(a, b); m.slabs.push({ id: 's' + (i + 1), name: r.txt[0] || 'แผ่นพื้น', x0: near('x', q.x0), x1: near('x', q.x1), y0: near('y', q.y0), y1: near('y', q.y1), top: need(num(r.a[0]), 'ระดับ') }); });
+  each('SB', (r, i) => { const [a, b] = r.a.slice(1).map(xy); if (!b) bad('แผ่นพื้นต้องมี 2 มุม'); const q = boxOf(a, b); m.slabs.push({ id: 's' + (i + 1), name: r.txt[0] || 'แผ่นพื้น', x0: near('x', q.x0), x1: near('x', q.x1), y0: near('y', q.y0), y1: near('y', q.y1), top: need(num(r.a[0]), 'ระดับ'), ...(num(r.kv.t) ? { t: +r.kv.t } : {}), ...r.F }); });
   each('STAIR', (r, i) => {
-    const k = r.kv, x0 = need(num(k.x0), 'x0'), x1 = need(num(k.x1), 'x1'), n = parseInt(k.n, 10);
-    if (!['+', '-'].includes(k.down)) bad('บันไดต้องระบุทิศลง down=+ หรือ down=- (ตามแกน y)');
+    const k = r.kv, ax = k.y0 !== undefined, x0 = ax ? 0 : need(num(k.x0), 'x0'), x1 = ax ? 0 : need(num(k.x1), 'x1'), n = parseInt(k.n, 10);
+    if (!['+', '-'].includes(k.down)) bad('บันไดต้องระบุทิศลง down=+ หรือ down=- (ตามแกนที่บันไดวิ่ง)');
     if (!(n >= 2)) bad('จำนวนลูกตั้ง n ต้องตั้งแต่ 2');
-    const s = { id: 'st' + (i + 1), name: r.txt[0] || `บันได ${i + 1}`, x0: near('x', Math.min(x0, x1)), x1: near('x', Math.max(x0, x1)), yTop: near('y', need(num(k.y), 'y')), dir: k.down === '-' ? -1 : 1, going: pos(num(k.going), 'going'), n, h1: need(num(k.top), 'top'), h0: need(num(k.bot), 'bot') };
+    const run = ax ? { axis: 'x', y0: near('y', Math.min(need(num(k.y0), 'y0'), need(num(k.y1), 'y1'))), y1: near('y', Math.max(+k.y0, +k.y1)), xTop: near('x', need(num(k.x), 'x')) } : { x0: near('x', Math.min(x0, x1)), x1: near('x', Math.max(x0, x1)), yTop: near('y', need(num(k.y), 'y')) };
+    const s = { id: 'st' + (i + 1), name: r.txt[0] || `บันได ${i + 1}`, ...run, ...r.F, dir: k.down === '-' ? -1 : 1, going: pos(num(k.going), 'going'), n, h1: need(num(k.top), 'top'), h0: need(num(k.bot), 'bot') };
     const rise = (s.h1 - s.h0) / n; if (rise < 0.1 || rise > 0.22) say(r.n, 'warn', `ลูกตั้งบันไดได้ ${rise.toFixed(3)} ม. ตรวจ top, bot, n`);
     m.stairs.push(s);
   });
-  each('RL', (r, i) => { const h = pos(num(r.a[0]), 'ความสูงราว'), sl = (r.kv.slope || '').split(',').map(num); for (const [j, l] of runs(r.a.slice(1).filter((s) => s !== 'wood' && s !== 'steel')).entries()) if (l.length > 1) m.railings.push({ id: `rl${i + 1}_${j}`, name: r.txt[0] || 'ราวกันตก', h, pts: l.map(ref), ...(r.a.includes('steel') ? {} : { fin: 'wood' }), ...(sl.length === 2 && sl.every(Number.isFinite) ? { slope: sl } : {}) }); });
+  each('RL', (r, i) => { const h = pos(num(r.a[0]), 'ความสูงราว'), sl = (r.kv.slope || '').split(',').map(num); for (const [j, l] of runs(r.a.slice(1).filter((s) => s !== 'wood' && s !== 'steel')).entries()) if (l.length > 1) m.railings.push({ id: `rl${i + 1}_${j}`, name: r.txt[0] || 'ราวกันตก', h, pts: l.map(ref), ...r.F, ...(r.a.includes('steel') ? {} : { fin: 'wood' }), ...(sl.length === 2 && sl.every(Number.isFinite) ? { slope: sl } : {}) }); });
 
   // ---------- หลังคา: แต่ละบรรทัดเป็นหลังคาหนึ่งชุด โปรแกรมต่อสันและตะเฆ่ให้ ----------
   const blocks = [];
@@ -265,35 +273,35 @@ export function parseHouse(text, id = 'custom') {
     if (r.txt[0]) B.sup = r.txt[0]; else if (B.supBars) B.sup = `เสริมบนหัวเสา ${r.kv.over}`; if (b > h + 0.2) say(r.n, 'warn', `${k}: กว้าง ${b} มากกว่าลึก ${h} ตรวจลำดับ กว้างxลึก`);
     BEAMS[k] = B;
   });
-  each('SL', (r) => { const k = ident(r.a[0], 'รหัสพื้น'); SLABS[k] = { t: pos(num(r.a[1]), 'ความหนาพื้น'), bars: r.a.slice(2).map(stir), text: r.txt[0] || r.a.slice(2).join(', '), ref: r.kv.ref || '' }; });
+  each('SL', (r) => { const k = ident(r.a[0], 'รหัสพื้น'); SLABS[k] = { t: pos(num(r.a[1]), 'ความหนาพื้น'), bars: r.a.slice(2).filter((x) => x !== 'ground').map(stir), ...(r.a.includes('ground') ? { ground: true } : {}), text: r.txt[0] || r.a.slice(2).join(', '), ref: r.kv.ref || '' }; });
   each('MT', (r) => { const k = ident(r.a[0], 'รหัสเหล็ก'), [b, h] = size(r.a[2], 2); if (!['tie', 'post', 'main', 'purlin'].includes(r.a[1])) bad('หน้าที่เหล็กต้องเป็น tie, post, main หรือ purlin'); if (b > 1 || h > 1) bad('หน้าตัดเหล็กต้องเป็นเมตร เช่น 0.05x0.125'); STEEL[k] = { name: r.txt[0] || k, b, h, kg: pos(num(r.a[3]), 'น้ำหนัก กก./ม.'), draw: r.a[1], ref: r.kv.ref || '' }; });
   const type = (T, k, what) => (T[k] ? k : bad(`ไม่พบชนิด${what} "${k ?? ''}" (ต้องประกาศก่อน)`));
   each('F', (r) => { const t = type(FOOTINGS, r.a[0], 'ฐานราก'); for (const p of r.a.slice(1).map(xy)) S.footings.push({ id: 'f' + (S.footings.length + 1), type: t, at: ref(p) }); });
-  each('C', (r) => { const t = type(COLUMNS, r.a[0], 'เสา'), top = need(num(r.a[1]), 'ระดับหัวเสา'); for (const p of r.a.slice(2).map(xy)) S.posts.push({ id: 'p' + (S.posts.length + 1), type: t, at: ref(p), top }); });
+  each('C', (r) => { const t = type(COLUMNS, r.a[0], 'เสา'), top = need(num(r.a[1]), 'ระดับหัวเสา'); for (const p of r.a.slice(2).map(xy)) S.posts.push({ id: 'p' + (S.posts.length + 1), type: t, at: ref(p), top, ...(Number.isFinite(num(r.kv.from)) ? { base: +r.kv.from } : {}) }); });
   let n = 0;
-  each('B', (r) => { const t = type(BEAMS, r.a[0], 'คาน'), top = need(num(r.a[1]), 'ระดับหลังคาน'), roof = r.a.includes('roof'); for (const l of runs(r.a.slice(2).filter((s) => s !== 'roof'))) { if (l.length < 2) bad('คานต้องมีอย่างน้อย 2 จุดต่อช่วง'); for (let i = 1; i < l.length; i++) S.beams.push({ id: 'b' + ++n, type: t, a: ref(l[i - 1]), b: ref(l[i]), top, level: roof ? 'roof' : 'floor' }); } });
-  each('S', (r) => { const t = type(SLABS, r.a[0], 'พื้น'), top = need(num(r.a[1]), 'ระดับพื้น'), span = r.a[2]; if (!['x', 'y', 'xy'].includes(span)) bad('พื้นต้องระบุทิศพาด x, y หรือ xy'); for (const l of runs(r.a.slice(3))) { if (l.length !== 2) bad('พื้นแต่ละแผ่นต้องมี 2 มุม คั่นแผ่นด้วย |'); const q = boxOf(...l); S.panels.push({ id: 'sl' + (S.panels.length + 1), type: t, x0: near('x', q.x0), x1: near('x', q.x1), y0: near('y', q.y0), y1: near('y', q.y1), span, top }); } });
+  each('B', (r) => { const t = type(BEAMS, r.a[0], 'คาน'), top = need(num(r.a[1]), 'ระดับหลังคาน'), roof = r.a.includes('roof'); for (const l of runs(r.a.slice(2).filter((s) => s !== 'roof'))) { if (l.length < 2) bad('คานต้องมีอย่างน้อย 2 จุดต่อช่วง'); for (let i = 1; i < l.length; i++) S.beams.push({ id: 'b' + ++n, type: t, a: ref(l[i - 1]), b: ref(l[i]), top, level: roof ? 'roof' : 'floor', ...r.F }); } });
+  each('S', (r) => { const roof = r.a.includes('roof'); r.a = r.a.filter((x) => x !== 'roof'); const t = type(SLABS, r.a[0], 'พื้น'), top = need(num(r.a[1]), 'ระดับพื้น'), span = r.a[2]; if (!['x', 'y', 'xy'].includes(span)) bad('พื้นต้องระบุทิศพาด x, y หรือ xy'); for (const l of runs(r.a.slice(3))) { if (l.length !== 2) bad('พื้นแต่ละแผ่นต้องมี 2 มุม คั่นแผ่นด้วย |'); const q = boxOf(...l); S.panels.push({ id: 'sl' + (S.panels.length + 1), type: t, x0: near('x', q.x0), x1: near('x', q.x1), y0: near('y', q.y0), y1: near('y', q.y1), span, top, ...r.F, ...(roof ? { roof: true } : {}) }); } });
   each('TI', (r) => { const t = type(STEEL, r.a[0], 'เหล็ก'), top = need(num(r.a[1]), 'ระดับหลังอะเส'); for (const l of runs(r.a.slice(2))) for (let i = 1; i < l.length; i++) S.ties.push({ id: 'a' + ++n, type: t, a: ref(l[i - 1]), b: ref(l[i]), top }); });
   const kings = []; each('CP', (r) => { const t = type(STEEL, r.a[0], 'เหล็ก'), from = need(num(r.a[1]), 'ระดับโคนดั้ง'); for (const p of r.a.slice(2).map(xy)) kings.push({ type: t, at: ref(p), from }); });
-  const rs = {}; each('RS', (r) => { for (const [k, v] of Object.entries(r.kv)) { if (!['raf', 'pur', 'ridge', 'hip'].includes(k)) bad(`RS ไม่รู้จัก ${k}`); const [t, sp] = v.split('@'); type(STEEL, t, 'เหล็ก'); rs[k] = { t, sp: sp === 'grid' ? 'grid' : num(sp) }; if ((k === 'raf' || k === 'pur') && !(rs[k].sp === 'grid' || rs[k].sp >= 0.2)) { delete rs[k]; bad(`${k} ต้องระบุระยะ เช่น ${t}@1.00${k === 'raf' ? ` หรือ ${t}@grid` : ''}`); } } });
+  const rs = {}; each('RS', (r) => { for (const [k, v] of Object.entries(r.kv)) { if (!['raf', 'pur', 'ridge', 'hip'].includes(k)) bad(`RS ไม่รู้จัก ${k}`); const [t, sp] = v.split('@'); type(STEEL, t, 'เหล็ก'); rs[k] = { t, sp: sp === 'grid' || sp === 'gridonly' ? 'grid' : num(sp), ...(sp === 'gridonly' ? { only: true } : {}) }; if ((k === 'raf' || k === 'pur') && !(rs[k].sp === 'grid' || rs[k].sp >= 0.2)) { delete rs[k]; bad(`${k} ต้องระบุระยะ เช่น ${t}@1.00${k === 'raf' ? ` หรือ ${t}@grid` : ''}`); } } });
   const BOQ = {}; each('BQ', (r) => { for (const [k, v] of Object.entries(r.kv)) BOQ[ident(k, 'รายการ')] = need(num(v), k); });
   const at = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
   for (const [k, F] of Object.entries(FOOTINGS)) { const f = S.footings.filter((o) => o.type === k); if (f.length && f.every((o) => !S.posts.some((p) => at(pt(m, p.at), pt(m, o.at)) < 0.3))) F.noCol = true; }
   if (S.posts.length) {
     const P = S.posts.map((o) => pt(m, o.at)), F = S.footings.map((o) => pt(m, o.at));
-    const no = P.filter((p) => !F.some((f) => at(p, f) < 0.3)); if (no.length) say(0, 'warn', `เสา ${no.length} ต้นไม่มีฐานราก: ${no.slice(0, 5).map(gname).join(', ')}`);
+    const no = S.posts.filter((o) => o.base === undefined).map((o) => pt(m, o.at)).filter((p) => !F.some((f) => at(p, f) < 0.3)); if (no.length) say(0, 'warn', `เสา ${no.length} ต้นไม่มีฐานราก: ${no.slice(0, 5).map(gname).join(', ')}`);
   }
 
   // ---------- ไฟฟ้า ----------
-  const DEV = clone(DEVICES), CIRCUITS = [], main = { meter: '', feed: '', breaker: '', panel: 'CU' }; let light;
+  const DEV = clone(DEVICES), CIRCUITS = [], main = { meter: '', feed: '', breaker: '', panel: 'CU' }, lights = []; let light;
   each('DV', (r) => { const d = DEV[r.a[0]] || bad(`ไม่รู้จักอุปกรณ์ ${r.a[0]}`); if (r.txt[0]) d.name = r.txt[0]; for (const k of ['w', 'lm', 'h']) if (Number.isFinite(num(r.kv[k]))) d[k] = +r.kv[k]; });
-  each('CK', (r) => { const c = ident(r.a[0], 'รหัสวงจร'); if (r.a.includes('light')) light = c; CIRCUITS.push([c, r.txt[0] || '-', r.txt[1] || '-', r.txt[2] || '-']); });
+  each('CK', (r) => { const c = ident(r.a[0], 'รหัสวงจร'); if (r.a.includes('light')) { light ??= c; lights.push(c); } CIRCUITS.push([c, r.txt[0] || '-', r.txt[1] || '-', r.txt[2] || '-']); });
   if (!light) light = (CIRCUITS.find((c) => /แสงสว่าง|light/i.test(c[1])) || CIRCUITS[0] || ['1'])[0];
   each('MN', (r) => Object.keys(main).forEach((k) => { if (r.kv[k]) main[k] = r.kv[k]; }));
   if (/^[\w-]{1,4}$/.test(main.panel)) DEV.cu.sym = main.panel;
   each('E', (r) => {
     const i = ident(r.a[0], 'รหัสอุปกรณ์'), t = r.a[1]; if (!DEV[t]) bad(`ไม่รู้จักอุปกรณ์ "${t}" ใช้ได้: ${Object.keys(DEV).join(' ')}`); if (m.elec.devices.some((d) => d.id === i)) bad(`รหัส ${i} ซ้ำ`);
-    const p = xy(r.a[2]), d = { id: i, t, at: ref(p) }, dir = { '+x': [1, 0], '-x': [-1, 0], '+y': [0, 1], '-y': [0, -1] }[r.kv.dir];
+    const p = xy(r.a[2]), d = { id: i, t, at: ref(p), ...r.F }, dir = { '+x': [1, 0], '-x': [-1, 0], '+y': [0, 1], '-y': [0, -1] }[r.kv.dir];
     if (r.kv.sw) d.sw = r.kv.sw; if (r.kv.ckt) d.ckt = r.kv.ckt; if (num(r.kv.rot)) d.rot = +r.kv.rot; if (num(r.kv.n)) d.n = Math.max(1, Math.min(8, Math.round(+r.kv.n))); if (Number.isFinite(num(r.kv.h))) d.h = +r.kv.h;
     if (t === 'wall') d.dir = dir || [0, 1];
     m.elec.devices.push(d);
@@ -301,24 +309,26 @@ export function parseHouse(text, id = 'custom') {
   each('LK', (r) => { const c = ident(r.a[0], 'วงจร'); for (const s of r.a.slice(1)) { const q = s.split('-'); for (const x of q) if (!m.elec.devices.some((d) => d.id === x)) bad(`สาย ${s}: ไม่พบอุปกรณ์ ${x}`); for (let i = 1; i < q.length; i++) m.elec.links.push([q[i - 1], q[i], c]); } });
 
   // แอร์และพัดลมดูดอากาศ
+  const lv = (r) => upper.find((u) => u.f === r.F.f)?.level ?? fl;
   each('AC', (r, i) => {
     const u = ident(r.a[0], 'รหัสแอร์'), btu = pos(num((r.a[1] || '').replace(/,/g, '')), 'BTU'), p = xy(r.a[2]), name = r.txt[0] || `แอร์ ${i + 1}`;
-    m.hvac.units.push({ id: u, t: 'wall', name, text: `${btu.toLocaleString('en-US')} BTU/ชม.`, at: ref(p), h: fl + 2.3, ...(num(r.kv.rot) ? { rot: +r.kv.rot } : {}) });
-    if (r.kv.cdu) { const q = xy(r.kv.cdu); m.hvac.units.push({ id: `${u}c`, t: 'cdu', name: `CU-${i + 1}`, text: '', at: ref(q), h: 0.3 }); m.hvac.lines.push({ id: `${u}r`, t: 'ref', pts: [ref(p), ref(q)] }); }
+    m.hvac.units.push({ id: u, t: 'wall', name, text: `${btu.toLocaleString('en-US')} BTU/ชม.`, at: ref(p), h: lv(r) + 2.3, ...r.F, ...(num(r.kv.rot) ? { rot: +r.kv.rot } : {}) });
+    if (r.kv.cdu) { const q = xy(r.kv.cdu); m.hvac.units.push({ id: `${u}c`, t: 'cdu', name: `CU-${i + 1}`, text: '', at: ref(q), h: num(r.kv.ch) || (r.F.f ? lv(r) - 0.1 : 0.3), ...r.F }); m.hvac.lines.push({ id: `${u}r`, t: 'ref', pts: [ref(p), ref(q)], h: lv(r) + 2.45, ...r.F }); }
   });
-  each('EF', (r, i) => m.hvac.units.push({ id: ident(r.a[0], 'รหัสพัดลม'), t: 'fan', name: r.txt[0] || `EF-${i + 1}`, text: '', at: ref(xy(r.a[1])), h: fl + 2.4 }));
+  each('EF', (r, i) => m.hvac.units.push({ id: ident(r.a[0], 'รหัสพัดลม'), t: 'fan', name: r.txt[0] || `EF-${i + 1}`, text: '', at: ref(xy(r.a[1])), h: lv(r) + 2.4, ...r.F }));
 
   // ---------- สุขาภิบาล ----------
   const PIPES = pipes(m.raised, fl);
   each('Q', (r, i) => {
     const t = r.a[0]; if (!FIXTURE[t]) bad(`ไม่รู้จักสุขภัณฑ์/อุปกรณ์ "${t}" ใช้ได้: ${Object.keys(FIXTURE).join(' ')}`);
     const def = { septic: { d: 1.2, h: 1.6 }, tank: { d: 1.0, h: 1.6 }, pump: { w: 0.4, l: 0.6 }, box: { w: 0.4, l: 0.6 }, mh: { w: 0.4, l: 0.4 } }[t] || {};
-    for (const p of r.a.slice(1).map(xy)) { const e = { id: `q${i + 1}_${m.sanitary.equipment.length}`, t, name: r.txt[0] || FIXTURE[t], at: ref(p), ...def }; for (const k of ['rot', 'd', 'h', 'w', 'l']) if (Number.isFinite(num(r.kv[k]))) e[k] = +r.kv[k]; m.sanitary.equipment.push(e); }
+    for (const p of r.a.slice(1).map(xy)) { const e = { id: `q${i + 1}_${m.sanitary.equipment.length}`, t, name: r.txt[0] || FIXTURE[t], at: ref(p), ...def, ...r.F }; for (const k of ['rot', 'd', 'h', 'w', 'l']) if (Number.isFinite(num(r.kv[k]))) e[k] = +r.kv[k]; m.sanitary.equipment.push(e); }
   });
   each('P', (r, i) => {
     const t = r.a[0]; if (!PIPES[t]) bad(`ชนิดท่อ "${t}" ต้องเป็น ${Object.keys(PIPES).join(' ')}`);
     const sz = (r.a[1] || '').replace(/(in|นิ้ว|'')$/i, '"').replace(/^(\d+)-(\d+\/\d+)/, '$1 $2'); if (!/^(Ø?[\d.]+|[\d ]*\d+\/\d+|\d+)"?$/.test(sz)) bad(`ขนาดท่อ "${r.a[1] ?? ''}" ต้องเป็นแบบ 3/4" หรือ 4"`);
-    for (const [j, l] of runs(r.a.slice(2)).entries()) { if (l.length < 2) bad('ท่อต้องมีอย่างน้อย 2 จุด'); m.sanitary.pipes.push({ id: `pi${i + 1}_${j}`, t, size: sz, pts: l.map(ref) }); }
+    if (r.kv.up !== undefined) { const p = xy(r.a[2]), a = num(r.kv.from), b = need(num(r.kv.up), 'up'); m.sanitary.pipes.push({ id: `pi${i + 1}_v`, t, size: sz, pts: [ref(p), ref(p)], riser: [Number.isFinite(a) ? a : -0.2, b] }); return; } // ท่อดิ่งผ่านชั้น
+    for (const [j, l] of runs(r.a.slice(2)).entries()) { if (l.length < 2) bad('ท่อต้องมีอย่างน้อย 2 จุด'); m.sanitary.pipes.push({ id: `pi${i + 1}_${j}`, t, size: sz, pts: l.map(ref), ...r.F }); }
   });
   const dr = of('DR')[0]?.a[0], drN = num(dr); if (Number.isFinite(drN)) PIPES.D.name += ` ลาด 1:${drN}`;
 
@@ -332,16 +342,17 @@ export function parseHouse(text, id = 'custom') {
   const parts = Object.fromEntries(Object.keys(PART).map((p) => [p, rows.some((r) => KEY[r.k] === p)]));
   const skipped = issues.filter((x) => x.level === 'error').length;
   const fatal = !rows.some((r) => r.k === 'GX') || !rows.some((r) => r.k === 'GY') ? 'ต้องมีบรรทัด GX และ GY' : !m.walls.length ? 'ต้องมีผนัง (W) อย่างน้อย 1 บรรทัด' : '';
-  const base = { m, text, parts, notes, ask, issues, FOOTINGS, COLUMNS, BEAMS, SLABS, STEEL, PILE, BOQ, DEV, CIRCUITS, main, light, PIPES, OPENING_TYPES, rs, kings, fd, drN, hk, skipped };
+  const base = { lights, m, text, parts, notes, ask, issues, FOOTINGS, COLUMNS, BEAMS, SLABS, STEEL, PILE, BOQ, DEV, CIRCUITS, main, light, PIPES, OPENING_TYPES, rs, kings, fd, drN, hk, skipped };
   return { issues: issues.sort((a, b) => (a.level === b.level ? a.line - b.line : a.level === 'error' ? -1 : 1)), parts, ask, fatal, model: m, def: fatal ? null : definition(id, base) };
 }
 
 // ---------- ตรวจความสมเหตุสมผลของแปลน ----------
 function check(m, walls, say) {
   const W = Object.values(walls), on = (p, w) => { const t = 0.16, [a, b] = w.p; return p[0] > a[0] - t && p[0] < b[0] + t && p[1] > a[1] - t && p[1] < b[1] + t; };
-  for (const w of W) { const loose = w.p.filter((p) => !W.some((q) => q !== w && on(p, q))); if (loose.length) say(w.n, 'warn', `ผนัง ${w.w.id} ปลาย ${loose.map((p) => p.map((v) => v.toFixed(2)).join(',')).join(' และ ')} ไม่ชนผนังอื่น`); }
+  for (const w of W) { const loose = w.p.filter((p) => !W.some((q) => q !== w && ((q.w.f || 1) === (w.w.f || 1) || q.w.top > 5) && on(p, q)) && !(m.upper && m.structure.posts.some((o) => { const c = pt(m, o.at); return Math.hypot(c[0] - p[0], c[1] - p[1]) < 0.3; }))); if (loose.length) say(w.n, 'warn', `ผนัง ${w.w.id} ปลาย ${loose.map((p) => p.map((v) => v.toFixed(2)).join(',')).join(' และ ')} ไม่ชนผนังอื่น`); }
   const R = m.rooms.map((r) => [r, r.poly.map((p) => pt(m, p))]);
   for (let i = 0; i < R.length; i++) for (let j = i + 1; j < R.length; j++) {
+    if ((R[i][0].f || 1) !== (R[j][0].f || 1)) continue;
     const [a, P] = R[i], [b, Q] = R[j], x0 = Math.max(Math.min(...P.map((p) => p[0])), Math.min(...Q.map((p) => p[0]))), x1 = Math.min(Math.max(...P.map((p) => p[0])), Math.max(...Q.map((p) => p[0]))), y0 = Math.max(Math.min(...P.map((p) => p[1])), Math.min(...Q.map((p) => p[1]))), y1 = Math.min(Math.max(...P.map((p) => p[1])), Math.max(...Q.map((p) => p[1])));
     if (x1 - x0 < 0.2 || y1 - y0 < 0.2) continue;
     let A = 0; const s = Math.max(0.1, Math.sqrt(((x1 - x0) * (y1 - y0)) / 2500)); for (let x = x0 + s / 2; x < x1; x += s) for (let y = y0 + s / 2; y < y1; y += s) if (inPoly(x, y, P, 0) && inPoly(x, y, Q, 0)) A += s * s;
@@ -362,7 +373,7 @@ function steelOf(m, { rs, kings, STEEL }) {
   for (const r of m.roofs) {
     const b = rectOf(m, r), al = r.rise[1], ac = al === 'x' ? 'y' : 'x'; // al = แกนที่ลาด
     const H = rs.raf ? STEEL[rs.raf.t].h : 0;
-    if (rs.raf) for (const v of rs.raf.sp === 'grid' ? [b[ac + 0] + 0.04, ...m.grids[ac].map((g) => g.pos).filter((p) => p > b[ac + 0] + 0.3 && p < b[ac + 1] - 0.3), b[ac + 1] - 0.04] : step(b[ac + 0], b[ac + 1], rs.raf.sp)) line(rs.raf.t, r, ac, v, H / 2);
+    if (rs.raf) for (const v of rs.raf.sp === 'grid' && rs.raf.only ? m.grids[ac].map((g) => g.pos).filter((p) => p > b[ac + 0] && p < b[ac + 1]) : rs.raf.sp === 'grid' ? [b[ac + 0] + 0.04, ...m.grids[ac].map((g) => g.pos).filter((p) => p > b[ac + 0] + 0.3 && p < b[ac + 1] - 0.3), b[ac + 1] - 0.04] : step(b[ac + 0], b[ac + 1], rs.raf.sp)) line(rs.raf.t, r, ac, v, H / 2);
     if (rs.pur && rs.pur.sp !== 'grid') { const up = r.rise[0] === '+', e = b[al + (up ? 0 : 1)], w = b[al + 1] - b[al + 0]; for (let d = 0.04; d < w; d += rs.pur.sp) line(rs.pur.t, r, al, e + (up ? d : -d), H + STEEL[rs.pur.t].h / 2); }
   }
   if (rs.ridge || rs.hip) for (const e of roofEdges(m)) {
@@ -387,10 +398,10 @@ function definition(id, b) {
   return {
     id, custom: true, text: b.text, parts: b.parts, ask: b.skipped ? [...ask, `มี ${b.skipped} รายการที่อ่านไม่ได้และไม่ได้ใส่ในโมเดล`] : ask, name: m.name, label: `${m.name} (นำเข้า)`, structNo: b.hk.src || 'ที่นำเข้า',
     FOOTING_BOTTOM: num(fd.bottom) || -1, FOOTINGS: b.FOOTINGS, PILE, COLUMNS: b.COLUMNS, BEAMS: b.BEAMS, SLABS, STEEL: b.STEEL, ORIGINAL_BOQ: b.BOQ, DEVICES: b.DEV, CIRCUITS: b.CIRCUITS, PIPES: b.PIPES, OPENING_TYPES: b.OPENING_TYPES, FINISHES,
-    lean: num(fd.lean) || 0.05, sand: num(fd.sand) || 0.05, lightCkt: b.light, outlets: b.CIRCUITS.map((c) => c[0]).filter((c) => c !== b.light), roofSteel: (q) => steelOf(q, b), noHvac: !m.hvac.units.length,
+    lean: num(fd.lean) || 0.05, sand: num(fd.sand) || 0.05, lightCkt: b.light, lightCkts: b.lights.length ? b.lights : [b.light], outlets: b.CIRCUITS.map((c) => c[0]).filter((c) => c !== b.light && !b.lights.includes(c)), roofSteel: (q) => steelOf(q, b), noHvac: !m.hvac.units.length,
     drain: Number.isFinite(drN) ? { value: `1:${drN}`, ok: drN <= 200 } : null,
     cuts: (q) => ({ yA: free(q, 'y'), xB: free(q, 'x') }), viewTop: Math.max(5, maxTop + 0.9), views: { hero: [-0.7, 0.3, 0.9], back: [0.8, 0.34, -0.7], shade: [-0.6, 0.75, 0.75], frame: [-0.7, 0.28, 0.85] },
-    levels: (q) => [['ระดับดินเดิม', 0], ['ระดับพื้นภายใน', q.floorLevel], ...eaves(q).map((h, i, a) => [a.length > 1 ? `ระดับหลังอะเส ${i + 1}` : 'ระดับหลังอะเส', h]), ['ระดับหลังคาสูงสุด', top(q)]],
+    levels: (q) => [['ระดับดินเดิม', 0], [q.upper ? 'ระดับพื้นชั้น 1' : 'ระดับพื้นภายใน', q.floorLevel], ...(q.upper || []).map((u) => [`ระดับพื้นชั้น ${u.f}`, u.level]), ...eaves(q).map((h, i, a) => [a.length > 1 ? `ระดับหลังอะเส ${i + 1}` : 'ระดับหลังอะเส', h]), ['ระดับหลังคาสูงสุด', top(q)]],
     main: b.main,
     notes: {
       materials: li('arch', NO), stair: '', roof: (a) => `<li>พื้นที่หลังคารวม ${a} ตร.ม.</li>${li('roof')}`, back: `กริด ${m.grids.y.at(-1).id}`, sRef: 'แบบขยายฐานรากในชุดแบบเดิม', steelPlan: 'แปลนเสา คาน และอะเส', levelsS04: (f) => `ภายใน +${f} · ส่วนอื่นตามข้อมูลที่นำเข้า`,

@@ -2,6 +2,7 @@
 import { araya1 } from './houses/araya1.js';
 import { thai5 } from './houses/thai5.js';
 import { parseHouse } from './importer.js';
+import { family5Text } from './houses/family5.js';
 import { cleanProducts } from './products.js';
 import { cleanBrief } from './design.js';
 
@@ -10,6 +11,11 @@ export const HOUSES = { araya1, thai5 };
 export const cat = (m) => HOUSES[m?.houseId] || araya1;
 // บ้านที่นำเข้าจากข้อความ: เก็บข้อความไว้ในเบราว์เซอร์ แล้วสร้างตารางใหม่ทุกครั้งที่เปิด
 export const isCustomId = (id) => /^u[a-z0-9]{4,20}$/.test(id || '');
+// บ้านตัวอย่างที่เก็บเป็นข้อความย่อ: อ่านหลังโหลดโมดูลครบ (เรียกจาก app.js)
+export function registerBuiltins() {
+  if (HOUSES.family5) return;
+  const d = parseHouse(family5Text, 'family5').def; HOUSES.family5 = { ...d, name: d.name, label: 'บ้านครอบครัวไทยร่วมสมัย 5 (2 ชั้น 4 ห้องนอน)' };
+}
 export function registerCustom(id, text) {
   if (!isCustomId(id)) throw new Error('รหัสบ้านนำเข้าไม่ถูกต้อง');
   const r = parseHouse(text, id);

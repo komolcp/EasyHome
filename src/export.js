@@ -1,7 +1,7 @@
 // ส่งออกแบบ: DXF (AutoCAD), SVG, PDF (ผ่านหน้าพิมพ์), GLB (3 มิติ), JSON (ไฟล์งาน)
 import { planGeometry } from './geometry2d.js';
 import { planMarkup } from './plan2d.js';
-import { fmt } from './model.js';
+import { eachStorey, fmt } from './model.js';
 import { systemPrims } from './systems2d.js';
 import { cat } from './catalog.js';
 
@@ -38,21 +38,21 @@ function encodeTIS620(src) {
 }
 
 export function makeDXF(m, log = []) {
-  const G = planGeometry(m);
+  const V = eachStorey(m), GG = V.map(([v]) => planGeometry(v)), G = GG[0]; let DX = 0; // DX = ระยะเลื่อนของแปลนชั้นบน
   const S = 1000, X = (v) => (v * S).toFixed(1);
   const o = [];
   const add = (...kv) => { for (let i = 0; i < kv.length; i += 2) o.push(String(kv[i]), String(kv[i + 1])); };
-  const line = (L, [x1, y1], [x2, y2], lt) => { add(0, 'LINE', 8, L); if (lt) add(6, lt); add(10, X(x1), 20, X(y1), 30, 0, 11, X(x2), 21, X(y2), 31, 0); };
+  const line = (L, [x1, y1], [x2, y2], lt) => { add(0, 'LINE', 8, L); if (lt) add(6, lt); add(10, X(x1 + DX), 20, X(y1), 30, 0, 11, X(x2 + DX), 21, X(y2), 31, 0); };
   const poly = (L, pts, lt) => pts.forEach((p, i) => line(L, p, pts[(i + 1) % pts.length], lt));
   const polyline = (L, pts) => { for (let i = 0; i + 1 < pts.length; i++) line(L, pts[i], pts[i + 1]); };
-  const circle = (L, [x, y], r) => add(0, 'CIRCLE', 8, L, 10, X(x), 20, X(y), 30, 0, 40, X(r));
-  const text = (L, [x, y], h, str, rot = 0) => add(0, 'TEXT', 8, L, 10, X(x), 20, X(y), 30, 0, 40, X(h), 1, str, 50, rot, 7, 'THAI', 72, 4, 11, X(x), 21, X(y), 31, 0);
+  const circle = (L, [x, y], r) => add(0, 'CIRCLE', 8, L, 10, X(x + DX), 20, X(y), 30, 0, 40, X(r));
+  const text = (L, [x, y], h, str, rot = 0) => add(0, 'TEXT', 8, L, 10, X(x + DX), 20, X(y), 30, 0, 40, X(h), 1, str, 50, rot, 7, 'THAI', 72, 4, 11, X(x + DX), 21, X(y), 31, 0);
   const deg = ([x, y]) => ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
   const arc = (L, a) => {
     const v1 = [a.from[0] - a.c[0], a.from[1] - a.c[1]], v2 = [a.to[0] - a.c[0], a.to[1] - a.c[1]];
     const ccw = v1[0] * v2[1] - v1[1] * v2[0] > 0;
     const [s, e] = ccw ? [deg(v1), deg(v2)] : [deg(v2), deg(v1)];
-    add(0, 'ARC', 8, L, 10, X(a.c[0]), 20, X(a.c[1]), 30, 0, 40, X(a.r), 50, s.toFixed(3), 51, e.toFixed(3));
+    add(0, 'ARC', 8, L, 10, X(a.c[0] + DX), 20, X(a.c[1]), 30, 0, 40, X(a.r), 50, s.toFixed(3), 51, e.toFixed(3));
   };
 
   const f = G.frame;
@@ -77,6 +77,7 @@ export function makeDXF(m, log = []) {
   add(0, 'ENDSEC');
 
   add(0, 'SECTION', 2, 'ENTITIES');
+  const arch = (G) => {
   for (const w of G.walls) w.parts.forEach((p) => poly(w.kind === 'high' ? 'A-ROOF' : 'A-WALL', p, w.kind === 'high' ? 'DASHED' : undefined));
   for (const op of G.openings) {
     const L = op.kind === 'window' ? 'A-WIND' : 'A-DOOR';
@@ -105,10 +106,14 @@ export function makeDXF(m, log = []) {
   for (const r of G.railings) polyline('A-RAIL', r.pts);
   for (const s of G.slabs) poly('A-SLAB', s.pts);
   for (const rp of G.ramps) { poly('A-SLAB', rp.pts); line('A-SLAB', rp.arrow[0], rp.arrow[1]); text('A-SLAB', [(rp.arrow[0][0] + rp.arrow[1][0]) / 2, rp.arrow[0][1] + 0.2], 0.16, rp.text); }
+  };
+  arch(G);
   // งานวิศวกรรม: วางเป็นแปลนแยกเรียงไปทางขวา ใช้กริดชุดเดียวกัน
-  const step = Math.ceil(f.x1 - f.x0 + 6);
-  [['found', 'แปลนฐานราก'], ['floor', 'แปลนเสา คาน พื้น'], ['roofbeam', 'แปลนอะเส'], ['rafter', 'แปลนโครงหลังคา'], ['light', 'ไฟฟ้าแสงสว่าง'], ['power', 'เต้ารับ'], ['san', 'สุขาภิบาล'], ['hvac', 'ปรับอากาศ']].filter(([d]) => d !== 'hvac' || !cat(m).noHvac).forEach(([disc, name], i) => {
-    const dx = step * (i + 1), mv = (p) => [p[0] + dx, p[1]];
+  const step = Math.ceil(f.x1 - f.x0 + 6); let col = 0;
+  GG.slice(1).forEach((g, i) => { DX = step * ++col; arch(g); text('A-TEXT', [(f.x0 + f.x1) / 2, f.y0 - 0.6], 0.35, `แปลนพื้นชั้น ${V[i + 1][1]}`); DX = 0; });
+  const many = V.length > 1, once = { found: 0, roofbeam: V.length - 1, rafter: V.length - 1 };
+  [['found', 'แปลนฐานราก'], ['floor', 'แปลนเสา คาน พื้น'], ['roofbeam', 'แปลนอะเส'], ['rafter', 'แปลนโครงหลังคา'], ['light', 'ไฟฟ้าแสงสว่าง'], ['power', 'เต้ารับ'], ['san', 'สุขาภิบาล'], ['hvac', 'ปรับอากาศ']].filter(([d]) => d !== 'hvac' || !cat(m).noHvac).flatMap(([d, n]) => V.map(([v, fl], i) => [d, many && once[d] === undefined ? `${n} ชั้น ${fl}` : n, v, GG[i], i]).filter((r) => once[d] === undefined || once[d] === r[4])).forEach(([disc, name, m, G]) => {
+    const dx = step * ++col, mv = (p) => [p[0] + dx, p[1]];
     for (const g of G.grids) { line('A-GRID', mv(g.line[0]), mv(g.line[1])); circle('A-GRID', mv(g.bubble), 0.42); text('A-GRID', mv(g.bubble), 0.3, g.id); }
     if (disc !== 'found') for (const w of G.walls) w.parts.forEach((p) => poly('A-SLAB', p.map(mv)));
     for (const p of systemPrims(m, disc)) {
@@ -153,7 +158,7 @@ export function printSheet(m, log, snapshot) {
 .side img{width:100%;border:1px solid #999}h1{font-size:18px;margin:0}h2{font-size:13px;margin:4px 0 2px}table{border-collapse:collapse;width:100%}
 td{border:1px solid #bbb;padding:2px 4px;vertical-align:top}.tb{margin-top:auto;border-top:1.5px solid #222;padding-top:6px}</style></head>
 <body><div class="sheet"><div class="plan">${standaloneSVG(m)}</div><div class="side">
-<h1>${esc(m.name)}</h1><div>แปลนพื้นชั้นล่าง มาตราส่วนตามขนาดกระดาษ (บอกระยะเป็นเมตร)</div>
+<h1>${esc(m.name)}</h1><div>แปลนพื้น${m.storey ? `ชั้น ${m.storey}` : 'ชั้นล่าง'} มาตราส่วนตามขนาดกระดาษ (บอกระยะเป็นเมตร)</div>
 ${snapshot ? `<img src="${snapshot}" alt="ทัศนียภาพ 3 มิติ">` : ''}
 <h2>พื้นที่ห้อง (ตร.ม.)</h2><table>${rooms}<tr><td><b>รวม</b></td><td colspan="2"><b>${total.toFixed(2)}</b></td></tr></table>
 <h2>รายการแก้ไข</h2><table>${revs}</table>

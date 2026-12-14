@@ -1,6 +1,6 @@
 // โมเดล 3 มิติของโครงสร้างและงานระบบ (อ่านข้อมูลชุดเดียวกับแบบ 2 มิติ)
 import * as THREE from 'three';
-import { pt, rectOf, rectPts, groundAt } from './model.js';
+import { pt, rectOf, rectPts, groundAt, levelOf } from './model.js';
 import { roofSteel, deviceHeight } from './engineering.js';
 import { cat } from './catalog.js';
 import { V, prism, extrudePlan, bar } from './scene3d.js';
@@ -32,7 +32,7 @@ export function buildSystems(m, o, sel) {
       add(extrudePlan(F.shape.map((p) => [p[0] + x, p[1] + y]), B, B + F.t), on('footing', f.id, M.foot));
       if (m.structure.foundation === 'pile') for (const p of F.piles) add(new THREE.CylinderGeometry(PILE.d / 2, PILE.d / 2, PILE.L, 6), M.pile, V(x + p[0], B - PILE.L / 2 + 0.03, y + p[1]), false);
     }
-    for (const p of m.structure.posts) { const C = COLUMNS[p.type], [x, y] = pt(m, p.at), h = p.top - FOOTING_BOTTOM - 0.2; add(new THREE.BoxGeometry(C.b, h, C.h), M.conc, V(x, p.top - h / 2, y)); }
+    for (const p of m.structure.posts) { const C = COLUMNS[p.type], [x, y] = pt(m, p.at), h = p.base !== undefined ? p.top - p.base : p.top - FOOTING_BOTTOM - 0.2; add(new THREE.BoxGeometry(C.b, h, C.h), M.conc, V(x, p.top - h / 2, y)); }
     for (const b of m.structure.beams) {
       const B = BEAMS[b.type], p = pt(m, b.a), q = pt(m, b.b), d = Math.hypot(q[0] - p[0], q[1] - p[1]); if (d < 0.05) continue;
       const n = [(-(q[1] - p[1]) / d) * (B.b / 2), ((q[0] - p[0]) / d) * (B.b / 2)], t1 = b.top - 0.01, t2 = (b.top2 ?? b.top) - 0.01;
@@ -60,22 +60,23 @@ export function buildSystems(m, o, sel) {
     }
     for (const [a, b, c] of m.elec.links) {
       const A = by[a], B = by[b]; if (!A || !B) continue;
-      const top = m.floorLevel + 2.82, mt = M.wire[c] || M.wire.F1; // ท่อร้อยสายเดินเหนือฝ้า แล้วลงตามผนัง
+      const top = levelOf(m, Math.max(A.d.f || 1, B.d.f || 1)) + 2.82, mt = M.wire[c] || M.wire.F1; // ท่อร้อยสายเดินเหนือฝ้า แล้วลงตามผนัง
       poly([A.p, V(A.x, top, A.y), V(A.x, top, B.y), V(B.x, top, B.y), B.p], r, mt);
     }
   }
   if (o.san) {
     for (const p of m.sanitary.pipes) {
-      const P = PIPES[p.t], r = Math.max(0.012, inch(p.size) / 2), h = p.h ?? P.h, q = p.pts.map((x) => pt(m, x));
+      const P = PIPES[p.t], r = Math.max(0.012, inch(p.size) / 2), up = p.f > 1 ? levelOf(m, p.f) : 0, h = up ? up - (p.t === 'CW' ? 0.2 : p.t === 'V' ? 0.15 : 0.3) : p.h ?? P.h, q = p.pts.map((x) => pt(m, x));
+      if (p.riser) { G.add(bar(V(q[0][0], p.riser[0], q[0][1]), V(q[0][0], p.riser[1], q[0][1]), r, M.pipe[p.t])); continue; }
       const out = (x, y) => !m.rooms.some((R) => { const b = R.poly.map((k) => pt(m, k)), xs = b.map((k) => k[0]), ys = b.map((k) => k[1]); return x > Math.min(...xs) - 0.1 && x < Math.max(...xs) + 0.1 && y > Math.min(...ys) - 0.1 && y < Math.max(...ys) + 0.1; });
-      const lvl = (x, y) => (P.out !== undefined && p.h === undefined && out(x, y) ? P.out : h); // ท่อน้ำดีนอกบ้านฝังดิน 0.30 ม. (สมมติเพื่อแสดงภาพ)
+      const lvl = (x, y) => (!up && P.out !== undefined && p.h === undefined && out(x, y) ? P.out : h); // ท่อน้ำดีนอกบ้านฝังดิน 0.30 ม. (สมมติเพื่อแสดงภาพ)
       const pts = [];
       q.forEach(([x, y], i) => { const z = lvl(x, y); if (i && Math.abs(pts.at(-1).y - z) > 0.01) pts.push(V(x, pts.at(-1).y, y)); pts.push(V(x, z, y)); });
       poly(pts, r, M.pipe[p.t]);
     }
     const st = (x, y, a, b, r, k) => G.add(bar(V(x, a, y), V(x, b, y), r, M.pipe[k]));
     for (const e of m.sanitary.equipment) {
-      const [x, y] = pt(m, e.at), fl = m.raised ? Math.max(m.floorLevel - 0.1, groundAt(m, x, y)) : 0.38, dn = m.raised ? m.floorLevel - 0.4 : null, a = ((e.rot || 0) * Math.PI) / 180, at = (h, dx, dy) => V(x + dx * Math.cos(a) - dy * Math.sin(a), h, y + dx * Math.sin(a) + dy * Math.cos(a));
+      const [x, y] = pt(m, e.at), up = e.f > 1, lv = levelOf(m, e.f), fl = up || m.raised ? Math.max(lv - 0.1, groundAt(m, x, y, e.f)) : 0.38, dn = up || m.raised ? lv - 0.4 : null, a = ((e.rot || 0) * Math.PI) / 180, at = (h, dx, dy) => V(x + dx * Math.cos(a) - dy * Math.sin(a), h, y + dx * Math.sin(a) + dy * Math.cos(a));
       if (e.t === 'tank') { add(new THREE.CylinderGeometry(e.d / 2, e.d / 2, e.h, 28), M.tank, V(x, 0.3 + e.h / 2, y)); add(new THREE.BoxGeometry(1.2, 0.1, 1.2), M.conc, V(x, 0.05, y)); }
       else if (e.t === 'septic') add(new THREE.CylinderGeometry(e.d / 2, e.d / 2, e.h, 28), M.septic, V(x, -0.15 - e.h / 2, y), false);
       else if (e.t === 'pump') add(new THREE.BoxGeometry(e.w, e.h, e.l), M.ref, V(x, e.h / 2, y));
@@ -83,8 +84,8 @@ export function buildSystems(m, o, sel) {
       else if (e.t === 'mh') add(new THREE.BoxGeometry(0.5, 0.8, 0.5), M.box, V(x, -0.38, y), false);
       else if (e.t === 'wc') { add(new THREE.CylinderGeometry(0.2, 0.14, 0.4, 20), M.white, at(fl + 0.2, 0, -0.08)); add(new THREE.BoxGeometry(0.42, 0.4, 0.18), M.white, at(fl + 0.6, 0, 0.2)).rotation.y = a; st(x, y, fl, dn ?? -0.2, 0.05, 'S'); }
       else if (e.t === 'lav') { add(new THREE.BoxGeometry(0.5, 0.14, 0.42), M.white, V(x, fl + 0.78, y)).rotation.y = a; st(x, y, fl + 0.7, dn ?? -0.25, 0.02, 'W'); }
-      else if (e.t === 'sink') { add(new THREE.BoxGeometry(0.45, 0.16, 0.8), M.tank, V(x, m.floorLevel + 0.8, y)); st(x, y, m.floorLevel + 0.72, -0.15, 0.025, 'K'); }
-      else if (e.t === 'sh') { st(x, y, m.raised ? PIPES.CW.h : 0.55, fl + 1.9, 0.01, 'CW'); add(new THREE.CylinderGeometry(0.06, 0.03, 0.05, 12), M.tank, V(x, fl + 1.9, y - 0.08)); }
+      else if (e.t === 'sink') { add(new THREE.BoxGeometry(0.45, 0.16, 0.8), M.tank, V(x, lv + 0.8, y)); st(x, y, lv + 0.72, -0.15, 0.025, 'K'); }
+      else if (e.t === 'sh') { st(x, y, up ? lv - 0.2 : m.raised ? PIPES.CW.h : 0.55, fl + 1.9, 0.01, 'CW'); add(new THREE.CylinderGeometry(0.06, 0.03, 0.05, 12), M.tank, V(x, fl + 1.9, y - 0.08)); }
       else if (e.t === 'fd' && e.id === 'rd') st(x, y, 3.5, -0.3, 0.038, 'R');
       else if (e.t === 'fd') st(x, y, fl, dn ?? -0.25, 0.025, 'W');
       else if (e.t === 'tap') add(new THREE.BoxGeometry(0.05, 0.05, 0.1), M.tank, V(x, (m.raised ? groundAt(m, x, y) + 0.2 : m.floorLevel) + 0.4, y));
@@ -96,7 +97,7 @@ export function buildSystems(m, o, sel) {
       const [x, y] = pt(m, u.at), s = { cassette: [0.84, 0.25, 0.84], wall: [1, 0.3, 0.22], cdu: [0.34, 0.7, 0.82], fan: [0.3, 0.25, 0.3] }[u.t];
       const b = add(new THREE.BoxGeometry(...s), u.t === 'cdu' ? M.duct : M.white, V(x, u.t === 'cdu' ? u.h + 0.35 : u.h, y)); if (u.rot) b.rotation.y = (u.rot * Math.PI) / 180;
     }
-    for (const l of m.hvac.lines) poly(l.pts.map((p) => { const [x, y] = pt(m, p); return V(x, 3.2, y); }), l.t === 'duct' ? (l.size.includes('10') ? 0.127 : 0.076) : 0.02, l.t === 'duct' ? M.duct : M.ref);
+    for (const l of m.hvac.lines) poly(l.pts.map((p) => { const [x, y] = pt(m, p); return V(x, l.h ?? 3.2, y); }), l.t === 'duct' ? (l.size.includes('10') ? 0.127 : 0.076) : 0.02, l.t === 'duct' ? M.duct : M.ref);
   }
   return G;
 }

@@ -1,5 +1,6 @@
 // หน้าต่างนำเข้าบ้าน: เปิด PDF → เลือกแผ่น → AI อ่าน (อัตโนมัติด้วย API key หรือคัดลอกไปถามเอง) → ตรวจ → สร้างบ้าน
 import { parseHouse, tidy, PART } from './importer.js';
+import { family5Text } from './houses/family5.js';
 import { PROMPT_PARTS, makePrompt, makeFixPrompt } from './aiprompts.js';
 import { download } from './export.js';
 import { setupPages, parseRange, showRange } from './pdfimport.js';
@@ -38,7 +39,7 @@ export function setupImport({ dialog, toast, current, build, remove }) {
       <div id="impPages"></div>
       <div class="imp-ed"><pre id="impNo" aria-hidden="true"></pre><textarea id="impText" spellcheck="false" wrap="off" aria-label="ข้อมูลบ้าน" placeholder="วางคำตอบจาก AI ที่นี่ วางต่อท้ายได้ งานเดียวกันที่วางใหม่จะแทนของเดิม"></textarea></div>
       <div class="imp-foot"><span id="impSum"></span><span class="grow"></span>
-        <button data-x="sample">ตัวอย่างครบทุกงาน</button><button data-x="sample2">ตัวอย่างแปลนพื้นอย่างเดียว</button><button data-x="open">เปิดไฟล์</button><button data-x="save">บันทึก .txt</button><button data-x="del" class="danger">ลบบ้านนี้</button><button data-x="build" class="primary"></button>
+        <button data-x="sample">ตัวอย่างครบทุกงาน</button><button data-x="sample2">ตัวอย่างแปลนพื้นอย่างเดียว</button><button data-x="sample3">ตัวอย่างบ้าน 2 ชั้น</button><button data-x="open">เปิดไฟล์</button><button data-x="save">บันทึก .txt</button><button data-x="del" class="danger">ลบบ้านนี้</button><button data-x="build" class="primary"></button>
         <input type="file" id="impFile" accept=".txt,.md,.js,text/plain" hidden></div>
     </section>
   </div>`;
@@ -132,6 +133,7 @@ export function setupImport({ dialog, toast, current, build, remove }) {
     if (x === 'auto') auto();
     if (x === 'all') copy(makePrompt('all'), 'คัดลอกคำสั่งรวมแล้ว');
     if (x === 'fix') { run(true); copy(makeFixPrompt(ta.value, res.issues), 'คัดลอกจุดที่ผิดแล้ว วางในแชตเดิมของ AI แล้วนำคำตอบมาวางต่อท้าย'); }
+    if (x === 'sample3') { setText(family5Text); tab('data'); }
     if (x === 'sample' || x === 'sample2') { const r = await fetch(x === 'sample' ? 'samples/thai5.txt' : 'samples/plan-only.txt'); r.ok ? (setText(await r.text()), tab('data')) : toast('เปิดตัวอย่างไม่ได้'); }
     if (x === 'open') $('#impFile').click();
     if (x === 'save') download(new Blob([ta.value], { type: 'text/plain;charset=utf-8' }), `${(res?.model.name || 'house').replace(/[\\/:*?"<>|\s]+/g, '_')}.txt`);

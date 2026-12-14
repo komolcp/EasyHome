@@ -1,6 +1,6 @@
 // คลังความรู้จากแบบ: เก็บตัวเลขสำคัญของบ้านทุกหลังที่เปิดหรือนำเข้า แล้วสรุปเป็นช่วงค่าที่ใช้จริง
 // เก็บเฉพาะส่วนที่อ่านจากแบบ ไม่เก็บส่วนที่โปรแกรมเติมให้ เพื่อไม่ให้ความรู้วนกลับมาจากค่ามาตรฐานของตัวเอง
-import { pt, wallInfo } from './model.js';
+import { pt, wallInfo, levelOf } from './model.js';
 import { cat } from './catalog.js';
 import { context, roomIs, autoParts } from './autogen.js';
 
@@ -11,7 +11,7 @@ export const METRICS = {
   span: ['ระยะห่างกริด', 'ม.', 1], setback: ['ระยะร่นน้อยสุด', 'ม.', 1], col: ['หน้าตัดเสา ด้านกว้าง', 'ม.', 3], beamRatio: ['ช่วงคานต่อความลึก', 'เท่า', 4], beamH: ['ความลึกคาน', 'ม.', 4], footA: ['พื้นที่ฐานราก', 'ตร.ม.', 2],
   ...Object.fromEntries(ROOMS.map(([k, n]) => [`room_${k}`, [`พื้นที่${n}`, 'ตร.ม.', 11]])), ceiling: ['ความสูงฝ้า', 'ม.', 11], bathDrop: ['ระดับพื้นห้องน้ำต่ำกว่าในบ้าน', 'ม.', 5],
   doorW: ['ความกว้างประตูบานเปิด', 'ม.', 11], doorH: ['ความสูงประตู', 'ม.', 11], winSill: ['ขอบล่างหน้าต่าง', 'ม.', 11], winRatio: ['พื้นที่ช่องแสงต่อพื้นที่ใช้สอย', '%', 11], wallPer: ['ความยาวผนังต่อพื้นที่', 'ม./ตร.ม.', 6],
-  pitch: ['ความลาดหลังคา', 'องศา', 7], over: ['ระยะชายคา', 'ม.', 7], lightPer: ['ดวงโคมต่อ 10 ตร.ม.', 'ดวง', 8], outletPer: ['เต้ารับต่อ 10 ตร.ม.', 'จุด', 8], btu: ['แอร์ต่อพื้นที่ห้อง', 'BTU/ตร.ม.', 10],
+  storeyH: ['ความสูงพื้นถึงพื้นชั้น 2', 'ม.', 1], riser: ['ลูกตั้งบันไดในบ้าน', 'ซม.', 5], pitch: ['ความลาดหลังคา', 'องศา', 7], over: ['ระยะชายคา', 'ม.', 7], lightPer: ['ดวงโคมต่อ 10 ตร.ม.', 'ดวง', 8], outletPer: ['เต้ารับต่อ 10 ตร.ม.', 'จุด', 8], btu: ['แอร์ต่อพื้นที่ห้อง', 'BTU/ตร.ม.', 10],
 };
 
 export function learn(m, id = m.houseId) {
@@ -21,7 +21,7 @@ export function learn(m, id = m.houseId) {
   for (const ax of ['x', 'y']) { const g = m.grids[ax].map((q) => q.pos); v.span = [...(v.span || []), ...g.slice(1).map((q, i) => r2(q - g[i])).filter((q) => q > 0.8)]; }
   add('setback', Math.min(B.x0 - S.x0, S.x1 - B.x1, B.y0 - S.y0, S.y1 - B.y1));
   for (const [k] of ROOMS) add(`room_${k}`, c.rooms.filter((q) => (k === 'porch' ? q.out : !q.out && roomIs(q.r, k))).map((q) => q.A));
-  if (!std) add('ceiling', inR.map((k) => k.r.ceiling)); if (!std) add('bathDrop', inR.filter((k) => roomIs(k.r, 'bath')).map((k) => m.floorLevel - k.r.level));
+  if (!std) add('ceiling', inR.map((k) => k.r.ceiling)); if (!std) add('bathDrop', inR.filter((k) => roomIs(k.r, 'bath')).map((k) => levelOf(m, k.r.f) - k.r.level)); if (m.upper?.length) { add('storeyH', m.upper[0].level - m.floorLevel); add('riser', (m.stairs || []).filter((s) => s.h1 > m.floorLevel + 0.5).map((s) => ((s.h1 - s.h0) / s.n) * 100)); }
   const T = new Map(m.openings.map((o) => [o.tag, o])); // ชนิดละครั้ง ไม่ให้บ้านที่มีหน้าต่างมากมีน้ำหนักเกิน
   if (!scaled) add('doorW', [...T.values()].filter((o) => o.kind === 'door').map((o) => o.w)); if (!std) add('doorH', [...T.values()].filter((o) => o.kind === 'door').map((o) => o.h)); if (!std) add('winSill', [...T.values()].filter((o) => o.kind === 'window').map((o) => o.sill));
   add('winRatio', (100 * m.openings.filter((o) => o.kind === 'window' || o.glass).reduce((s, o) => s + o.w * o.h, 0)) / A); add('wallPer', m.walls.reduce((s, w) => s + wallInfo(m, w).L, 0) / A);
@@ -31,7 +31,7 @@ export function learn(m, id = m.houseId) {
     const R = {}; for (const b of s.beams) { const F = C.BEAMS[b.type], p = pt(m, b.a), q = pt(m, b.b), L = Math.hypot(p[0] - q[0], p[1] - q[1]); if (F && b.level === 'floor') R[b.type] = Math.max(R[b.type] || 0, L / F.h); } add('beamRatio', Object.values(R)); add('beamH', Object.keys(R).map((k) => C.BEAMS[k].h));
   }
   if (has('elec') && m.elec.devices.length) { const n = (t) => m.elec.devices.filter((d) => t.includes(d.t)).reduce((s, d) => s + (d.n || 1), 0); add('lightPer', (10 * n(['down', 'batten', 'wall'])) / A); add('outletPer', (10 * n(['outlet', 'wp'])) / A); }
-  if (has('elec')) for (const u of m.hvac?.units || []) { const b = +((u.text || '').match(/([\d,]+)\s*BTU/)?.[1] || '0').replace(/,/g, ''), k = c.at(...pt(m, u.at), 0.2); if (b && k) v.btu = [...(v.btu || []), Math.round(b / k.A)]; }
+  if (has('elec')) for (const u of m.hvac?.units || []) { const b = +((u.text || '').match(/([\d,]+)\s*BTU/)?.[1] || '0').replace(/,/g, ''), k = c.rooms.find((q) => (q.r.f || 1) === (u.f || 1) && q.x0 - 0.2 < pt(m, u.at)[0] && q.x1 + 0.2 > pt(m, u.at)[0] && q.y0 - 0.2 < pt(m, u.at)[1] && q.y1 + 0.2 > pt(m, u.at)[1]); if (b && k) v.btu = [...(v.btu || []), Math.round(b / k.A)]; }
   return { id, name: m.name, at: new Date().toISOString().slice(0, 10), area: r2(A), rooms: m.rooms.map((r) => r.name).slice(0, 40), parts: ['arch', 'roof', 'struct', 'elec', 'san'].filter((p) => p === 'arch' || has(p)), v };
 }
 

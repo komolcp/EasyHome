@@ -1,20 +1,20 @@
 // กรอบออกแบบ 13 หมวด: คำถามเฉพาะจุดที่ไม่แน่นอน (ไม่เกิน 7 ข้อ) ค่ามาตรฐาน สเปก และการจัดหมวดราคา
 // หลัก: ใช้ข้อมูลจากแบบก่อนเสมอ ส่วนที่แบบไม่มีจึงใช้ค่ามาตรฐาน และบอกที่มาทุกหมวด
-import { rectOf, wallInfo, roofUnderside, roofPolys, fmt } from './model.js';
+import { rectOf, wallInfo, roofUnderside, roofPolys, levelOf, storeyView, eachStorey, fmt } from './model.js';
 import { cat } from './catalog.js';
 import { quantities } from './engineering.js';
-import { context, frame, airPlan, zoneOpen, roomIs, autoParts } from './autogen.js';
+import { context, frames, shafts, airPlan, zoneOpen, roomIs, autoParts } from './autogen.js';
 
 export const CAT13 = ['การตีผัง', 'ฟุตติ้ง/ฐานราก', 'เสา', 'คานคอดิน', 'พื้น', 'ผนัง งานก่อ-ฉาบ', 'หลังคา', 'ระบบไฟฟ้า', 'ระบบสุขาภิบาล', 'ระบบปรับอากาศ', 'งานตกแต่ง', 'สุขภัณฑ์', 'งานแต่งสวน'];
-export const DEFAULTS = { soil: 'hard', span: 'col', cars: '1', overhang: 'post', brick: 'aac', roofShape: 'hip', roofMat: 'cpac', power: ['wh'], zone: 'one', grade: 'std', wet: 'curb', garden: 'lawn' };
+export const DEFAULTS = { soil: 'hard', span: 'col', cars: '1', overhang: 'post', brick: 'aac', roofShape: 'hip', roofMat: 'cpac', power: ['wh'], zone: 'one', grade: 'std', wet: 'curb', garden: 'lawn', offset: 'plant', shaft: 'box', hall: 'room' };
 export const GRADE = { k: { std: 1, mid: 1.35, lux: 2.2 }, items: /^(fl_(?!plank|porch|concrete)|wallTile|ceil|door|slide|window|wc|lav|sh|sink|tap|down|batten|wall|paintIn|paintOut|fan|glass)/ };
 
 // ---------- สิ่งที่ตรวจพบในแบบ ----------
 export function facts(m) {
-  const C = cat(m), auto = new Set(C.custom ? autoParts(C.text || '') : []), drawn = (p) => !auto.has(p) && (!C.custom || !!C.parts[p]), c = context(m), F = frame(m, { span: 'long' }), S = m.site, land = (S.x1 - S.x0) * (S.y1 - S.y0);
+  const C = cat(m), auto = new Set(C.custom ? autoParts(C.text || '') : []), drawn = (p) => !auto.has(p) && (!C.custom || !!C.parts[p]), c = context(m), F = frames(m, { span: 'long' }), S = m.site, land = (S.x1 - S.x0) * (S.y1 - S.y0);
   let cover = 0; for (let x = S.x0 + 0.1; x < S.x1; x += 0.2) for (let y = S.y0 + 0.1; y < S.y1; y += 0.2) if (c.at(x, y, 0.05)) cover += 0.04;
   const over = m.roofs.flatMap((r) => { const b = rectOf(m, r); return r.pieces && m.roofs.length > 4 ? [] : [c.box.x0 - b.x0, b.x1 - c.box.x1, c.box.y0 - b.y0, b.y1 - c.box.y1]; });
-  return { C, c, auto, drawn, wide: F.wide, garage: c.rooms.filter((k) => roomIs(k.r, 'garage')), kitchen: c.rooms.filter((k) => roomIs(k.r, 'kitchen')), baths: c.rooms.filter((k) => roomIs(k.r, 'bath')), open: zoneOpen(c), over: Math.max(0, ...over), land, free: land - cover };
+  return { C, c, auto, drawn, wide: F.list.flatMap((x) => x.wide), planted: F.planted, shafts: shafts(m).filter((h) => !h.ok), tall: c.rooms.filter((k) => !k.out && k.r.ceiling > 3.6), multi: !!m.upper?.length, garage: c.rooms.filter((k) => roomIs(k.r, 'garage')), kitchen: c.rooms.filter((k) => roomIs(k.r, 'kitchen')), baths: c.rooms.filter((k) => roomIs(k.r, 'bath')), open: zoneOpen(c), over: Math.max(0, ...over), land, free: land - cover };
 }
 
 // ---------- คำถาม ----------
@@ -22,12 +22,15 @@ export function facts(m) {
 const Q = [
   { id: 'soil', cat: 2, text: 'สภาพดินในพื้นที่ก่อสร้าง', opts: [['hard', 'ดินแข็ง ต่างจังหวัด: ฐานรากแผ่'], ['soft', 'ดินอ่อน: ต้องตอกเข็ม'], ['water', 'ใกล้แหล่งน้ำ: ตอกเข็ม']], when: (f) => !f.drawn('struct') && 'ต้องรู้เพื่อเลือกชนิดฐานราก' },
   { id: 'span', cat: 1, text: 'พื้นที่โล่งช่วงกว้าง', opts: [['col', 'เพิ่มเสากลาง'], ['long', 'ไม่มีเสากลาง ใช้คานลึก']], when: (f) => !f.drawn('struct') && f.wide.length > 0 && `พบช่วงคานยาว ${fmt(Math.max(...f.wide.map((s) => s.L)))} ม. เกิน 6 ม.` },
+  { id: 'offset', cat: 3, text: 'ผนังและเสาชั้น 2 ไม่ตรงเสาชั้น 1', opts: [['plant', 'ตั้งเสาฝากบนคานชั้น 2'], ['down', 'เพิ่มเสาชั้นล่างให้ตรงกัน']], when: (f) => !f.drawn('struct') && f.planted.length > 0 && `พบเสาชั้นบน ${f.planted.length} ต้นที่อยู่กลางห้องชั้นล่าง` },
+  { id: 'shaft', cat: 9, text: 'ท่อจากห้องน้ำชั้น 2', opts: [['box', 'สร้างกล่องปิดท่อมุมห้องชั้นล่าง'], ['out', 'เดินท่อนอกผนัง']], when: (f) => !f.drawn('san') && f.shafts.length > 0 && `${f.shafts.map((h) => h.k.r.name).join(', ')} ไม่ตรงห้องน้ำชั้นล่าง` },
   { id: 'roofShape', cat: 7, text: 'ทรงหลังคา', opts: [['hip', 'ปั้นหยา'], ['gable', 'จั่ว'], ['modern', 'โมเดิร์น เพิงลาดต่ำ']], when: (f) => !f.drawn('roof') && 'แบบไม่มีแปลนหลังคา' },
   { id: 'roofMat', cat: 7, text: 'วัสดุมุงหลังคา', opts: [['cpac', 'กระเบื้องซีแพค'], ['metal', 'เมทัลชีท PU'], ['lon', 'ลอนคู่']], when: (f) => !f.drawn('roof') && 'แบบไม่มีแปลนหลังคา' },
   { id: 'brick', cat: 6, text: 'วัสดุผนังหลัก', opts: [['aac', 'อิฐมวลเบา'], ['mon', 'อิฐมอญ'], ['block', 'อิฐบล็อก']], when: () => 'มีผลกับราคาและน้ำหนักลงฐานราก' },
   { id: 'grade', cat: 11, text: 'ระดับวัสดุตกแต่ง', opts: [['std', 'Standard ประหยัด'], ['mid', 'Mid-Range มาตรฐาน'], ['lux', 'Luxury']], when: () => 'มีผลกับราคาตกแต่งและสุขภัณฑ์' },
   { id: 'cars', cat: 5, text: 'จำนวนรถในโรงจอด', opts: [['1', '1 คัน: พื้นหนา 12 ซม.'], ['2', '2 คันขึ้นไป: พื้นหนา 15 ซม.']], when: (f) => !f.drawn('struct') && f.garage.length > 0 && 'พบโรงจอดรถ' },
   { id: 'zone', cat: 10, text: 'แอร์ห้องรับแขกที่เปิดโล่งต่อครัว', opts: [['one', 'คิดแอร์คลุมทั้งพื้นที่'], ['split', 'กั้นแยกโซน คิดเฉพาะห้องรับแขก']], when: (f) => !!f.open && !hasAir(f) && `${f.open.r.name} ไม่มีผนังกั้นกับครัวหรือส่วนทานอาหาร` },
+  { id: 'hall', cat: 10, text: 'แอร์โถงสูง', opts: [['room', 'คิดตามพื้นที่ห้อง'], ['high', 'เผื่อเพิ่ม 30% สำหรับปริมาตรโถงสูง']], when: (f) => f.tall.length > 0 && !hasAir(f) && `${f.tall.map((k) => k.r.name).join(', ')} ฝ้าสูงเกิน 3.60 ม.` },
   { id: 'power', cat: 8, multi: true, text: 'จุดเตรียมไฟพิเศษ', opts: [['wh', 'เครื่องทำน้ำอุ่น'], ['ih', 'เตาไฟฟ้า'], ['ev', 'EV Charger']], when: (f) => !f.drawn('elec') && (f.kitchen.length || f.garage.length) && `พบ${f.kitchen.length ? 'ครัว' : 'โรงจอดรถ'}` },
   { id: 'overhang', cat: 4, text: 'ส่วนยื่นยาว', opts: [['post', 'เพิ่มเสาค้ำ'], ['cant', 'เสริมเหล็กคานยื่นพิเศษ']], when: (f) => f.over > 1.55 && !f.drawn('struct') && `หลังคายื่น ${fmt(f.over)} ม. เกิน 1.50 ม.` },
   { id: 'garden', cat: 13, text: 'แนวสวนรอบบ้าน', opts: [['easy', 'ดูแลง่าย: กรวดและแผ่นทางเดิน'], ['lawn', 'สนามหญ้าและไม้ยืนต้น']], when: (f) => f.free > 80 && `ที่ว่างรอบบ้านราว ${Math.round(f.free)} ตร.ม.` },
@@ -97,13 +100,13 @@ export function specs(m, f = facts(m)) {
     s.footings.length ? [s.foundation === 'pile' ? `ฐานรากเสาเข็ม Ø/กว้าง ${fmt(C.PILE.d)} ม. ยาว ${fmt(C.PILE.L)} ม. รวม ${q.piles} ต้น` : `ฐานรากแผ่ ระดับก้น ${fmt(C.FOOTING_BOTTOM)} ม.`, ...n(s.footings, 'type').map(([k, v]) => { const F = C.FOOTINGS[k]; return F ? `${k} ${fmt(F.w)}×${fmt(F.d)}×${fmt(F.t)} ม. จำนวน ${v} ฐาน` : k; })] : [none],
     s.posts.length ? n(s.posts, 'type').map(([k, v]) => { const T = C.COLUMNS[k]; return `${k} ${cover(T)} เหล็ก ${bars([T.bars])} ปลอก RB${T.stir[0]}@${T.stir[1]} จำนวน ${v} ต้น`; }) : [none],
     s.beams.length ? n(s.beams, 'type').map(([k, v]) => { const T = C.BEAMS[k]; return `${k} ${cover(T)} บน ${bars(T.top)} ล่าง ${bars(T.bot)} ปลอก RB${T.stir[0]}@${T.stir[1]} จำนวน ${v} ช่วง`; }) : [none],
-    [...(s.panels.length ? n(s.panels, 'type').map(([k, v]) => `${k} ${C.SLABS[k]?.text || ''} จำนวน ${v} แผง`) : [none]), `ระดับพื้น ${uniqText(m.rooms.map((r) => `+${fmt(r.level)}`))}`],
+    [...(s.panels.length ? n(s.panels, 'type').map(([k, v]) => `${k} ${C.SLABS[k]?.text || ''} จำนวน ${v} แผง`) : [none]), `ระดับพื้น ${eachStorey(m).map(([v, n]) => `${f.multi ? `ชั้น ${n} ` : ''}${uniqText(v.rooms.map((r) => `+${fmt(r.level)}`))}`).join(' · ')}`, ...(f.multi ? [`บันได ${(m.stairs || []).filter((x) => x.h1 > levelOf(m, 1) + 0.5).map((x) => `${x.n} ขั้น ลูกตั้ง ${(((x.h1 - x.h0) / x.n) * 100).toFixed(1)} ลูกนอน ${(x.going * 100).toFixed(0)} ซม.`).join(' + ') || 'ยังไม่มีในแบบ'}`] : [])],
     [`ผนังรวมยาว ${fmt(wallL)} ม. ภายนอก ${m.walls.filter((w) => w.kind === 'ext').length} แนว ภายใน ${m.walls.filter((w) => w.kind !== 'ext').length} แนว`, `พื้นที่สุทธิราว ${q.wallArea.toFixed(0)} ตร.ม. หักช่องเปิดแล้ว`, ...(m.brief ? [`วัสดุ ${answerText('brick', A.brick)} ฉาบเรียบ 2 ด้าน พร้อมเสาเอ็น-ทับหลัง`] : [])],
     m.roofs.length ? [`ความลาด ${uniqText(m.roofs.map((r) => `${r.pitch}°`))} หลังอะเส ${uniqText(m.roofs.map((r) => `+${fmt(r.eaveH)}`))}`, `พื้นที่ ${q.roofArea.toFixed(0)} ตร.ม. ชายคายื่นราว ${fmt(Math.max(0, f.over))} ม.`, m.roofs.some((r) => r.fin === 'tile') ? 'มุงกระเบื้อง' : 'มุงเมทัลชีท'] : [none],
     m.elec.devices.length ? [`ดวงโคม ${dev('down') + dev('batten') + dev('wall')} · สวิตช์ ${dev('sw')} · เต้ารับ ${dev('outlet') + dev('wp')} จุด`, ...C.CIRCUITS.map((k) => `วงจร ${k[0]} ${k[1]}: ${k[2]} สาย ${k[3]}`)] : [none],
     m.sanitary.equipment.length ? [`ถังบำบัด ${eq('septic')} · ถังดักไขมัน ${eq('box')} · บ่อพัก ${eq('mh')}`, ...Object.entries(q.pipes).map(([k, v]) => `ท่อ ${k} ยาว ${v.toFixed(1)} ม.`)] : [none],
     air.length ? air.map((u) => `${u.name} ${u.text}`) : plan.length ? [...plan.map((u) => `${u.k.r.name}${u.n > 1 ? ` เครื่องที่ ${u.i + 1}` : ''}: ${u.btu.toLocaleString()} BTU (ต้องการ ${Math.round(u.need).toLocaleString()} จาก ${u.a.toFixed(1)} ตร.ม.)`), m.brief ? 'เป็นขนาดแนะนำ คิดราคาแล้ว แต่ยังไม่มีตำแหน่งในแบบ' : 'เป็นขนาดแนะนำ ยังไม่อยู่ในแบบและราคา'] : ['ไม่มีห้องนอนหรือห้องรับแขกในแบบ'],
-    [...m.rooms.map((r) => `${r.name}: พื้น ${String(C.FINISHES[r.finish] || r.finish).split(' · ')[0]}${r.ceiling ? ` ฝ้า +${fmt(r.ceiling)} ม.` : ''}`), ...(m.brief ? [`ระดับวัสดุ ${answerText('grade', A.grade)}`] : [])],
+    [...m.rooms.map((r) => `${f.multi ? `ชั้น ${r.f || 1} ` : ''}${r.name}: พื้น ${String(C.FINISHES[r.finish] || r.finish).split(' · ')[0]}${r.ceiling ? ` ฝ้า +${fmt(r.ceiling)} ม.` : ''}`), ...(m.brief ? [`ระดับวัสดุ ${answerText('grade', A.grade)}`] : [])],
     f.baths.length ? [`โถส้วม ${eq('wc')} · อ่างล้างหน้า ${eq('lav')} · ฝักบัว ${eq('sh')} · Floor drain ${eq('fd')}`, ...(m.brief ? [`โซนอาบน้ำ: ${answerText('wet', A.wet)}`] : [])] : ['ไม่มีห้องน้ำในแบบ'],
     [`ทางเดินรอบบ้าน ${G.walk.toFixed(0)} ตร.ม. · พื้นที่สวน ${G.free.toFixed(0)} ตร.ม.`, `ไม้พุ่มริมรั้ว ${G.shrub} ต้น${m.brief ? ` · ${answerText('garden', A.garden)}` : ''}`],
   ];
@@ -112,6 +115,9 @@ export function specs(m, f = facts(m)) {
 
 // ---------- คำอธิบายรูปด้าน ----------
 export function elevations(m) {
+  if (m.upper?.length) { // รวมคำอธิบายรายชั้น
+    const V = eachStorey(m).map(([v]) => elevations({ ...v, roofs: m.roofs })); return V[0].map((e, i) => ({ name: e.name, text: V.map((l, n) => `ชั้น ${n + 1}: ${l[i].text}`).join(' — ') }));
+  }
   const c = context(m), B = c.box, sides = { ด้านหน้า: ['h', B.y0, 1], ด้านหลัง: ['h', B.y1, -1], ด้านซ้าย: ['v', B.x0, 1], ด้านขวา: ['v', B.x1, -1] }, top = Math.max(m.defaultWallTop, ...m.roofs.flatMap((r) => roofPolys(m, r).flat().map((p) => roofUnderside(m, r, ...p))));
   return Object.entries(sides).map(([name, [ax, , dir]]) => {
     const W = c.walls.filter((k) => k.w.kind === 'ext' && k.v === (ax === 'v')).filter((k) => { const x = (k.I.ax + k.I.bx) / 2, y = (k.I.ay + k.I.by) / 2, d = 0.5 * dir; const r = ax === 'v' ? c.at(x - d, y) : c.at(x, y - d); return !r || r.out; }), T = {};

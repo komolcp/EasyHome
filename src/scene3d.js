@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
-import { pt, wallInfo, wallTop, wallBase, roofUnderside, roofPolys, rectOf, rectPts, groundAt, inPoly, onWall as onWallPt, rampHeight, stairTreads, OUTDOOR } from './model.js';
+import { pt, wallInfo, wallTop, wallBase, roofUnderside, roofPolys, rectOf, rectPts, groundAt, inPoly, onWall as onWallPt, rampHeight, stairTreads, levelOf, OUTDOOR } from './model.js';
 import { cat } from './catalog.js';
 import { SLOT_MAT } from './products.js';
 import { sunVector } from './sun.js';
@@ -141,12 +141,15 @@ export class House3D {
     this.tmpMats = [];
   }
 
-  build(m, sel) {
+  build(full, sel) {
+    // ดูทีละชั้นขณะตัดผนัง: ไม่แสดงชั้นที่อยู่เหนือชั้นที่เลือก
+    const only = this.opts.cut && full.upper?.length ? this.opts.storey || full.upper.at(-1).f : 0, keep = (o) => (o.f || 1) <= only;
+    const m = only && only < full.upper.at(-1).f ? { ...full, walls: full.walls.filter(keep), openings: full.openings.filter((o) => keep(full.walls.find((w) => w.id === o.wall) || {})), rooms: full.rooms.filter(keep), slabs: full.slabs.filter(keep), railings: full.railings.filter(keep), structure: { ...full.structure, beams: full.structure.beams.filter((b) => keep(b) && b.level !== 'roof'), posts: full.structure.posts.filter((p) => !(p.base > levelOf(full, only) + 1)) } } : full;
     this.clear();
     const root = this.group, g = new THREE.Group(), M = this.mats, fl = m.floorLevel;
     this.arch = g;
     root.add(g);
-    this.model = m;
+    this.model = full;
     // เอ็กซเรย์: ทำวัสดุสถาปัตย์ให้โปร่งเพื่อดูโครงสร้างและงานระบบ
     const xray = this.opts.arch === 'xray';
     for (const mt of [...Object.values(M.floor), ...Object.values(M).filter((x) => x.isMaterial)]) {
@@ -157,7 +160,7 @@ export class House3D {
       mt.needsUpdate = true;
     }
     const clip = this.opts.cut ? [this.cutPlane] : null;
-    this.cutPlane.constant = fl + 1.5;
+    this.cutPlane.constant = (only ? levelOf(m, only) : fl) + 1.5;
     for (const mt of [M.wallExt, M.wallInt, M.siding, M.pvc, M.block, M.frame, M.wood, M.woodLight, M.glass, M.frameBeige]) {
       mt.clippingPlanes = clip;
       mt.needsUpdate = true;
@@ -192,21 +195,25 @@ export class House3D {
       const pts = r.poly.map((p) => pt(m, p));
       if (pts.length < 3) continue;
       const top = M.floor[r.finish] || M.floor.tile;
-      add(new THREE.Mesh(extrudePlan(pts, m.raised ? r.level - 0.1 : 0, r.level), [isSel('room', r.id) ? hi(top) : top, M.plinth]), false);
+      add(new THREE.Mesh(extrudePlan(pts, m.raised || r.f > 1 ? r.level - 0.1 : 0, r.level), [isSel('room', r.id) ? hi(top) : top, M.plinth]), false);
     }
-    for (const s of m.slabs) add(new THREE.Mesh(extrudePlan(rectPts(rectOf(m, s)), 0, s.top), [M.floor.porch, M.plinth]), false);
+    for (const s of m.slabs) if (!only || s.top < levelOf(m, only) + 1.4) add(new THREE.Mesh(extrudePlan(rectPts(rectOf(m, s)), s.t || s.f > 1 ? s.top - (s.t || 0.1) : 0, s.top), [M.floor.porch, s.f > 1 ? M.wallExt : M.plinth]), s.f > 1);
     for (const s of m.stairs || []) { // บันไดไม้: ขั้น 2"×10" แม่บันได 2"×8"
       const T = stairTreads(m, s), w = T[0].x1 - T[0].x0;
+      if (s.axis === 'x') { // บันได ค.ส.ล. ในบ้าน: ขั้นต่อกันเป็นแผ่นพับผ้า
+        for (const t of T) add(new THREE.Mesh(new THREE.BoxGeometry(s.going, 0.25, t.y1 - t.y0), M.floor.porch)).position.copy(V((t.x0 + t.x1) / 2, t.top - 0.125, (t.y0 + t.y1) / 2));
+        continue;
+      }
       for (const t of T) add(new THREE.Mesh(new THREE.BoxGeometry(w, 0.05, s.going), M.woodLight)).position.copy(V((t.x0 + t.x1) / 2, t.top - 0.025, (t.y0 + t.y1) / 2));
       const y0 = pt(m, [s.x0, s.yTop])[1], y1 = y0 + s.dir * s.going * (s.n - 1), [lo, hi2, a, b] = s.dir < 0 ? [y1, y0, s.h0, s.h1] : [y0, y1, s.h1, s.h0];
       for (const x of [T[0].x0, T[0].x1]) add(new THREE.Mesh(prism([[x - 0.025, lo], [x + 0.025, lo], [x + 0.025, hi2], [x - 0.025, hi2]], [a, a, b, b].map((h) => Math.max(0.02, h - 0.2)), [a, a, b, b].map((h) => h + 0.02)), M.wood));
     }
     // บ้านยกพื้น: เห็นเสาและคานใต้ถุน
-    if (m.raised && !this.opts.struct) {
+    if ((m.raised || m.upper?.length) && !this.opts.struct) {
       const { BEAMS, COLUMNS } = cat(m);
-      for (const p of m.structure.posts) { const C = COLUMNS[p.type], [x, y] = pt(m, p.at); add(new THREE.Mesh(new THREE.BoxGeometry(C.b, p.top + 0.1, C.h), M.wallExt)).position.copy(V(x, (p.top - 0.1) / 2, y)); }
+      for (const p of m.structure.posts) { const C = COLUMNS[p.type], [x, y] = pt(m, p.at); const b0 = p.base ?? -0.1; add(new THREE.Mesh(new THREE.BoxGeometry(C.b, p.top - b0, C.h), M.wallExt)).position.copy(V(x, (p.top + b0) / 2, y)); }
       for (const b of m.structure.beams) {
-        if (b.level !== 'floor' || b.top < 0.3) continue;
+        if (b.level !== 'floor' || b.top < 0.3 || (!m.raised && !(b.f > 1))) continue;
         const B = BEAMS[b.type], p = pt(m, b.a), q = pt(m, b.b), d = Math.hypot(q[0] - p[0], q[1] - p[1]); if (d < 0.05) continue;
         const n = [(-(q[1] - p[1]) / d) * (B.b / 2 - 0.001), ((q[0] - p[0]) / d) * (B.b / 2 - 0.001)], t = b.top - 0.004;
         add(new THREE.Mesh(prism([[p[0] - n[0], p[1] - n[1]], [q[0] - n[0], q[1] - n[1]], [q[0] + n[0], q[1] + n[1]], [p[0] + n[0], p[1] + n[1]]], Array(4).fill(t - B.h), Array(4).fill(t)), M.wallExt));
@@ -249,6 +256,7 @@ export class House3D {
       shape.lineTo(I.L + eb, wb);
       for (let k = list.length - 1; k >= 0; k--) shape.lineTo(list[k], topAt(list[k]));
       shape.closePath();
+      const fl = levelOf(m, w.f); // ระดับพื้นของชั้นที่ผนังอยู่
       for (const [k, o] of m.openings.filter((o) => o.wall === w.id).entries()) {
         const u0 = Math.max(0.01, o.at), u1 = Math.min(I.L - 0.01, o.at + o.w);
         const v0 = fl + o.sill + k * 4e-4, /* เลี่ยงสามเหลี่ยมแบนเมื่อขอบล่างตรงกัน */ v1 = Math.min(fl + o.sill + o.h - k * 4e-4, Math.min(topAt(u0), topAt(u1)) - 0.08);
@@ -270,7 +278,7 @@ export class House3D {
       if (!w) continue;
       const I = wallInfo(m, w);
       const u0 = Math.max(0.01, o.at), u1 = Math.min(I.L - 0.01, o.at + o.w);
-      const topAt = (u) => wallTop(m, w, I.ax + I.ux * u, I.ay + I.uy * u);
+      const topAt = (u) => wallTop(m, w, I.ax + I.ux * u, I.ay + I.uy * u), fl = levelOf(m, w.f);
       const v0 = fl + o.sill, v1 = Math.min(v0 + o.h, Math.min(topAt(u0), topAt(u1)) - 0.08);
       const ww = u1 - u0, hh = v1 - v0;
       if (ww < 0.05 || hh < 0.05) continue;
@@ -327,7 +335,7 @@ export class House3D {
       }
       // บัวปูนปั้นเหนือช่องเปิดภายนอก 10×10 ซม. ยื่นข้างละ 10 ซม. (A-17, A-18)
       if (w.kind === 'ext' && !m.raised) {
-        const mid = onWallPt(I, u0 + ww / 2, 0.6), inside = m.rooms.some((r) => r.level >= fl - 0.021 && !OUTDOOR.test(r.name) && inPoly(mid[0], mid[1], r.poly.map((p) => pt(m, p)), 0));
+        const mid = onWallPt(I, u0 + ww / 2, 0.6), inside = m.rooms.some((r) => (r.f || 1) === (w.f || 1) && r.level >= fl - 0.021 && !OUTDOOR.test(r.name) && inPoly(mid[0], mid[1], r.poly.map((p) => pt(m, p)), 0));
         box(ww + 0.2, 0.1, 0.1, 0, hh / 2 + 0.05, (inside ? 1 : -1) * (w.t / 2 + 0.05), M.wallExt);
       }
       grp.position.set(u0 + ww / 2, v0 + hh / 2, 0);
@@ -364,7 +372,7 @@ export class House3D {
       if (r.fin === 'wood') { // ราวไม้: เสา 4"×4" ราว 2"×4" ลูกกรง 2"×2" @0.25 ม. (A-15)
         for (let i = 0; i + 1 < P.length; i++) {
           const [ax, ay] = P[i], [bx, by] = P[i + 1], len = Math.hypot(bx - ax, by - ay), turn = Math.atan2(by - ay, bx - ax);
-          const hb = r.slope || [groundAt(m, ax, ay), groundAt(m, bx, by)], H = (t) => hb[0] + (hb[1] - hb[0]) * t;
+          const hb = r.slope || [groundAt(m, ax, ay, r.f), groundAt(m, bx, by, r.f)], H = (t) => hb[0] + (hb[1] - hb[0]) * t;
           const stick = (t, b, h0, h1) => { const e = add(new THREE.Mesh(new THREE.BoxGeometry(b, h1 - h0, b), M.wood)); e.position.copy(V(ax + (bx - ax) * t, H(t) + (h0 + h1) / 2, ay + (by - ay) * t)); e.rotation.y = turn; };
           const np = r.slope ? 1 : Math.max(1, Math.ceil(len / 2)), nb = Math.max(1, Math.round(len / 0.25));
           for (let k = 0; k <= np; k++) stick(k / np, 0.1, 0, r.h + 0.175);
@@ -378,7 +386,7 @@ export class House3D {
         const len = Math.hypot(bx - ax, by - ay), n = Math.max(1, Math.ceil(len / 1.2));
         const tops = [];
         for (let k = 0; k <= n; k++) {
-          const x = ax + ((bx - ax) * k) / n, y = ay + ((by - ay) * k) / n, base = groundAt(m, x, y);
+          const x = ax + ((bx - ax) * k) / n, y = ay + ((by - ay) * k) / n, base = r.slope ? r.slope[0] + ((r.slope[1] - r.slope[0]) * k) / n : groundAt(m, x, y, r.f);
           g.add(bar(V(x, base, y), V(x, base + r.h, y), 0.025, M.steel));
           tops.push([V(x, base + r.h, y), V(x, base + r.h * 0.5, y)]);
         }
@@ -400,7 +408,7 @@ export class House3D {
     g.visible = this.opts.arch !== 'hide';
     if (xray) g.traverse((o) => { o.castShadow = false; });
 
-    root.add(buildSystems(m, this.opts, sel));
+    root.add(buildSystems(full, this.opts, sel));
     const under = this.opts.struct || this.opts.san;
     this.ground.material.transparent = under;
     this.ground.material.opacity = under ? 0.28 : 1;

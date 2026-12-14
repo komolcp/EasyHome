@@ -20,6 +20,30 @@ export const rx = (m, r) => (typeof r === 'number' ? r : gridPos(m, 'x', r.g) + 
 export const ry = (m, r) => (typeof r === 'number' ? r : gridPos(m, 'y', r.g) + (r.o || 0));
 export const pt = (m, p) => [rx(m, p[0]), ry(m, p[1])];
 
+// ---------- หลายชั้น ----------
+// m.upper = [{ f: 2, level: 3.75 }] · ของที่อยู่ชั้นบนมี f: 2 (ไม่มี f = ชั้นล่าง) · บ้านชั้นเดียวไม่มี m.upper
+export const storeys = (m) => [1, ...(m.upper || []).map((u) => u.f)];
+export const levelOf = (m, f = 1) => (f > 1 ? (m.upper || []).find((u) => u.f === f)?.level ?? m.floorLevel : m.floorLevel);
+export const SLAB = 0.1; // ความหนาพื้นชั้นบนโดยประมาณ ใช้หาท้องพื้น
+const nextLevel = (m, f) => (m.upper || []).filter((u) => u.f > f).map((u) => u.level)[0];
+// มุมมองรายชั้น: โมเดลที่มีเฉพาะของชั้นนั้น ใช้กับฟังก์ชันที่คิดทีละชั้น (แปลน ตรวจแบบ เติมงานระบบ)
+export function storeyView(m, f = 1) {
+  if (!m.upper?.length) return m;
+  const level = levelOf(m, f), next = nextLevel(m, f), in1 = (o) => (o.f || 1) === f, top = !next, s = m.structure, e = m.elec, w = m.sanitary, h = m.hvac;
+  const ids = new Set(e.devices.filter(in1).map((d) => d.id)), walls = m.walls.filter((q) => in1(q) || ((q.f || 1) < f && (q.top ?? 0) > level + 1)), wid = new Set(walls.map((q) => q.id));
+  const low = (r) => next !== undefined && r.eaveH < next + 0.5;
+  return {
+    ...m, storey: f, full: m, upper: undefined, floorLevel: level, raised: m.raised || f > 1, defaultWallTop: next === undefined ? m.defaultWallTop : next - SLAB, underlay: f === 1 ? m.underlay : undefined,
+    walls, openings: m.openings.filter((o) => wid.has(o.wall)), rooms: m.rooms.filter(in1), roofs: m.roofs.filter((r) => (top ? r.eaveH > level + 0.5 : low(r) && r.eaveH > level + 0.5)), slabs: m.slabs.filter(in1), railings: m.railings.filter(in1),
+    stairs: (m.stairs || []).filter((q) => (q.f || 1) === f || (q.h1 > level - 1.6 && q.h1 < level + 0.1 && f > 1)), ramps: f === 1 ? m.ramps : [], columns: f === 1 ? m.columns : [], porchFrames: f === 1 ? m.porchFrames : [],
+    structure: { ...s, footings: f === 1 ? s.footings : [], posts: s.posts.filter((p) => p.top > level + 0.5 && (p.base === undefined ? f === 1 || p.top > level + 0.5 : p.base < level + 0.5)), beams: s.beams.filter((b) => (b.level === 'roof' ? top : in1(b))), panels: s.panels.filter((p) => (p.roof ? top : in1(p))), ties: top ? s.ties : [], rafters: top ? s.rafters : [] },
+    elec: { ...e, devices: e.devices.filter(in1), links: e.links.filter(([a, b]) => ids.has(a) && ids.has(b)) },
+    sanitary: { ...w, equipment: w.equipment.filter(in1), pipes: w.pipes.filter((p) => in1(p) || p.riser), gutters: f === 1 ? w.gutters : [] }, hvac: { ...h, units: h.units.filter(in1), lines: h.lines.filter(in1) },
+  };
+}
+// มุมมองทุกชั้น [[มุมมอง, ชั้น], ...]
+export const eachStorey = (m) => storeys(m).map((f) => [storeyView(m, f), f]);
+
 export function wallInfo(m, w) {
   const [ax, ay] = pt(m, w.a);
   const [bx, by] = pt(m, w.b);
@@ -89,9 +113,15 @@ export function wallTopAt(m, x, y, highest = false) {
   return highest ? Math.max(...hs) : Math.min(...hs);
 }
 // ยอดผนังของผนัง w: ผนังภายในบางผืนหยุดที่ระดับฝ้า (w.top)
-export const wallTop = (m, w, x, y) => Math.min(wallTopAt(m, x, y, !!w.base), w.top ?? Infinity);
+export function wallTop(m, w, x, y) {
+  if (!m.upper?.length) return m.storey ? w.top > m.defaultWallTop + 0.5 ? w.top : Math.min(wallTopAt(m, x, y), m.storey > 1 || w.top === undefined ? Infinity : w.top) : Math.min(wallTopAt(m, x, y, !!w.base), w.top ?? Infinity);
+  const f = w.f || 1, lv = levelOf(m, f), next = nextLevel(m, f);
+  if (w.top !== undefined) return w.top; // ผนังที่ระบุยอดเอง เช่น ผนังโถงบันไดสูงสองชั้น
+  const hs = m.roofs.filter((r) => r.eaveH > lv + 0.5 && roofCovers(m, r, x, y)).map((r) => roofUnderside(m, r, x, y)), cap = next === undefined ? (hs.length ? Infinity : m.defaultWallTop) : next - SLAB;
+  return Math.min(cap, ...hs);
+}
 // ฐานผนัง: บ้านยกพื้นเริ่มที่ระดับพื้นภายใน · บ้านติดดินเริ่มที่ ±0.00
-export const wallBase = (m, w) => w.base || (m.raised ? m.floorLevel - 0.02 : 0);
+export const wallBase = (m, w) => w.base || (w.f > 1 ? levelOf(m, w.f) - (m.storey ? 0.02 : SLAB) : m.raised && !(m.storey > 1) ? m.floorLevel - 0.02 : 0);
 
 // ---------- หลังคาหลายผืนต่อกัน (จั่ว ปั้นหยา ตะเข้ราง) ----------
 // r.pieces = [[ [ก, ข], ... ], ...]: ผืนนี้ปรากฏตรงที่ระนาบ ก ไม่สูงกว่าระนาบ ข ครบทุกคู่ (ของชิ้นใดชิ้นหนึ่ง)
@@ -163,10 +193,10 @@ export function rampHeight(m, rp, x, y) {
   return rp.h0 + (rp.h1 - rp.h0) * t;
 }
 // ระดับพื้น ณ จุด (x,y)
-export function groundAt(m, x, y) {
-  let h = 0;
-  for (const r of m.rooms) if (inPoly(x, y, r.poly.map((p) => pt(m, p)))) h = Math.max(h, r.level);
-  for (const s of [...m.slabs, ...(m.stairs || []).flatMap((t) => stairTreads(m, t))]) {
+export function groundAt(m, x, y, f = 1) {
+  let h = f > 1 ? levelOf(m, f) - 0.1 : 0; const in1 = (o) => m.storey || (o.f || 1) === f;
+  for (const r of m.rooms) if (in1(r) && inPoly(x, y, r.poly.map((p) => pt(m, p)))) h = Math.max(h, r.level);
+  for (const s of [...m.slabs.filter(in1), ...(m.stairs || []).filter(in1).flatMap((t) => stairTreads(m, t))]) {
     const b = s.x0.g ? rectOf(m, s) : s;
     if (x >= b.x0 - 0.01 && x <= b.x1 + 0.01 && y >= b.y0 - 0.01 && y <= b.y1 + 0.01) h = Math.max(h, s.top);
   }
@@ -179,6 +209,10 @@ export function groundAt(m, x, y) {
 
 // บันได: ขั้นบันไดจากระดับบน (h1 ที่ yTop) ลงไปถึงระดับล่าง (h0) ตามแกน y · n = จำนวนลูกตั้ง
 export function stairTreads(m, s) {
+  if (s.axis === 'x') { // บันไดที่วิ่งตามแกน x: xTop = ขอบบน
+    const y0 = ry(m, s.y0), y1 = ry(m, s.y1), x = rx(m, s.xTop), rise = (s.h1 - s.h0) / s.n;
+    return Array.from({ length: s.n - 1 }, (_, i) => { const a = x + s.dir * s.going * i, b = a + s.dir * s.going; return { x0: Math.min(a, b), x1: Math.max(a, b), y0, y1, top: s.h1 - rise * (i + 1) }; });
+  }
   const x0 = rx(m, s.x0), x1 = rx(m, s.x1), y = ry(m, s.yTop), rise = (s.h1 - s.h0) / s.n, d = s.dir;
   return Array.from({ length: s.n - 1 }, (_, i) => { const a = y + d * s.going * i, b = a + d * s.going; return { x0, x1, y0: Math.min(a, b), y1: Math.max(a, b), top: s.h1 - rise * (i + 1) }; });
 }
@@ -195,7 +229,7 @@ export function refsOnAxis(m, axis) {
   const keys = axis === 'x' ? ['x0', 'x1'] : ['y0', 'y1'];
   [...m.slabs, ...m.ramps, ...m.roofs, ...m.porchFrames].forEach((o) => keys.forEach((k) => out.push(o[k])));
   m.roofs.forEach((r) => { if (r.rise.endsWith(axis)) out.push(r.eaveRef); });
-  (m.stairs || []).forEach((s) => (axis === 'x' ? out.push(s.x0, s.x1) : out.push(s.yTop)));
+  (m.stairs || []).forEach((s) => (s.axis === 'x' ? (axis === 'x' ? out.push(s.xTop) : out.push(s.y0, s.y1)) : axis === 'x' ? out.push(s.x0, s.x1) : out.push(s.yTop)));
   systemRefs(m).forEach(([ax, r]) => { if (ax === axis) out.push(r); });
   return out.filter((r) => r && typeof r === 'object');
 }

@@ -95,6 +95,7 @@ export function planGeometry(m) {
   for (const r of m.roofs) for (const [i, p] of roofPolys(m, r).entries()) G.roofs.push({ id: r.id, pts: p, ...(r.split ? { edges: i ? [] : edges.filter((e) => e.r === r.id).map((e) => [e.a, e.b]) } : {}) });
   G.stairs = (m.stairs || []).map((s) => {
     const t = stairTreads(m, s), x = (t[0].x0 + t[0].x1) / 2, dn = s.dir < 0;
+    if (s.axis === 'x') { const y = (t[0].y0 + t[0].y1) / 2; return { id: s.id, treads: t.map(rectPts), arrow: [[dn ? t.at(-1).x0 : t.at(-1).x1, y], [dn ? t[0].x1 : t[0].x0, y]], text: `${s.n} ขั้น` }; }
     return { id: s.id, treads: t.map(rectPts), arrow: [[x, dn ? t.at(-1).y0 : t.at(-1).y1], [x, dn ? t[0].y1 : t[0].y0]], text: `ขึ้น ${s.n} ขั้น` };
   });
 

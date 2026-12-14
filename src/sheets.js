@@ -1,6 +1,6 @@
 // ชุดแบบก่อสร้างขนาด A3 แนวนอน (420×297 มม.) มาตราส่วนจริงเมื่อพิมพ์ที่ 100%
 import { estimate } from './cost.js';
-import { pt, rectOf, wallInfo, wallTop, wallBase, roofUnderside, roofPolys, roofEdges, polyArea, polyCenter, fmt, KIND_LABEL, OUTDOOR, stairTreads } from './model.js';
+import { pt, rectOf, wallInfo, wallTop, wallBase, roofUnderside, roofPolys, roofEdges, polyArea, polyCenter, fmt, KIND_LABEL, OUTDOOR, stairTreads, levelOf, eachStorey, rx, ry } from './model.js';
 import { cat } from './catalog.js';
 import { quantities, structuralReview, permitChecks, deviceHeight, roofSteel } from './engineering.js';
 import { planMarkup, siteFrame } from './plan2d.js';
@@ -104,7 +104,7 @@ function elevation(m, three, from, title, scale = 75) {
 
 const hatchDefs = '<defs><pattern id="brick" patternUnits="userSpaceOnUse" width=".09" height=".09" patternTransform="rotate(45)"><rect width=".09" height=".09" fill="#fff"/><line x1="0" y1="0" x2="0" y2=".09" stroke="#333" stroke-width=".018"/></pattern><pattern id="conc" patternUnits="userSpaceOnUse" width=".12" height=".12"><rect width=".12" height=".12" fill="#d7d7d7"/><circle cx=".03" cy=".04" r=".011" fill="#333"/><circle cx=".09" cy=".09" r=".008" fill="#333"/></pattern><pattern id="earth" patternUnits="userSpaceOnUse" width=".2" height=".2" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2=".2" stroke="#777" stroke-width=".02"/></pattern></defs>';
 export function sectionPrims(m, ax, at) { // ax = แกนที่ตั้งฉากกับแนวตัด
-  const o = [], i = ax === 'y' ? 1 : 0, j = 1 - i, fl = m.floorLevel, { SLABS, BEAMS } = cat(m);
+  const o = [], i = ax === 'y' ? 1 : 0, j = 1 - i, f0 = m.floorLevel, { SLABS, BEAMS } = cat(m);
   const solid = (u0, u1, h0, h1, fill) => u1 - u0 > 0.003 && h1 - h0 > 0.003 && o.push(pl('', [[u0, h0], [u1, h0], [u1, h1], [u0, h1]], { close: true, fill, w: 1.5 }));
   const inRect = (r) => (ax === 'y' ? at >= r.y0 && at <= r.y1 && [r.x0, r.x1] : at >= r.x0 && at <= r.x1 && [r.y0, r.y1]);
   for (const p of m.structure.panels) {
@@ -119,12 +119,12 @@ export function sectionPrims(m, ax, at) { // ax = แกนที่ตั้ง
     const u = p[j] + (q[j] - p[j]) * t, top = b.top + ((b.top2 ?? b.top) - b.top) * t;
     solid(u - B.b / 2, u + B.b / 2, top - B.h, top, 'url(#conc)');
   }
-  for (const s of m.slabs) { const u = inRect(rectOf(m, s)); if (u) solid(u[0], u[1], Math.max(0, s.top - 0.15), s.top, 'url(#conc)'); }
+  for (const s of m.slabs) { const u = inRect(rectOf(m, s)); if (u) solid(u[0], u[1], Math.max(0, s.top - (s.t || (s.f > 1 ? 0.1 : 0.15))), s.top, 'url(#conc)'); }
   for (const w of m.walls) {
     const I = wallInfo(m, w), a = [I.ax, I.ay], b = [I.bx, I.by];
     if (Math.abs(a[i] - b[i]) < 0.01) continue;
     const t = (at - a[i]) / (b[i] - a[i]); if (t < 0 || t > 1) continue;
-    const u = a[j] + (b[j] - a[j]) * t, L = t * I.L, x = ax === 'y' ? u : at, y = ax === 'y' ? at : u, top = wallTop(m, w, x, y);
+    const fl = levelOf(m, w.f), u = a[j] + (b[j] - a[j]) * t, L = t * I.L, x = ax === 'y' ? u : at, y = ax === 'y' ? at : u, top = wallTop(m, w, x, y);
     const ops = m.openings.filter((k) => k.wall === w.id && L > k.at && L < k.at + k.w).sort((p1, p2) => p1.sill - p2.sill), e = w.t / 2, wf = w.fin === 'siding' ? '#ead9b5' : 'url(#brick)';
     let base = w.base || (m.raised ? wallBase(m, w) : fl - 0.02);
     for (const op of ops) {
@@ -143,7 +143,7 @@ export function sectionPrims(m, ax, at) { // ax = แกนที่ตั้ง
   }
   for (const r of m.rooms) {
     if (OUTDOOR.test(r.name)) continue;
-    const rl = m.raised ? r.level : fl;
+    const fl = levelOf(m, r.f), rl = m.raised || m.upper ? r.level : f0;
     const us = []; const P = r.poly.map((p) => pt(m, p));
     P.forEach((a, k) => { const b = P[(k + 1) % P.length]; if ((a[i] > at) !== (b[i] > at)) us.push(a[j] + ((b[j] - a[j]) * (at - a[i])) / (b[i] - a[i])); });
     us.sort((a, b) => a - b);
@@ -318,6 +318,7 @@ table{border-collapse:collapse;width:100%;font-size:10px}th,td{border:.2mm solid
 export function buildSheetSet(m, log, three) {
   const keepO = { ...three.opts }, keepT = { ...three.sunTime }, P = m.project, Q = quantities(m), rev = structuralReview(m), chk = permitChecks(m), pile = m.structure.foundation === 'pile';
   const C = cat(m), { FOOTINGS, FOOTING_BOTTOM, PILE, BEAMS, COLUMNS, SLABS, STEEL, DEVICES, CIRCUITS, PIPES, ORIGINAL_BOQ, OPENING_TYPES, FINISHES, notes } = C;
+  const V = eachStorey(m), many = V.length > 1, low = V[0][0], T = V.at(-1)[0], fno = (n, f) => (f > 1 ? `${n}/${f}` : n), fname = (t, f) => (many ? `${t}ชั้น ${f}` : `${t}ชั้นล่าง`), fs = (t, f) => (many ? `${t} ชั้น ${f}` : t), ES = many ? 100 : 75; // แผ่นแยกตามชั้น
   Object.assign(three.opts, { arch: 'solid', showRoof: true, cut: false, struct: false, steel: false, elec: false, san: false, hvac: false });
   three.build(m, null);
   const S = [], add = (no, title, scale, body, o = {}) => S.push({ no, title, scale, body, ...o }), has = (p) => !C.custom || C.parts[p];
@@ -338,9 +339,9 @@ export function buildSheetSet(m, log, three) {
   try {
     sun(`${Y}-03-21`, 9);
     const V = C.views || { hero: [-0.75, 0.3, 0.85], back: [0.8, 0.34, -0.7], shade: [-0.6, 0.75, 0.75], frame: [-0.7, 0.28, 0.85] }, hero = three.perspective(1500, 900, V.hero), back = three.perspective(1000, 600, V.back);
-    const A = { f: elevation(m, three, '-y', 'รูปด้าน 1 (ด้านหน้า)'), l: elevation(m, three, '-x', 'รูปด้าน 2 (ด้านซ้าย)'), b: elevation(m, three, '+y', 'รูปด้าน 3 (ด้านหลัง)'), r: elevation(m, three, '+x', 'รูปด้าน 4 (ด้านขวา)') };
+    const A = { f: elevation(m, three, '-y', 'รูปด้าน 1 (ด้านหน้า)', ES), l: elevation(m, three, '-x', 'รูปด้าน 2 (ด้านซ้าย)', ES), b: elevation(m, three, '+y', 'รูปด้าน 3 (ด้านหลัง)', ES), r: elevation(m, three, '+x', 'รูปด้าน 4 (ด้านขวา)', ES) };
     const { yA, xB } = cuts(m);
-    const sA = section(m, three, 'y', yA, 'รูปตัด A-A', 75), sB = section(m, three, 'x', xB, 'รูปตัด B-B', 75);
+    const sA = section(m, three, 'y', yA, 'รูปตัด A-A', ES), sB = section(m, three, 'x', xB, 'รูปตัด B-B', ES);
     const shade = [['03-21', '21 มี.ค. (วิษุวัต)'], ['06-21', '21 มิ.ย. (ครีษมายัน)'], ['12-22', '22 ธ.ค. (เหมายัน)']].map(([d, n]) => [n, `${Y}-${d}`, [9, 12, 15].map((h) => { sun(`${Y}-${d}`, h); return { h, i: sunPosition(m.site.lat, m.site.lon, `${Y}-${d}`, h), img: three.perspective(760, 460, V.shade, 1.3) }; })]);
     Object.assign(three.opts, { cut: true }); three.build(m, null);
     const inside = [9, 15].map((h) => { sun(`${Y}-12-22`, h); return { h, img: three.perspective(760, 460, [-0.2, 1, 0.45], 1.1) }; });
@@ -357,23 +358,25 @@ export function buildSheetSet(m, log, three) {
 
   // ---------- สถาปัตย์ ----------
   add('A-02', 'ผังบริเวณและเกณฑ์ขออนุญาต', '1:100', (() => {
-    const { markup, G } = planMarkup(m, { disc: 'site', ghost: 0.55, dims: false }), f = siteFrame(m, G.frame);
+    const { markup, G } = planMarkup(low, { disc: 'site', ghost: 0.55, dims: false }), f = siteFrame(m, G.frame);
     return `<div style="display:flex;gap:5mm;align-items:center">${fig('ผังบริเวณ (ที่ดินขนาดน้อยที่สุดตามแบบ ให้แทนด้วยแนวเขตจริง)', 100, svg(markup, { x0: G.frame.x0 + 0.2, x1: m.site.x1 + 2.6, y0: m.site.y0 - 0.8, y1: Math.max(G.frame.y1, m.site.y1 + 1.4) }, 100))}
-      <div style="width:${Math.min(126, Math.floor(318 - (m.site.x1 + 2.6 - G.frame.x0 - 0.2) * 10))}mm"><h4>ตรวจเกณฑ์เบื้องต้น</h4>${table(['รายการ', 'เกณฑ์', 'ในแบบ', 'ผล'], chk.map((c) => [`${esc(c.name)}<br><small>${esc(c.src)}</small>`, esc(c.rule), esc(c.value), c.ok ? '<span class="ok">ผ่าน</span>' : '<span class="bad">ต้องแก้/ยืนยัน</span>']))}
+      <div style="width:${Math.min(126, Math.floor(318 - (m.site.x1 + 2.6 - G.frame.x0 - 0.2) * 10))}mm"><h4>ตรวจเกณฑ์เบื้องต้น</h4>${table(['รายการ', 'เกณฑ์', 'ในแบบ', 'ผล'], chk.map((c) => [many ? esc(c.name) : `${esc(c.name)}<br><small>${esc(c.src)}</small>`, esc(c.rule), esc(c.value), c.ok ? '<span class="ok">ผ่าน</span>' : '<span class="bad">ต้องแก้/ยืนยัน</span>']))}
       <p>ผังบริเวณจริงต้องแสดงอาคารเดิม ถนนสาธารณะ และทางระบายน้ำสาธารณะของที่ดินแปลงนั้น ค่าเกณฑ์เป็นการตรวจเบื้องต้น ให้ผู้ออกแบบยืนยันกับกฎหมายฉบับปัจจุบันและข้อบัญญัติท้องถิ่น</p></div></div>`;
   })());
-  add('A-03', 'แปลนพื้นชั้นล่าง', '1:100', `${planFig(m, 'แปลนพื้นชั้นล่าง', { roof: false }, 100, () => [...openingDims(m), ...cutMarks(m)])}<div style="width:95mm"><h4>พื้นที่และวัสดุ</h4>${table(['ห้อง', 'ตร.ม.', 'ระดับ', 'ฝ้าสูง', 'วัสดุพื้น'], m.rooms.map((r) => [esc(r.name), polyArea(r.poly.map((p) => pt(m, p))).toFixed(2), `+${fmt(r.level)}`, OUTDOOR.test(r.name) ? '-' : fmt(r.ceiling ?? 2.7), FINISHES[r.finish] || '']))}<p>พื้นที่วัดถึงแนวศูนย์กลางผนัง</p><h4>ผนังและฝ้า (ตามแบบเดิม)</h4><ul>${notes.materials}</ul>${C.ask?.length ? `<h4 class="bad">จุดที่ AI อ่านไม่แน่ใจ ต้องเทียบแบบต้นฉบับ</h4><ul class="bad">${C.ask.slice(0, 14).map((s) => `<li>${esc(s)}</li>`).join('')}${C.ask.length > 14 ? `<li>และอีก ${C.ask.length - 14} รายการ</li>` : ''}</ul>` : ''}</div>`);
-  add('A-04', 'แปลนหลังคา', '1:100', planFig(m, 'แปลนหลังคา', { disc: 'roof', roof: false, ghost: 0.25 }, 100, () => roofPlan(m)) + `<div style="width:80mm"><h4>หลังคา</h4>${table(['ส่วน', 'ลาด', 'หลังอะเส'], m.roofs.map((r) => [esc(r.name), r.pitch + '°', '+' + fmt(r.eaveH)]))}<ul>${notes.roof(Q.roofArea.toFixed(0))}</ul></div>`);
-  add('A-05', 'รูปด้าน 1 และ 2', '1:75', imgs.A.f + imgs.A.l);
-  add('A-06', 'รูปด้าน 3 และ 4', '1:75', imgs.A.b + imgs.A.r);
-  add('A-07', 'รูปตัด A-A และ B-B', '1:75', imgs.sA + imgs.sB);
+  for (const [v, f] of V) add(fno('A-03', f), fname('แปลนพื้น', f), '1:100', `${planFig(v, fname('แปลนพื้น', f), { roof: false }, 100, () => [...openingDims(v), ...cutMarks(m)])}<div style="width:95mm"><h4>พื้นที่และวัสดุ</h4>${table(['ห้อง', 'ตร.ม.', 'ระดับ', 'ฝ้าสูง', 'วัสดุพื้น'], v.rooms.map((r) => [esc(r.name), polyArea(r.poly.map((p) => pt(m, p))).toFixed(2), `+${fmt(r.level)}`, OUTDOOR.test(r.name) ? '-' : fmt(r.ceiling ?? 2.7), FINISHES[r.finish] || '']))}<p>พื้นที่วัดถึงแนวศูนย์กลางผนัง</p><h4>ผนังและฝ้า (ตามแบบเดิม)</h4><ul>${notes.materials}</ul>${C.ask?.length ? `<h4 class="bad">จุดที่ AI อ่านไม่แน่ใจ ต้องเทียบแบบต้นฉบับ</h4><ul class="bad">${C.ask.slice(0, 14).map((s) => `<li>${esc(s)}</li>`).join('')}${C.ask.length > 14 ? `<li>และอีก ${C.ask.length - 14} รายการ</li>` : ''}</ul>` : ''}</div>`);
+  add('A-04', 'แปลนหลังคา', '1:100', planFig(T, 'แปลนหลังคา', { disc: 'roof', roof: false, ghost: 0.25 }, 100, () => roofPlan(m)) + `<div style="width:80mm"><h4>หลังคา</h4>${table(['ส่วน', 'ลาด', 'หลังอะเส'], m.roofs.map((r) => [esc(r.name), r.pitch + '°', '+' + fmt(r.eaveH)]))}<ul>${notes.roof(Q.roofArea.toFixed(0))}</ul></div>`);
+  add('A-05', 'รูปด้าน 1 และ 2', `1:${ES}`, imgs.A.f + imgs.A.l);
+  add('A-06', 'รูปด้าน 3 และ 4', `1:${ES}`, imgs.A.b + imgs.A.r);
+  add('A-07', 'รูปตัด A-A และ B-B', `1:${ES}`, imgs.sA + imgs.sB);
   addList('A-08', 'แบบขยายประตู–หน้าต่าง', '1:50', (() => {
     const seen = {}; for (const o of m.openings) { const k = `${o.tag}|${fmt(o.w)}|${fmt(o.h)}|${fmt(o.sill)}`; (seen[k] ||= { o, n: 0 }).n++; }
     return Object.values(seen).sort((a, b) => a.o.tag.localeCompare(b.o.tag)).map(({ o, n }) => { const T = OPENING_TYPES[o.tag], std = T && T.w === o.w && T.h === o.h && T.sill === o.sill; return `<div class="op" style="width:${Math.max(74, (o.w + 1.0) * 20 + 4)}mm"><b style="font-size:13px">${esc(o.tag)}</b> · ${KIND_LABEL[o.kind]} · <b>${n} ชุด</b>${openingFig(o)}<div>กว้าง ${fmt(o.w)} × สูง ${fmt(o.h)} ม. ขอบล่าง +${fmt(o.sill)} จากพื้น</div><div>${esc(o.spec || T?.spec || 'ไม่มีรายละเอียดในแบบเดิม ผู้ออกแบบต้องกำหนด')}</div>${std ? '' : '<div class="bad">ขนาดต่างจากตารางในแบบเดิม</div>'}</div>`; });
   })());
   add('A-09', 'ศึกษาแสงแดดและเงา', 'ไม่ตามมาตราส่วน', `<div class="cols" style="gap:3mm;flex-wrap:wrap;justify-content:center">${imgs.shade.map(([n, d, l]) => l.map((x) => `<figure><img src="${x.img}" style="width:101mm;height:61mm;object-fit:cover"><div>${n} เวลา ${hhmm(x.h)} น. · ดวงอาทิตย์สูง ${x.i.alt.toFixed(0)}° ทิศ ${x.i.az.toFixed(0)}°</div></figure>`).join('')).join('')}${imgs.inside.map((x) => `<figure><img src="${x.img}" style="width:84mm;height:50mm;object-fit:cover"><div>แสงเข้าบ้าน 22 ธ.ค. ${hhmm(x.h)} น. (ตัดผนังที่ 1.50 ม.)</div></figure>`).join('')}<div style="width:118mm"><h4>เงื่อนไขการคำนวณ</h4><ul><li>ละติจูด ${m.site.lat}° ลองจิจูด ${m.site.lon}° เวลาไทย UTC+7</li><li>ด้านหลังบ้าน (${notes.back}) หันไปมุมทิศ ${m.site.north}° จากทิศเหนือ</li><li>คิดเฉพาะเงาตัวบ้าน ไม่รวมอาคารและต้นไม้ข้างเคียง</li><li>ให้กรอกพิกัดและทิศของที่ดินจริงก่อนใช้งาน</li></ul></div></div>`, { top: true });
 
-  if (m.stairs?.length) add('A-10', 'แบบขยายบันไดและราวกันตก', '1:25', `<div class="cols" style="justify-content:center;gap:12mm">${stairFigs(m, m.stairs[0])}</div><div style="width:200mm"><h4>รายการไม้</h4><ul>${notes.stair || ''}</ul></div>`);
+  const flights = (m.stairs || []).slice(0, 2).map((s) => (s.axis === 'x' ? { ...s, axis: undefined, x0: ry(m, s.y0), x1: ry(m, s.y1), yTop: rx(m, s.xTop) } : s));
+  if (m.stairs?.length && m.stairs[0].axis === 'x') flights.forEach((f, i) => add(fno('A-10', i + 1), `แบบขยายบันไดในบ้าน${flights.length > 1 ? ` ช่วงที่ ${i + 1}` : ''}`, '1:25', `<div class="cols" style="justify-content:center;gap:12mm">${stairFigs({ ...m, slabs: [], railings: m.railings.filter((r) => r.slope) }, f)}</div><p>รูปนี้แสดงจำนวนขั้น ลูกตั้ง ลูกนอน และระดับ · โครงสร้างบันไดและเหล็กเสริมให้ยึดตามแบบวิศวกรรม</p>`));
+  else if (m.stairs?.length) add('A-10', 'แบบขยายบันไดและราวกันตก', '1:25', `<div class="cols" style="justify-content:center;gap:12mm">${stairFigs(m, m.stairs[0])}</div><div style="width:200mm"><h4>รายการไม้</h4><ul>${notes.stair || ''}</ul></div>`);
 
   // ---------- โครงสร้าง ----------
   if (has('struct')) {
@@ -384,35 +387,36 @@ export function buildSheetSet(m, log, three) {
     <p class="${pile ? '' : 'bad'}"><b>ชุดนี้เลือก: ${pile ? 'ฐานรากเสาเข็ม' : 'ฐานรากแผ่ (ต้องมีผลทดสอบดินยืนยัน > 6 ตัน/ตร.ม.)'}</b> · ผลทดสอบดิน: ${esc(P.soil) || '................................ (ยังไม่ระบุ)'}</p>
     <h4>แผ่นพื้น</h4>${table(['รหัส', 'หนา', 'เหล็กเสริม', 'แผ่นเดิม'], Object.entries(SLABS).map(([k, s]) => [k, fmt(s.t), s.text, s.ref]))}<h4>เหล็กรูปพรรณ</h4>${table(['รหัส', 'หน้าตัด (มม.)', 'แผ่นเดิม'], Object.entries(STEEL).map(([k, s]) => [k, s.name, s.ref]))}</div>
     <div class="col">${fig('โครงสร้างรวม', 0, `<img src="${imgs.frame}" style="width:150mm">`, 'ภาพ 3 มิติจากโมเดล')}<h4>ส่วนที่เปลี่ยนจากแบบเดิม (วิศวกรต้องตรวจ)</h4>${rev.length ? `<ol class="bad">${rev.map((r) => `<li>${esc(r.text)}</li>`).join('')}</ol>` : `<p class="ok">ไม่มี: ขนาดและช่วงของโครงสร้างตรงกับแบบเลขที่ ${C.structNo}</p>`}</div></div>`, { top: true });
-  add('S-02', 'แปลนฐานราก เสาตอม่อ', '1:100', planFig(m, `แปลนฐานราก (${pile ? 'เสาเข็ม' : 'ฐานแผ่'})`, { disc: 'found', roof: false, ghost: 0.14 }) + `<div style="width:80mm"><h4>สรุปฐานราก</h4>${table(['ชนิด', 'ขนาด (ม.)', 'หนา', 'เหล็ก', 'เข็ม/ฐาน', 'จำนวน'], Object.entries(FOOTINGS).filter(([, F]) => !F.alias).map(([k, F]) => [k, `${fmt(F.w)}×${fmt(F.d)}`, fmt(F.t), F.mesh ? `RB${F.mesh[0]}@${F.mesh[1]}#${F.mesh[2] > 1 ? ' 2 ชั้น' : ''}` : `${F.bars}+${F.barsY ?? F.bars} DB12#${F.extra ? ` +${F.extra[0]}RB${F.extra[1]}#` : ''}`, pile ? F.piles.length : '-', m.structure.footings.filter((f) => (FOOTINGS[f.type].alias || f.type) === k).length]))}<p>รวมเสาเข็ม <b>${Q.piles}</b> ต้น (${pile ? `Ø${fmt(PILE.d)}×${PILE.L.toFixed(2)} ม.${PILE.cap ? ` ≥ ${PILE.cap} ตัน/ต้น` : ''}` : 'ไม่ใช้เข็ม'})<br>ท้องฐานราก ${fmt(FOOTING_BOTTOM)} ม. จากระดับพื้นถนน${!C.custom && FOOTINGS.F2?.noCol ? ' (F2 = ฐานชานพักบันได ท้องคาน B0 −0.43)' : ''}</p>${notes.ask ? `<p class="bad">จุดที่ต้องให้ผู้ออกแบบยืนยัน</p><ul class="bad">${notes.ask}</ul>` : ''}</div>`);
+  add('S-02', 'แปลนฐานราก เสาตอม่อ', '1:100', planFig(low, `แปลนฐานราก (${pile ? 'เสาเข็ม' : 'ฐานแผ่'})`, { disc: 'found', roof: false, ghost: 0.14 }) + `<div style="width:80mm"><h4>สรุปฐานราก</h4>${table(['ชนิด', 'ขนาด (ม.)', 'หนา', 'เหล็ก', 'เข็ม/ฐาน', 'จำนวน'], Object.entries(FOOTINGS).filter(([, F]) => !F.alias).map(([k, F]) => [k, `${fmt(F.w)}×${fmt(F.d)}`, fmt(F.t), F.mesh ? `RB${F.mesh[0]}@${F.mesh[1]}#${F.mesh[2] > 1 ? ' 2 ชั้น' : ''}` : `${F.bars}+${F.barsY ?? F.bars} DB12#${F.extra ? ` +${F.extra[0]}RB${F.extra[1]}#` : ''}`, pile ? F.piles.length : '-', m.structure.footings.filter((f) => (FOOTINGS[f.type].alias || f.type) === k).length]))}<p>รวมเสาเข็ม <b>${Q.piles}</b> ต้น (${pile ? `Ø${fmt(PILE.d)}×${PILE.L.toFixed(2)} ม.${PILE.cap ? ` ≥ ${PILE.cap} ตัน/ต้น` : ''}` : 'ไม่ใช้เข็ม'})<br>ท้องฐานราก ${fmt(FOOTING_BOTTOM)} ม. จากระดับพื้นถนน${!C.custom && FOOTINGS.F2?.noCol ? ' (F2 = ฐานชานพักบันได ท้องคาน B0 −0.43)' : ''}</p>${notes.ask ? `<p class="bad">จุดที่ต้องให้ผู้ออกแบบยืนยัน</p><ul class="bad">${notes.ask}</ul>` : ''}</div>`);
   addList('S-03', 'แบบขยายฐานราก', '1:30', Object.keys(FOOTINGS).filter((k) => !FOOTINGS[k].alias).map((k) => footingDetail(C, k, pile)));
-  add('S-04', 'แปลนเสา คาน และพื้นชั้นล่าง', '1:100', planFig(m, 'แปลนเสา คาน และพื้นชั้นล่าง', { disc: 'floor', roof: false, ghost: 0.1 }) + `<div style="width:72mm"><h4>คานชั้นล่าง</h4>${table(['คาน', 'ขนาด', 'จำนวนช่วง'], Object.entries(BEAMS).map(([k, b]) => [k, `${fmt(b.b)}×${fmt(b.h)}`, m.structure.beams.filter((x) => x.type === k && x.level === 'floor').length]).filter((r) => r[2]))}<p>ลูกศร SP = ทิศพาดแผ่นพื้นสำเร็จรูป<br>ระดับหลังคาน/พื้น: ${notes.levelsS04(fmt(m.floorLevel))}</p></div>`);
+  for (const [v, f] of V) add(fno('S-04', f), fname('แปลนเสา คาน และพื้น', f), '1:100', planFig(v, fname('แปลนเสา คาน และพื้น', f), { disc: 'floor', roof: false, ghost: 0.1 }) + `<div style="width:72mm"><h4>${fname('คาน', f)}</h4>${table(['คาน', 'ขนาด', 'จำนวนช่วง'], Object.entries(BEAMS).map(([k, b]) => [k, `${fmt(b.b)}×${fmt(b.h)}`, v.structure.beams.filter((x) => x.type === k && x.level === 'floor').length]).filter((r) => r[2]))}<p>ลูกศร SP = ทิศพาดแผ่นพื้นสำเร็จรูป<br>ระดับหลังคาน/พื้น: ${notes.levelsS04(fmt(v.floorLevel))}</p></div>`);
   addList('S-05', 'รูปตัดเสาและคาน', '1:15', (C.custom ? Object.entries(COLUMNS).map(([k, c]) => rcSection(k, c)) : [rcSection('C1', COLUMNS.C1)]).concat(Object.entries(BEAMS).filter(([k]) => m.structure.beams.some((b) => b.type === k)).map(([k, b]) => rcSection(k, b))), { top: true });
-  add('S-06', notes.steelPlan === 'แปลนเสา คานระดับอะเส' ? 'แปลนคานระดับอะเส' : notes.steelPlan, '1:100', planFig(m, notes.steelPlan, { disc: 'roofbeam', ghost: 0.1 }) + `<div style="width:72mm"><h4>สัญลักษณ์</h4><ul>${notes.tie}</ul>${notes.tieAsk ? `<p class="bad">${notes.tieAsk}</p>` : ''}</div>`);
-  add('S-07', 'แปลนโครงหลังคาเหล็ก', '1:100', planFig(m, 'แปลนโครงหลังคาเหล็ก', { disc: 'rafter', ghost: 0.1 }) + `<div style="width:80mm"><h4>รายการเหล็ก (สุทธิ)</h4>${table(['ส่วน', 'ยาวรวม (ม.)', 'น้ำหนัก (กก.)'], Object.entries(STEEL).map(([k, s]) => [s.name, (Q.steel[k] / s.kg).toFixed(1), Q.steel[k].toFixed(0)]))}<ul>${notes.rafter}</ul></div>`);
+  add('S-06', notes.steelPlan === 'แปลนเสา คานระดับอะเส' ? 'แปลนคานระดับอะเส' : notes.steelPlan, '1:100', planFig(T, notes.steelPlan, { disc: 'roofbeam', ghost: 0.1 }) + `<div style="width:72mm"><h4>สัญลักษณ์</h4><ul>${notes.tie}</ul>${notes.tieAsk ? `<p class="bad">${notes.tieAsk}</p>` : ''}</div>`);
+  add('S-07', 'แปลนโครงหลังคาเหล็ก', '1:100', planFig(T, 'แปลนโครงหลังคาเหล็ก', { disc: 'rafter', ghost: 0.1 }) + `<div style="width:80mm"><h4>รายการเหล็ก (สุทธิ)</h4>${table(['ส่วน', 'ยาวรวม (ม.)', 'น้ำหนัก (กก.)'], Object.entries(STEEL).map(([k, s]) => [s.name, (Q.steel[k] / s.kg).toFixed(1), Q.steel[k].toFixed(0)]))}<ul>${notes.rafter}</ul></div>`);
 
   }
   // ---------- ไฟฟ้า ----------
   const used = Object.entries(Q.dev);
   if (has('elec')) {
   add('E-01', 'สัญลักษณ์ รายการประกอบ และไดอะแกรมไฟฟ้า', '-', `<div class="cols"><div class="col">${fig(C.custom ? 'ไดอะแกรมไฟฟ้า' : 'ไดอะแกรมไฟฟ้า (EE-02)', 0, singleLine(C), '')}<h4>ตารางวงจรย่อย</h4>${table(['วงจร', 'โหลด', 'เบรกเกอร์', 'สาย/ท่อ'], CIRCUITS)}</div><div style="width:118mm"><h4>สัญลักษณ์และจำนวน</h4>${table(['', 'รายการ', 'จำนวน'], used.map(([t, n]) => [symSVG(t, m.houseId), DEVICES[t].name, `${n} ${DEVICES[t].unit}`]))}<h4>รายการประกอบ</h4><ul>${notes.elec}</ul></div></div>`, { top: true });
-  add('E-02', 'ผังไฟฟ้าแสงสว่าง', '1:100', planFig(m, 'ผังไฟฟ้าแสงสว่าง', { disc: 'light', roof: false, dims: true }) + `<div style="width:92mm">${fig('แนวเดินสายในโมเดล', 0, `<img src="${imgs.eImg}" style="width:92mm">`, 'เดินเหนือฝ้า')}<p>โหลดแสงสว่างติดตั้ง ${m.elec.devices.reduce((a, d) => a + (DEVICES[d.t].w || 0), 0)} วัตต์ (วงจร ${C.lightCkt})<br>ตัวอักษรข้างโคม = รหัสสวิตช์ที่ควบคุม</p></div>`);
-  add('E-03', C.noHvac ? 'ผังเต้ารับไฟฟ้า' : 'ผังเต้ารับ ทีวี และคอมพิวเตอร์', '1:100', planFig(m, C.noHvac ? 'ผังเต้ารับไฟฟ้า' : 'ผังเต้ารับไฟฟ้า ทีวี LAN', { disc: 'power', roof: false }) + `<div style="width:92mm"><h4>ตำแหน่งอุปกรณ์ (เมตร จากกริด ${GX(m)[0].id}/${GY(m)[0].id})</h4>${table(['รหัส', 'ชนิด', 'x', 'y', 'ระดับ', 'วงจร'], m.elec.devices.filter((d) => DEVICES[d.t].sys !== 'light').map((d) => { const [x, y] = pt(m, d.at); return [d.id, DEVICES[d.t].name.split(' ')[0], fmt(x), fmt(y), '+' + fmt(deviceHeight(m, d)), d.ckt || '-']; }))}<p>${notes.power}</p></div>`);
+  for (const [v, f] of V) add(fno('E-02', f), fs('ผังไฟฟ้าแสงสว่าง', f), '1:100', planFig(v, fs('ผังไฟฟ้าแสงสว่าง', f), { disc: 'light', roof: false, dims: true }) + `<div style="width:92mm">${fig('แนวเดินสายในโมเดล', 0, `<img src="${imgs.eImg}" style="width:92mm">`, 'เดินเหนือฝ้า')}<p>โหลดแสงสว่างติดตั้ง ${m.elec.devices.reduce((a, d) => a + (DEVICES[d.t].w || 0), 0)} วัตต์ (วงจร ${C.lightCkt})<br>ตัวอักษรข้างโคม = รหัสสวิตช์ที่ควบคุม</p></div>`);
+  for (const [v, f] of V) add(fno('E-03', f), fs(C.noHvac || C.custom ? 'ผังเต้ารับไฟฟ้า' : 'ผังเต้ารับ ทีวี และคอมพิวเตอร์', f), '1:100', planFig(v, fs(C.noHvac || C.custom ? 'ผังเต้ารับไฟฟ้า' : 'ผังเต้ารับไฟฟ้า ทีวี LAN', f), { disc: 'power', roof: false }) + `<div style="width:92mm"><h4>ตำแหน่งอุปกรณ์ (เมตร จากกริด ${GX(m)[0].id}/${GY(m)[0].id})</h4>${table(['รหัส', 'ชนิด', 'x', 'y', 'ระดับ', 'วงจร'], v.elec.devices.filter((d) => DEVICES[d.t].sys !== 'light').map((d) => { const [x, y] = pt(m, d.at); return [d.id, DEVICES[d.t].name.split(' ')[0], fmt(x), fmt(y), '+' + fmt(deviceHeight(m, d)), d.ckt || '-']; }))}<p>${notes.power}</p></div>`);
   }
   // ---------- สุขาภิบาล ----------
   if (has('san')) {
-  add('SN-01', 'แปลนระบบสุขาภิบาล', '1:100', planFig(m, 'แปลนระบบสุขาภิบาล', { disc: 'san', roof: false, dims: false }) + `<div style="width:88mm">${fig('แนวท่อในโมเดล', 0, `<img src="${imgs.sImg}" style="width:86mm">`, '')}<h4>ความยาวท่อในแปลน (ไม่รวมแนวดิ่ง)</h4>${table(['ท่อ', 'ยาว (ม.)'], Object.entries(Q.pipes).map(([k, v]) => [k, v.toFixed(1)]))}</div>`);
-  add('SN-02', 'แบบขยายระบบสุขาภิบาลห้องน้ำ', '1:25', (() => {
-    const baths = m.rooms.filter((r) => r.name.includes('ห้องน้ำ')).slice(0, m.raised ? 2 : 1), figs = (baths.length ? baths : [null]).map((b) => {
+  for (const [v, f] of V) add(fno('SN-01', f), fs('แปลนระบบสุขาภิบาล', f), '1:100', planFig(v, fs('แปลนระบบสุขาภิบาล', f), { disc: 'san', roof: false, dims: false }) + `<div style="width:88mm">${fig('แนวท่อในโมเดล', 0, `<img src="${imgs.sImg}" style="width:86mm">`, '')}<h4>ความยาวท่อในแปลน (ไม่รวมแนวดิ่ง)</h4>${table(['ท่อ', 'ยาว (ม.)'], Object.entries(Q.pipes).map(([k, v]) => [k, v.toFixed(1)]))}</div>`);
+  const BS = many ? 35 : 25;
+  add('SN-02', 'แบบขยายระบบสุขาภิบาลห้องน้ำ', `1:${BS}`, (() => {
+    const baths = m.rooms.filter((r) => r.name.includes('ห้องน้ำ')).slice(0, many ? 3 : m.raised ? 2 : 1), figs = (baths.length ? baths : [null]).map((b) => {
     const p = b ? b.poly.map((q) => pt(m, q)) : [[6.5, 6.5], [12, 9.1]], xs = p.map((q) => q[0]), ys = p.map((q) => q[1]);
-    const f = { x0: Math.min(...xs) - 0.4, x1: Math.max(...xs) + (m.raised ? 0.4 : 2.0), y0: Math.min(...ys) - 0.4, y1: Math.max(...ys) + 0.45 };
-    return fig(baths.length > 1 ? `แปลนระบบสุขาภิบาล${esc(b.name)}` : 'แปลนระบบสุขาภิบาลห้องน้ำ', 25, svg(planMarkup(m, { disc: 'san', roof: false, dims: false, ghost: 0.4 }).markup, f, 25));
+    const f = { x0: Math.min(...xs) - 0.4, x1: Math.max(...xs) + (m.raised || many ? 0.4 : 2.0), y0: Math.min(...ys) - 0.4, y1: Math.max(...ys) + 0.45 };
+    return fig(baths.length > 1 ? `แปลนระบบสุขาภิบาล${esc(b.name)}` : 'แปลนระบบสุขาภิบาลห้องน้ำ', BS, svg(planMarkup(V.find(([, f]) => f === (b?.f || 1))[0], { disc: 'san', roof: false, dims: false, ghost: 0.4 }).markup, f, BS));
     });
     const E = m.sanitary.equipment.filter((e, i, a) => a.findIndex((x) => x.name === e.name) === i).map((e) => [esc(e.name), m.sanitary.equipment.filter((x) => x.name === e.name).length]);
     return (figs.length > 1 ? `<div class="cols" style="justify-content:center;gap:15mm">${figs.join('')}</div>` : figs[0]) + `<div class="cols"><div class="col">${C.custom ? '<h4>รายการประกอบแบบสุขาภิบาล</h4>' : `<h4>ขนาดท่อย่อยที่ต่อเข้าสุขภัณฑ์ (นิ้ว)</h4>${table(['สุขภัณฑ์', 'CW', 'S', 'V', 'W'], notes.fixtures)}`}${C.custom ? `<ul>${notes.san}</ul>` : ''}<h4>สัญลักษณ์ท่อ</h4><p>${Object.entries(PIPES).map(([k, v]) => `<b style="color:${v.color}">${k}</b> ${v.name}`).join(' · ')}</p><p class="bad">${notes.sanAsk}</p></div><div class="col"><h4>อุปกรณ์</h4>${table(['รายการ', 'จำนวน'], E)}</div></div>`;
   })());
   }
-  if (!C.noHvac) add('M-01', 'ระบบปรับอากาศและระบายอากาศ', '1:100', planFig(m, 'แปลนปรับอากาศและระบายอากาศ', { disc: 'hvac', roof: false }) + (C.custom ? `<div style="width:96mm"><h4>เครื่องปรับอากาศ</h4>${table(['ห้อง', 'ขนาด'], m.hvac.units.filter((u) => u.t === 'wall' || u.t === 'cassette').map((u) => [esc(u.name), esc(u.text)]))}<p>พัดลมดูดอากาศ ${m.hvac.units.filter((u) => u.t === 'fan').length} จุด · ${esc((C.CIRCUITS || []).filter((k) => /แอร์/.test(k[1])).map((k) => `${k[1]} ${k[2]}`).join(' · '))}</p></div>` : `<div style="width:96mm"><h4>เครื่องปรับอากาศ (M-01)</h4>${table(['เครื่อง', 'BTU/ชม.', 'ท่อน้ำยา L/S', 'น้ำทิ้ง', 'CB', 'สาย'], [['FCS-1/01 พักผ่อน (4 ทิศทาง)', '36,000', '3/8" / 3/4"', '1"', '40/1', '2-10, G-6'], ['FCW-1/02 นอน 1 (ผนัง)', '15,000', '1/4" / 3/8"', '3/4"', '20/1', '2-2.5, G-2.5'], ['FCW-1/03 นอน 2 (ผนัง)', '18,000', '1/4" / 1/2"', '3/4"', '20/1', '2-2.5, G-2.5']])}<h4>พัดลมระบายอากาศ</h4>${table(['รหัส', 'ชนิด', 'จำนวน', 'ปริมาณลม'], [['EF-1', 'ใบพัดติดผนัง', '1', '520 CFM'], ['CEF-1', 'ฝังฝ้า', '2', '50 CFM'], ['CEF-2', 'ฝังฝ้า', '1', '80 CFM'], ['CEF-3', 'ฝังฝ้า', '1', '230 CFM']])}<p>ไฟฟ้าพัดลมมาจากวงจรแสงสว่างประจำห้อง สาย 2-2.5/G-2.5 ใน EMT Ø1/2"</p></div>`));
+  if (!C.noHvac) for (const [v, f] of V) if (v.hvac.units.length) add(fno('M-01', f), fs('ระบบปรับอากาศและระบายอากาศ', f), '1:100', planFig(v, fs('แปลนปรับอากาศและระบายอากาศ', f), { disc: 'hvac', roof: false }) + (C.custom ? `<div style="width:96mm"><h4>เครื่องปรับอากาศ</h4>${table(['ห้อง', 'ขนาด'], v.hvac.units.filter((u) => u.t === 'wall' || u.t === 'cassette').map((u) => [esc(u.name), esc(u.text)]))}<p>พัดลมดูดอากาศ ${v.hvac.units.filter((u) => u.t === 'fan').length} จุด · ${esc((C.CIRCUITS || []).filter((k) => /แอร์/.test(k[1])).map((k) => `${k[1]} ${k[2]}`).join(' · '))}</p></div>` : `<div style="width:96mm"><h4>เครื่องปรับอากาศ (M-01)</h4>${table(['เครื่อง', 'BTU/ชม.', 'ท่อน้ำยา L/S', 'น้ำทิ้ง', 'CB', 'สาย'], [['FCS-1/01 พักผ่อน (4 ทิศทาง)', '36,000', '3/8" / 3/4"', '1"', '40/1', '2-10, G-6'], ['FCW-1/02 นอน 1 (ผนัง)', '15,000', '1/4" / 3/8"', '3/4"', '20/1', '2-2.5, G-2.5'], ['FCW-1/03 นอน 2 (ผนัง)', '18,000', '1/4" / 1/2"', '3/4"', '20/1', '2-2.5, G-2.5']])}<h4>พัดลมระบายอากาศ</h4>${table(['รหัส', 'ชนิด', 'จำนวน', 'ปริมาณลม'], [['EF-1', 'ใบพัดติดผนัง', '1', '520 CFM'], ['CEF-1', 'ฝังฝ้า', '2', '50 CFM'], ['CEF-2', 'ฝังฝ้า', '1', '80 CFM'], ['CEF-3', 'ฝังฝ้า', '1', '230 CFM']])}<p>ไฟฟ้าพัดลมมาจากวงจรแสงสว่างประจำห้อง สาย 2-2.5/G-2.5 ใน EMT Ø1/2"</p></div>`));
   const shopUse = new Map(); for (const g of estimate(m).groups) for (const i of g.items) if (i.product && !shopUse.has(i.slot)) shopUse.set(i.slot, [esc(i.slot.startsWith('op_') ? i.slot.slice(3) : i.name), esc(i.product.name), esc([i.product.shop, i.product.sku].filter(Boolean).join(' '))]);
   const shopList = [...shopUse.values()];
   const pct = (a, b) => (b ? `${((100 * (a - b)) / b).toFixed(0)}%` : '-');

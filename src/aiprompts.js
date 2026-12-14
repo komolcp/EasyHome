@@ -9,7 +9,8 @@ const RULES = `You transcribe Thai house drawings into a compact line format. Ou
 - "..." = text. Keep Thai names as drawn. "|" separates groups. # = comment.
 - Take numbers from dimension text, not from measuring the picture. Check that each dimension chain adds up.
 - Never guess. If unreadable or contradictory, use the best value and add a line:  ? what is uncertain, sheet no.
-- Omit items that are not on the sheets. [x] = optional.`;
+- Omit items that are not on the sheets. [x] = optional.
+- Two storeys: inside EACH block write all ground floor lines first, then the line "FL 2" and the upper floor lines. In =ARCH give the upper floor level once: FL 2 3.75. Wall, opening and room ids must be unique across floors. Both floors use the same grid and origin. One storey house: no FL line.`;
 // ภาพแปลนอย่างเดียว: เทียบสเกลจากประตู และใช้ค่ามาตรฐานเฉพาะความสูงที่แปลนไม่มีทางบอก
 const PLAN_ONLY = `
 IF THE SHEETS ARE ONLY FLOOR PLAN PICTURES:
@@ -18,7 +19,7 @@ IF THE SHEETS ARE ONLY FLOOR PLAN PICTURES:
 - No grid lines drawn: make GX and GY on the centre lines of the main walls, 2.5 to 4.5 m apart. Names 1,2,3 and A,B,C.
 - Heights not shown: floor=0.50 wall=3.30, rooms 0.50 2.70, bathrooms 0.45 2.50, porches 0.45 -, doors 2.00 high, windows sill=0.90 and 1.10 high, bathroom windows 0.60x0.50 sill=1.50. Add:  ? heights are standard values, not from the drawing
 - Close every room with walls where the plan shows walls. Open-plan rooms: separate R lines that touch, no W line between them.
-- More than one storey: transcribe the ground floor only and add:  ? upper floor not transcribed`;
+- Two floor plans = two storeys: FL 2 3.45 unless the sheet gives a level, H wall=6.35 (top of the upper walls)`;
 
 const SPEC = {
   arch: {
@@ -36,6 +37,7 @@ O w1 W1@1.45 D1@3.00:l+    # openings in wall w1: type@coordinate of the opening
 R "ห้องนอน 1" 1.50 2.80 plank 0,0 4,4 [area=16.0]   # room: floor level, ceiling height above floor (- if none), finish plank|porch|wet|tile|vinyl|wood|concrete, 2 opposite corners or a polygon; add "out" for outdoor area
 SB 0.175 5.35,1.65 6.65,2.65 "ชานพัก"     # extra slab: top level, 2 corners
 STAIR x0=5.55 x1=6.45 y=3.90 down=- n=7 going=0.25 top=1.40 bot=0.175   # stair running along y: y = top edge, down = direction it descends, n = risers
+STAIR y0=6.7 y1=7.6 x=8.35 down=- n=10 going=0.25 top=2.35 bot=0.60   # same but running along x: x = top edge. U-shaped stair = 2 STAIR lines + one SB landing with t=0.15
 RL 0.90 4,4 5.5,4 | 6.5,4 12,4            # railings: height, polylines
 N arch wall or ceiling material note in Thai`,
   },
@@ -58,9 +60,9 @@ BT B1 0.15x0.35 RB6@0.15 top=2DB12 bot=2DB16+1DB12 [mid=1DB16x3.00] [over=2DB16x
 SL S1 0.10 RB9@0.25 RB9@0.25 "note"   # slab type, thickness, one bar item per layer/direction. Precast plank floor must be named SP
 MT RAF main 0.05x0.125 6.13 "จันทัน [125x50x20x3.2"   # steel: role tie|post|main|purlin, width x height (m), kg/m
 F F4 1/A 2/A 4,0         # footing type, then every position
-C C1 4.39 1/A 2/A        # column type, top level, positions
+C C1 4.39 1/A 2/A [from=3.75]   # column type, top level, positions; from = level where an upper column starts (smaller upper section = its own CT and line)
 B B2 1.50 0,12 4,12 8,12 | 0,8 4,8 [roof]   # beam type, top level, polylines: each consecutive pair is one span
-S SP 1.50 x 0,8 4,12 | 4,10 6,12   # slab type, top level, span direction x|y|xy, 2 corners per panel
+S SP 1.50 x 0,8 4,12 | 4,10 6,12 [roof]   # slab type, top level, span direction x|y|xy, 2 corners per panel; roof = concrete canopy at roof beam level. Slab on ground: add the word ground in its SL line
 TI PL 4.50 0,-1 0,12     # steel tie/wall beam: type, top level, polyline
 CP CS 4.50 2,0 2,4       # steel king posts standing on that level
 RS raf=RAF@1.00 pur=PUR@1.00 ridge=RG hip=HIP   # roof steel: type@spacing, raf=TYPE@grid if only on grid lines
@@ -89,6 +91,7 @@ N elec electrical note in Thai`,
 Q wc 0.5,6.55 [rot=90]    # type, position(s). rot = degrees counter-clockwise; 0 = tank/back toward +y
 Q septic 7.1,12.85 d=1.0 ["name"]
 # types: wc lav sink sh tap fd fco septic tank pump box(grease trap) mh(manhole) meter
+P S 4" 0.3,7.5 up=3.45 [from=-0.2]   # vertical pipe between floors: one point, top level
 P CW 3/4" -2,-1.5 -2,12.6 4,12.6 | 4,12 7.8,12   # pipe type, size, polylines. CW water, S soil, W waste, K kitchen waste, V vent, R rain, D drain around the house
 DR 200                    # drain slope 1:200
 N san plumbing note in Thai`,

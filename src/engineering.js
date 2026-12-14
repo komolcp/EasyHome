@@ -1,6 +1,6 @@
 // โครงสร้าง งานระบบ และการตรวจสอบ
 // ค่าทั้งหมดอ่านจากแบบต้นฉบับ (ระบุเลขแผ่นไว้) จุดที่ต้นฉบับไม่ระบุค่าจะมีคำว่า "อ่านจากรูป" หรือ "สมมติ"
-import { rx, ry, pt, rectOf, rectPts, wallInfo, polyArea, inPoly, fmt, roofCovers, roofArea as planeArea, wallTop, OUTDOOR } from './model.js';
+import { rx, ry, pt, rectOf, rectPts, wallInfo, polyArea, inPoly, fmt, roofCovers, roofArea as planeArea, wallTop, levelOf, storeys, OUTDOOR } from './model.js';
 import { cat, defaultHouse } from './catalog.js';
 
 // พิกัดของโครงสร้างและงานระบบที่ต้องเลื่อนตามกริด
@@ -20,16 +20,17 @@ export function systemRefs(m) {
   return out;
 }
 
-const ceilingAt = (m, x, y) => {
-  const r = m.rooms.find((r) => inPoly(x, y, r.poly.map((p) => pt(m, p))));
-  return (m.raised ? r?.level ?? m.floorLevel : m.floorLevel) + (r?.ceiling ?? 2.7);
+const ceilingAt = (m, x, y, f = 1) => {
+  const r = m.rooms.find((r) => (m.storey || (r.f || 1) === f) && inPoly(x, y, r.poly.map((p) => pt(m, p)))), l = m.storey ? m.floorLevel : levelOf(m, f);
+  return (m.raised || f > 1 ? r?.level ?? l : l) + (r?.ceiling ?? 2.7);
 };
 export function deviceHeight(m, d) {
-  if (d.h !== undefined) return m.floorLevel + d.h;
+  const L = m.storey ? m.floorLevel : levelOf(m, d.f);
+  if (d.h !== undefined) return L + d.h;
   const [x, y] = pt(m, d.at);
-  if (d.t === 'down' || d.t === 'batten') return ceilingAt(m, x, y);
-  const H = cat(m).DEVICES[d.t]?.h; if (H !== undefined) return m.floorLevel + H;
-  return m.floorLevel + ({ wall: 2.3, sw: 0.9, photo: 2.5, cu: 1.65, rb: 1.7, outlet: 0.45, wp: 1.3, rj: 0.45, tv: 0.9, tvbox: 2.2, wh: 2.2 }[d.t] ?? 0.45);
+  if (d.t === 'down' || d.t === 'batten') return ceilingAt(m, x, y, d.f);
+  const H = cat(m).DEVICES[d.t]?.h; if (H !== undefined) return L + H;
+  return L + ({ wall: 2.3, sw: 0.9, photo: 2.5, cu: 1.65, rb: 1.7, outlet: 0.45, wp: 1.3, rj: 0.45, tv: 0.9, tvbox: 2.2, wh: 2.2 }[d.t] ?? 0.45);
 }
 
 // โครงเหล็กหลังคาแต่ละท่อน: {type, a:[x,y,h], b:[x,y,h]} (h = ระดับกึ่งกลางหน้าตัด) คำนวณตามแบบของบ้านแต่ละหลัง
@@ -60,7 +61,7 @@ export function quantities(m) {
   by.footing.form = form; el = 'column';
   for (const p of s.posts) {
     const C = COLUMNS[p.type]; if (!C) continue;
-    const L = p.top - FOOTING_BOTTOM - 0.25;
+    const L = p.base !== undefined ? p.top - p.base : p.top - FOOTING_BOTTOM - 0.25;
     V.column += C.b * C.h * L; form += 2 * (C.b + C.h) * L;
     bar(C.bars[1], C.bars[0] * (L + 0.7)); bar(C.stir[0], Math.ceil(L / C.stir[1]) * (2 * (C.b + C.h) - 0.05));
   }
@@ -79,7 +80,7 @@ export function quantities(m) {
   for (const p of s.panels) {
     const r = rectOf(m, p), A = (r.x1 - r.x0) * (r.y1 - r.y0), T = SLABS[p.type];
     if (p.type === 'SP') { plank += A; V.slab += A * 0.05; continue; } // เหล็กทับหน้า: ปร.4 ใช้ WIRE MESH แยกรายการ จึงไม่รวมใน RB6
-    V.slab += A * T.t; if (p.type !== 'SG') form += A; // พื้นวางบนดินไม่ใช้ไม้แบบท้องพื้น
+    V.slab += A * T.t; if (p.type !== 'SG' && !T.ground) form += A; // พื้นวางบนดินไม่ใช้ไม้แบบท้องพื้น
     for (const [d, sp] of T.bars) bar(d, (A / sp) * 1.1);
   }
   by.slab.form = form - f2;
@@ -89,7 +90,7 @@ export function quantities(m) {
   const pipes = {};
   for (const p of m.sanitary.pipes) {
     const q = p.pts.map((x) => pt(m, x)), key = `${p.t} ${p.size.replace(' BY-PASS', '')}`;
-    let L = 0; for (let i = 1; i < q.length; i++) L += Math.hypot(q[i][0] - q[i - 1][0], q[i][1] - q[i - 1][1]);
+    let L = p.riser ? p.riser[1] - p.riser[0] : 0; for (let i = 1; i < q.length; i++) L += Math.hypot(q[i][0] - q[i - 1][0], q[i][1] - q[i - 1][1]);
     pipes[key] = (pipes[key] || 0) + L;
   }
   const dev = {};
@@ -97,7 +98,7 @@ export function quantities(m) {
   const ops = {};
   for (const o of m.openings) { const k = `${o.tag}|${fmt(o.w)}×${fmt(o.h)}`; (ops[k] ||= { tag: o.tag, o, n: 0 }).n++; }
   let wallArea = 0; const wallFin = {};
-  for (const w of m.walls) { const I = wallInfo(m, w), a = I.L * (w.base ? 1.4 : 3.0) - m.openings.filter((o) => o.wall === w.id).reduce((s0, o) => s0 + o.w * o.h, 0); wallArea += a; wallFin[w.fin || 'brick'] = (wallFin[w.fin || 'brick'] || 0) + a; }
+  for (const w of m.walls) { const I = wallInfo(m, w), a = I.L * (w.base ? 1.4 : w.top > (m.upper?.[0]?.level ?? Infinity) ? w.top - m.floorLevel : 3.0) - m.openings.filter((o) => o.wall === w.id).reduce((s0, o) => s0 + o.w * o.h, 0); wallArea += a; wallFin[w.fin || 'brick'] = (wallFin[w.fin || 'brick'] || 0) + a; }
   return { piles, concrete: V.footing + V.column + V.beam + V.slab, V, by, form, rebar: steel, plank, steel: st, roofArea, pipes, dev, ops: Object.values(ops), wallArea, wallFin };
 }
 
@@ -183,7 +184,7 @@ export function permitChecks(m) {
   let cov = 0;
   const rs = m.porchFrames.map((r) => rectOf(m, r)), open = m.rooms.filter((r) => m.raised && OUTDOOR.test(r.name)).map((r) => r.poly.map((p) => pt(m, p)));
   for (let x = S.x0 + 0.05; x < S.x1; x += 0.1) for (let y = S.y0 + 0.05; y < S.y1; y += 0.1) if (m.roofs.some((r) => roofCovers(m, r, x, y)) || rs.some((r) => x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1) || open.some((p) => inPoly(x, y, p, 0))) cov += 0.01;
-  const area = m.rooms.reduce((a, r) => a + polyArea(r.poly.map((p) => pt(m, p))), 0);
+  const area = Math.max(...storeys(m).map((f) => m.rooms.filter((r) => (r.f || 1) === f).reduce((a, r) => a + polyArea(r.poly.map((p) => pt(m, p))), 0)));
   add('ที่ว่างปราศจากสิ่งปกคลุม', '≥ 30% ของพื้นที่ชั้นที่มากที่สุด', `${(land - cov).toFixed(1)} ตร.ม. (${((100 * (land - cov)) / area).toFixed(0)}%)`, land - cov >= 0.3 * area, 'หลักเกณฑ์ผังบริเวณ ข้อ 4');
   const mh = m.sanitary.pipes.filter((p) => p.t === 'D').flatMap((p) => { const q = p.pts.map((x) => pt(m, x)); return q.slice(1).map((b, i) => Math.hypot(b[0] - q[i][0], b[1] - q[i][1])); });
   if (mh.length) add('ระยะบ่อพักท่อระบายน้ำ', '≤ 12 ม.', `มากสุด ${fmt(Math.max(...mh))} ม.`, Math.max(...mh) <= 12.005, 'หลักเกณฑ์ผังบริเวณ ข้อ 3');
@@ -198,7 +199,7 @@ export function permitChecks(m) {
     if (!/นอน|พัก|ทาน|ครัว|น้ำ/.test(r.name)) continue;
     const p = r.poly.map((q) => pt(m, q)), A = polyArea(p); let a = 0;
     for (const o of m.openings) {
-      const w = m.walls.find((x) => x.id === o.wall); if (!w || w.kind !== 'ext') continue;
+      const w = m.walls.find((x) => x.id === o.wall); if (!w || w.kind !== 'ext' || (w.f || 1) !== (r.f || 1)) continue;
       const I = wallInfo(m, w), u = o.at + o.w / 2;
       const hit = [0.3, -0.3].some((n) => inPoly(I.ax + I.ux * u + I.nx * n, I.ay + I.uy * u + I.ny * n, p, 0));
       // ช่องบล็อก/เกล็ดระบายอากาศนับครึ่งหนึ่งของพื้นที่ และไม่นับช่องที่อยู่เหนือฝ้า
