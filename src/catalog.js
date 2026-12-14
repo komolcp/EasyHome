@@ -2,6 +2,7 @@
 import { araya1 } from './houses/araya1.js';
 import { thai5 } from './houses/thai5.js';
 import { parseHouse } from './importer.js';
+import { cleanProducts } from './products.js';
 
 export const HOUSES = { araya1, thai5 };
 // ตารางของบ้านที่โมเดลนี้มาจาก (ไฟล์รุ่นเก่าที่ไม่มี houseId คือบ้านอารยสถาปัตย์ 1)
@@ -30,6 +31,7 @@ export function normalize(m) {
   // ไฟล์รุ่นแรกไม่มีโครงสร้างและงานระบบ: เติมของแบบต้นฉบับ (ผูกกับกริดชื่อเดียวกัน)
   const d = defaultHouse(m.houseId);
   for (const k of ['structure', 'elec', 'sanitary', 'hvac', 'site', 'project']) if (!m[k]) m[k] = d[k];
+  if (m.products) m.products = cleanProducts(m.products);
   m.format = 'home_project/2';
   return m;
 }

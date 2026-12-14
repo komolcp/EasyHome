@@ -18,7 +18,7 @@
 </head>
 <body>
   <header>
-    <div class="brand">ถอดแบบบ้าน 3 มิติ <select id="house" title="เลือกแบบบ้าน งานที่แก้ของแต่ละหลังเก็บแยกกัน"></select><span id="docName"></span></div>
+    <div class="brand">ถอดแบบบ้าน 3 มิติ <select id="house" title="เลือกแบบบ้าน งานที่แก้ของแต่ละหลังเก็บแยกกัน"></select><button id="delHouse" title="ลบแบบที่นำเข้า ต้องพิมพ์ยืนยันก่อน">ลบแบบ</button><span id="docName"></span></div>
     <div class="actions">
       <button id="undo" title="Ctrl+Z">↶ เลิกทำ</button>
       <button id="redo" title="Ctrl+Y">↷ ทำซ้ำ</button>
@@ -30,6 +30,7 @@
       <input type="file" id="fileIn" accept=".json,application/json" hidden>
       <span class="sep"></span>
       <button id="check" title="ตรวจความผิดพลาดของแบบ">ตรวจแบบ <span id="checkN" class="badge"></span></button>
+      <button id="pickMat" class="primary" title="เลือกสินค้าจริงจากร้าน ให้ภาพ 3 มิติและราคาตรงกับของที่ใช้">เลือกวัสดุจริง</button>
       <span class="lbl">ส่งแบบกลับ:</span>
       <button id="exSet" class="primary" title="พิมพ์หรือบันทึกเป็น PDF ขนาด A3">ชุดแบบก่อสร้าง A3</button>
       <button id="exPDF">แปลนแผ่นเดียว</button>
@@ -100,6 +101,8 @@
   </main>
   <dialog id="imp"></dialog>
   <dialog id="cost"></dialog>
+  <dialog id="mat"></dialog>
+  <dialog id="del"></dialog>
   <div id="toast" popover="manual"></div>
   <script type="module" src="src/app.js"></script>
 </body>

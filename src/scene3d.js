@@ -5,6 +5,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { pt, wallInfo, wallTop, wallBase, roofUnderside, roofPolys, rectOf, rectPts, groundAt, inPoly, onWall as onWallPt, rampHeight, stairTreads, OUTDOOR } from './model.js';
 import { cat } from './catalog.js';
+import { SLOT_MAT } from './products.js';
 import { sunVector } from './sun.js';
 import { buildSystems, buildLamps } from './systems3d.js';
 
@@ -161,6 +162,15 @@ export class House3D {
       mt.clippingPlanes = clip;
       mt.needsUpdate = true;
     }
+    // สีของสินค้าจริงที่เลือก (ไม่ได้เลือก = สีตั้งต้น)
+    const paint = (mt, p) => { mt.userData.base ??= mt.color.getHex(); p?.color ? mt.color.set(p.color) : mt.color.setHex(mt.userData.base); };
+    const P = m.products || {}, byMat = {}; for (const [s, k] of Object.entries(SLOT_MAT)) if (P[s]) byMat[k] = P[s];
+    for (const k of new Set(Object.values(SLOT_MAT))) paint(M[k], byMat[k]);
+    for (const [k, mt] of Object.entries(M.floor)) paint(mt, P[`fl_${k}`]);
+    const shopMat = {}, opMat = (o, base) => { // ประตูหน้าต่างแยกสีตามรหัส
+      const c = P[`op_${o.tag}`]?.color; if (!c) return base;
+      return (shopMat[`${o.tag}|${base.uuid}`] ||= (() => { const x = base.clone(); x.color.set(c); x.clippingPlanes = clip; this.tmpMats.push(x); return x; })());
+    };
     const isSel = (kind, id) => sel && sel.kind === kind && sel.id === id;
     const hi = (base) => {
       const c = base.clone();
@@ -267,8 +277,8 @@ export class House3D {
       const grp = new THREE.Group();
       const sel = isSel('opening', o.id);
       const woody = o.wood || o.kind === 'door' || (o.kind === 'slide' && !o.glass);
-      const fb = o.pvc ? M.pvc : o.kind === 'vent' && !o.louver ? M.block : woody ? M.wood : M.frame, fm = sel ? hi(fb) : fb;
-      const lb = o.pvc ? M.pvc : M.woodLight, leaf = sel ? hi(lb) : lb;
+      const fb = opMat(o, o.pvc ? M.pvc : o.kind === 'vent' && !o.louver ? M.block : woody ? M.wood : M.frame), fm = sel ? hi(fb) : fb;
+      const lb = opMat(o, o.pvc ? M.pvc : M.woodLight), leaf = sel ? hi(lb) : lb;
       const F = 0.05, D = Math.min(w.t, 0.1);
       const box = (sx, sy, sz, x, y, z, mat, shadow = true) => {
         const mesh = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), mat);

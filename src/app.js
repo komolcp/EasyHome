@@ -3,7 +3,9 @@ import {
 } from './model.js';
 import { HOUSES, cat, defaultHouse, normalize, registerCustom, isCustomId } from './catalog.js';
 import { setupImport } from './importui.js';
-import { setupCost } from './costui.js';
+import { setupCost, userCost } from './costui.js';
+import { setupDelete } from './deleteui.js';
+import { setupMaterials } from './matui.js';
 import { allChecks, designReview } from './review.js';
 import { House3D } from './scene3d.js';
 import { Plan2D } from './plan2d.js';
@@ -22,7 +24,8 @@ const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<
 // บ้านที่นำเข้าเอง: เก็บเฉพาะข้อความย่อ
 const CUSTOM = 'home_project.custom';
 const customTexts = () => { try { return JSON.parse(localStorage.getItem(CUSTOM)) || {}; } catch { return {}; } };
-for (const [id, text] of Object.entries(customTexts())) try { registerCustom(id, text); } catch (e) { console.warn('เปิดบ้านนำเข้าไม่ได้', id, e.message); }
+const broken = {}; // บ้านนำเข้าที่ข้อมูลเสีย: ยังลบได้จากหน้าลบแบบ
+for (const [id, text] of Object.entries(customTexts())) try { registerCustom(id, text); } catch (e) { broken[id] = e.message; console.warn('เปิดบ้านนำเข้าไม่ได้', id, e.message); }
 
 const S = { model: null, log: [], sel: null, undo: [], redo: [] };
 function loadHouse(id) {
@@ -423,18 +426,52 @@ const openImport = setupImport({
     openHouse(nid);
     return true;
   },
-  remove(id) {
-    const all = customTexts(); delete all[id];
-    localStorage.setItem(CUSTOM, JSON.stringify(all)); localStorage.removeItem(keyOf(id)); localStorage.removeItem(`home_project.cost.${id}`);
-    delete HOUSES[id];
+  remove: (id) => openDelete(id),
+});
+// ---------------- ลบแบบที่นำเข้า ----------------
+const savedOf = (id) => { try { return JSON.parse(localStorage.getItem(keyOf(id))) || {}; } catch { return {}; } };
+const openDelete = setupDelete({
+  dialog: $('#del'), toast: (t) => toast(t), current: () => S.model.houseId,
+  list: () => Object.entries(customTexts()).map(([id, text]) => ({ id, broken: HOUSES[id] ? '' : broken[id] || 'ข้อมูลไม่ครบ', edits: (id === S.model.houseId ? S.log : savedOf(id).log || []).length, name: HOUSES[id]?.name || String(text).match(/name="([^"]+)"/)?.[1] || `แบบ ${id}` })),
+  backup(ids) {
+    for (const id of ids) {
+      const text = String(customTexts()[id] ?? ''); if (!HOUSES[id]) { EX.download(new Blob([text], { type: 'text/plain;charset=utf-8' }), `${id}.txt`); continue; }
+      const s = id === S.model.houseId ? { model: S.model, log: S.log } : savedOf(id); EX.exportJSON(s.model || defaultHouse(id), s.log || []);
+    }
+  },
+  remove(ids) {
+    const all = customTexts(), now = S.model.houseId; for (const id of ids) delete all[id];
+    localStorage.setItem(CUSTOM, JSON.stringify(all));
+    for (const id of ids) { localStorage.removeItem(keyOf(id)); localStorage.removeItem(`home_project.cost.${id}`); delete HOUSES[id]; delete broken[id]; }
     listHouses();
-    openHouse('araya1');
+    if (ids.includes(now)) openHouse('araya1'); else refresh();
   },
 });
+$('#delHouse').onclick = () => openDelete();
 $('#aiImport').onclick = () => openImport(false);
 $('#aiEdit').onclick = () => openImport(true);
 
-$('#exCost').onclick = setupCost({ dialog: $('#cost'), toast: (t) => toast(t), model: () => S.model });
+// ---------------- เลือกวัสดุจริงจากร้าน ----------------
+const openMaterials = setupMaterials({
+  dialog: $('#mat'), toast: (t) => toast(t), model: () => S.model, user: () => userCost(S.model.houseId),
+  choose(slot, p, name, ids) {
+    const before = state(), all = { ...S.model.products }; if (p) all[slot] = p; else delete all[slot];
+    const u = userCost(S.model.houseId); // ราคาวัสดุที่เคยแก้เองของรายการนี้ ให้ราคาสินค้าใช้แทน
+    if (p && ids.some((id) => u.prices?.[id]?.[0] != null)) { for (const id of ids) if (u.prices[id]) { u.prices[id][0] = null; if (u.prices[id][1] == null) delete u.prices[id]; } localStorage.setItem(`home_project.cost.${S.model.houseId}`, JSON.stringify(u)); }
+    S.model.products = all;
+    commit(p ? `ใช้สินค้าจริงกับ ${name}: ${p.name}` : `เลิกใช้สินค้าจริงกับ ${name}`, before);
+  },
+});
+$('#pickMat').onclick = () => openMaterials();
+// สินค้าที่ส่งมาจากปุ่มเก็บวัสดุบนหน้าเว็บร้าน: แสดงให้ตรวจก่อน ยังไม่เก็บ
+function takeProduct() {
+  if (!location.hash.startsWith('#mat=')) return;
+  const h = location.hash.slice(5); history.replaceState(null, '', location.pathname + location.search);
+  try { if (h.length > 12000) throw 0; const raw = JSON.parse(decodeURIComponent(h)); if (!raw || typeof raw !== 'object') throw 0; openMaterials(raw); } catch { toast('อ่านข้อมูลสินค้าที่ส่งมาไม่ได้'); }
+}
+window.addEventListener('hashchange', takeProduct);
+
+$('#exCost').onclick = setupCost({ dialog: $('#cost'), toast: (t) => toast(t), model: () => S.model, materials: () => openMaterials() });
 $('#check').onclick = () => { for (const k of ['err', 'ask', 'rev', 'chk']) open.add(k); S.sel = null; refresh(); document.querySelector('[data-sec="err"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
 
 let toastTimer;
@@ -562,3 +599,4 @@ if (S.old) toast('เปิดงานที่แก้ไว้จากร�
 window.homeProject = { S, three, plan, openSheetSet, HOUSES }; // สำหรับตรวจสอบใน DevTools
 setTool('select');
 refresh();
+takeProduct();

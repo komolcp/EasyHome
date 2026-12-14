@@ -5,6 +5,7 @@ import { quantities, deviceHeight } from './engineering.js';
 import { PRICES, pipePrice, factorF, FACTOR_F, SOURCES, LINKS, PRICE_DATE } from './costdata.js';
 import { makeXLS } from './xls.js';
 import { allChecks } from './review.js';
+import { unitCost, buyCount, lacks, sizeGap } from './products.js';
 
 const WASTE = { RB6: 1.05, RB9: 1.07, DB10: 1.07, DB12: 1.09, DB16: 1.11, DB20: 1.13, DB25: 1.15 }; // เผื่อทาบ งอปลาย และเศษ
 const r2 = (v) => Math.round(v * 100) / 100;
@@ -18,10 +19,10 @@ export function estimate(m, user = {}) {
   const group = (name) => groups.push(g = { name, items: [] });
   const add = (id, qty, o = {}) => {
     const b = o.price || PRICES[o.key || id]; if (!b || !(qty > 0.004)) return;
-    const k = o.k ?? 1, up = user.prices?.[id], uq = user.qty?.[id], mat = r2(b[2] * k), lab = r2((o.lab ?? b[3]) * k);
+    const k = o.k ?? 1, up = user.prices?.[id], uq = user.qty?.[id], slot = o.slot || id, key = o.key || id, pd = m.products?.[slot], baseMat = r2(b[2] * k), mat = pd ? unitCost(pd) : baseMat, lab = r2((o.lab ?? b[3]) * k);
     g.items.push({
       id, name: o.name || b[0], unit: o.unit || b[1], qty: uq ?? r2(qty), auto: r2(qty), mat: up?.[0] ?? mat, lab: up?.[1] ?? lab,
-      srcM: up?.[0] != null ? 'ผ' : b[4], srcL: up?.[1] != null ? 'ผ' : b[5], note: [o.note, uq != null ? `แก้จำนวนเอง (ถอดได้ ${r2(qty)})` : ''].filter(Boolean).join(' · '),
+      slot, key, product: pd, base: b[2] > 0, baseMat, srcM: up?.[0] != null ? 'ผ' : pd ? 'ร' : b[4], srcL: up?.[1] != null ? 'ผ' : b[5], note: [pd && `ใช้ ${pd.name}`, pd && lacks(pd, key) && `ยังไม่รวม${lacks(pd, key)}`, pd && o.o && sizeGap(pd, o.o), o.note, uq != null ? `แก้จำนวนเอง (ถอดได้ ${r2(qty)})` : ''].filter(Boolean).join(' · '),
     });
   };
   const inside = m.rooms.filter((r) => !OUTDOOR.test(r.name)), area = (l) => l.reduce((a, r) => a + polyArea(roomPts(m, r)), 0);
@@ -73,7 +74,7 @@ export function estimate(m, user = {}) {
   const fl = {}; for (const r of m.rooms) fl[r.finish] = (fl[r.finish] || 0) + polyArea(roomPts(m, r));
   for (const [k, a] of Object.entries(fl)) add(`fl_${k}`, a, { key: PRICES[`fl_${k}`] ? `fl_${k}` : 'fl_tile' });
   const ops = {}; for (const o of m.openings) (ops[`${o.tag}|${o.w}|${o.h}`] ||= { o, n: 0 }).n++;
-  for (const { o, n } of Object.values(ops).sort((a, b) => a.o.tag.localeCompare(b.o.tag))) add(`op_${o.tag}_${o.w}x${o.h}`, n, { key: PRICES[o.kind] ? o.kind : 'window', k: o.w * o.h, unit: 'ชุด', name: `${o.tag} ${KIND_LABEL[o.kind]} ${o.w.toFixed(2)}×${o.h.toFixed(2)} ม.`, note: `คิดตามพื้นที่ ${r2(o.w * o.h)} ตร.ม./ชุด` });
+  for (const { o, n } of Object.values(ops).sort((a, b) => a.o.tag.localeCompare(b.o.tag))) add(`op_${o.tag}_${o.w}x${o.h}`, n, { o, slot: `op_${o.tag}`, key: PRICES[o.kind] ? o.kind : 'window', k: o.w * o.h, unit: 'ชุด', name: `${o.tag} ${KIND_LABEL[o.kind]} ${o.w.toFixed(2)}×${o.h.toFixed(2)} ม.`, note: `คิดตามพื้นที่ ${r2(o.w * o.h)} ตร.ม./ชุด` });
   add('tread', (m.stairs || []).reduce((a, s) => a + s.n - 1, 0));
   add('rail', m.railings.reduce((a, t) => a + runLen(m, t.pts), 0));
   add('paintIn', Math.max(0, W.in - tile) + ceil, { note: 'ผนังภายในและฝ้า หักส่วนกรุกระเบื้อง' }); add('paintOut', W.out);
@@ -144,9 +145,14 @@ export function costXLS(m, user) {
   s3.push([], [null, tx('ตรวจด้วยเกณฑ์เบื้องต้นจากข้อมูลในโมเดล ไม่แทนการคำนวณและการตรวจของวิศวกรหรือสถาปนิก', 'note')]);
   // ที่มาราคา
   const s4 = [...top('ที่มาของราคาและ Factor F'), ['รหัส', 'ที่มา'].map((h) => tx(h, 'head')), ...Object.entries(SOURCES).map(([k, v]) => [tx(k, 'center'), tx(v)]), [], [null, tx('อ่านข้อมูลผ่านเว็บโยธาไทย ควรตรวจกับประกาศต้นฉบับก่อนใช้ในงานราชการ', 'note')], ...LINKS.map((l) => [null, l]), [], [null, tx('ค่างานต้นทุน (ล้านบาท)', 'head'), tx('Factor F', 'head')], ...FACTOR_F.map(([a, b], i) => [null, tx(`${i ? '' : 'ไม่เกิน '}${a}`, 'center'), num(b, 'f4')])];
+  // สินค้าที่เลือกจากร้าน
+  const R = E.groups.flatMap((g) => g.items.filter((i) => i.product)), s6 = [...top('รายการสินค้าที่เลือกจากร้าน').slice(0, 3), [tx('ราคาหน้าร้านรวม VAT ณ วันที่เก็บข้อมูล ตรวจราคาและสต็อกกับร้านก่อนซื้อ ค่าขนส่งไม่รวม', 'note')], ['ลำดับ', 'ใช้กับงาน', 'สินค้า', 'รหัสสินค้า', 'ร้าน', 'จำนวนซื้อ', 'หน่วย', 'ราคา/หน่วย', 'รวม (บาท)', 'ราคา ณ วันที่', 'ยังไม่รวม / ต้องตรวจ', 'ลิงก์'].map((h) => tx(h, 'head'))];
+  R.forEach((i, n) => { const p = i.product, r = s6.length + 1; s6.push([tx(n + 1, 'center'), tx(i.name), tx(p.name), tx(p.sku), tx(p.shop), num(buyCount(p, i.qty), 'input'), tx(p.unit, 'center'), num(p.price, 'input'), { f: `ROUND(F${r}*H${r},2)`, s: 'num' }, tx(p.date, 'center'), tx([lacks(p, i.key), p.est && 'ปริมาณใช้เป็นค่าประมาณ', i.note.match(/ขนาดสินค้า[^·]*/)?.[0].trim()].filter(Boolean).join(' · ')), tx(p.url)]); });
+  if (R.length) s6.push([...gap(1, 'total'), tx('รวมราคาสินค้า รวม VAT', 'total'), ...gap(6, 'total'), { f: `SUM(I6:I${s6.length})`, s: 'totalnum' }, ...gap(3, 'total')]);
   const blob = makeXLS([
     { name: 'ปร.5', cols: [8, 44, 22, 22, 62], rows: s5, freeze: 5, landscape: true, heights: { [n0]: 24, [n0 + 1]: 42, [n0 + 2]: 24 }, merges: [[0, 0, 0, 4], ...notes.map((_, i) => [n0 + i, 1, n0 + i, 4])] },
     { name: D, cols: [8, 46, 11, 9, 13, 15, 14, 15, 16, 50], rows, freeze: 5, landscape: true, merges: [[0, 0, 0, 9]] },
+    ...(R.length ? [{ name: 'สินค้าที่เลือก', cols: [8, 40, 60, 18, 16, 11, 10, 13, 15, 14, 44, 60], rows: s6, freeze: 5, landscape: true, merges: [[0, 0, 0, 11]] }] : []),
     { name: 'ตรวจแบบ', cols: [8, 22, 14, 110], rows: s3, freeze: 5, landscape: true, merges: [[0, 0, 0, 3]] },
     { name: 'ที่มาราคา', cols: [10, 80, 14], rows: s4, landscape: true, merges: [[0, 0, 0, 2]] },
   ]);

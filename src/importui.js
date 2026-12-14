@@ -8,7 +8,7 @@ import { MODELS, PROVIDERS, guessCost, readPDF, friendly } from './airead.js';
 const DRAFT = 'home_project.importDraft';
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
-// build(text, id) = สร้างหรืออัปเดตบ้าน · remove(id) = ลบบ้านที่นำเข้า
+// build(text, id) = สร้างหรืออัปเดตบ้าน · remove(id) = เปิดหน้าลบบ้าน
 export function setupImport({ dialog, toast, current, build, remove }) {
   dialog.innerHTML = `<div class="imp-head"><b id="impTitle"></b><button data-x="close" title="ปิด">✕</button></div>
   <div class="imp-body">
@@ -135,7 +135,7 @@ export function setupImport({ dialog, toast, current, build, remove }) {
     if (x === 'sample') { const r = await fetch('samples/thai5.txt'); r.ok ? (setText(await r.text()), tab('data')) : toast('เปิดตัวอย่างไม่ได้'); }
     if (x === 'open') $('#impFile').click();
     if (x === 'save') download(new Blob([ta.value], { type: 'text/plain;charset=utf-8' }), `${(res?.model.name || 'house').replace(/[\\/:*?"<>|\s]+/g, '_')}.txt`);
-    if (x === 'del' && confirm(`ลบ ${current().name} พร้อมงานที่แก้ไว้ทั้งหมด? ย้อนกลับไม่ได้`)) { remove(editing); dialog.close(); }
+    if (x === 'del') { close(); if (!dialog.open) remove(editing); }
     if (x === 'build') {
       if (job) { toast('รอ AI อ่านให้จบ หรือกดหยุดก่อน'); return; }
       run(true); if (!res || res.fatal) return;

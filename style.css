@@ -152,3 +152,20 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: 1.1fr 1fr 3
 .pg-view { padding: 8px; } .pg-view img { display: block; max-width: none; margin-top: 8px; } .pg-vbar { position: sticky; left: 0; top: 0; }
 .imp-ways label { white-space: nowrap; } .imp-side .row { margin-top: 4px; align-items: center; } .imp-part .col { display: flex; flex-direction: column; gap: 4px; } .imp-part input { width: 130px; padding: 1px 6px; border: 1px solid #c9d1da; border-radius: 5px; }
 @media (max-width: 800px) { .pg-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); } .pg-img { height: 110px; } }
+
+/* ลบแบบ และเลือกวัสดุจริง */
+#del { width: min(520px, 94vw); padding: 0; border: 0; border-radius: 10px; color: inherit; } #del::backdrop, #mat::backdrop { background: rgba(16, 32, 42, .55); }
+#delHouse { margin-left: 4px; font-size: 13px; font-weight: 400; }
+.del-body { padding: 8px 14px; max-height: 66vh; overflow: auto; } .del-list { border: 1px solid #d5dbe1; border-radius: 6px; max-height: 260px; overflow: auto; }
+.del-list label { display: flex; gap: 8px; align-items: flex-start; padding: 7px 10px; border-bottom: 1px solid #edf0f3; cursor: pointer; } .del-list label:last-child { border: 0; } .del-list small { display: block; color: #66737f; } .del-list em { color: #b42318; font-style: normal; }
+.del-warn { color: #8a2a1e; background: #fdeeec; padding: 8px 10px; border-radius: 6px; } .del-word input { width: 130px; padding: 4px 8px; border: 1px solid #c9d1da; border-radius: 6px; }
+button.danger.solid { background: #b42318; border-color: #b42318; color: #fff; }
+#mat { width: min(1120px, 96vw); height: min(860px, 94vh); padding: 0; border: 0; border-radius: 10px; color: inherit; overflow: hidden; } #mat[open] { display: flex; flex-direction: column; }
+.mat-slot { display: flex; gap: 8px; align-items: center; width: 100%; text-align: left; margin: 3px 0; padding: 5px 8px; } .mat-slot span { min-width: 0; } .mat-slot small { display: block; color: #66737f; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .mat-slot u { text-decoration: none; color: #1f6f5c; } .mat-slot.on { background: #e6f0ee; border-color: #1f6f5c; color: inherit; }
+.mat-main { overflow: auto; padding: 10px 16px 16px; min-width: 0; } .mat-main h3 { margin: 4px 0; } .mat-main h4 { margin: 12px 0 4px; } .mat-main .row { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; margin: 6px 0; } .mat-main .f { max-width: 560px; }
+.mat-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; } #matFind { padding: 4px 8px; border: 1px solid #c9d1da; border-radius: 6px; }
+.mat-card { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border: 1px solid #d5dbe1; border-radius: 8px; margin: 6px 0; } .mat-card.on { border-color: #1f6f5c; background: #f1f8f6; } .mat-card > div:nth-child(2) { flex: 1; min-width: 0; overflow-wrap: anywhere; } .mat-card small { display: block; color: #4b5763; } .mat-card small.w { color: #8a5a00; }
+.mat-act { display: flex; gap: 4px; } .mat-act button { white-space: nowrap; } .sw { flex: none; width: 26px; height: 26px; border-radius: 5px; border: 1px solid #c9d1da; background: repeating-linear-gradient(45deg, #fff 0 4px, #e6eaee 4px 8px); }
+.mat-how { margin-top: 14px; padding: 8px 12px; background: #f4f6f8; border-radius: 8px; } .mark { display: inline-block; padding: 3px 12px; border-radius: 6px; background: #1f6f5c; color: #fff; text-decoration: none; cursor: grab; }
+.cost-scroll input.shop { background: #d9f0e6; }
+@media (max-width: 800px) { .mat-card { flex-wrap: wrap; } .mat-card > div:nth-child(2) { flex-basis: 75%; } }
