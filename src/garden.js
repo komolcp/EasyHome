@@ -1,0 +1,98 @@
+// จัดสวนรอบบ้านด้วยพรรณไม้ที่ปลูกทั่วไปในไทย
+// พื้นที่ (ทางเดิน ลานจอดรถ สนามหญ้า แปลงริมรั้ว) คำนวณใหม่จากตัวบ้านทุกครั้ง · ต้นไม้เก็บใน m.garden จึงย้ายและเปลี่ยนพันธุ์ได้
+import { inPoly, storeyView } from './model.js';
+import { context, roomIs } from './autogen.js';
+
+// ราคาวัสดุ/ค่าแรงต่อต้น เป็นราคาประเมินจากร้านต้นไม้ทั่วไป ต้องสืบราคาจริง
+export const PLANTS = {
+  cassia: { name: 'ราชพฤกษ์', sci: 'Cassia fistula', kind: 'tree', h: 7, d: 5.5, gap: 5.5, size: 'สูง 2.5–3 ม.', price: [1800, 350], leaf: 0x4f8a3c, flower: 0xf2c400, note: 'ไม้ประจำชาติ ดอกเหลืองช่วง มี.ค.–พ.ค. ให้ร่มเงา ปลูกห่างตัวบ้าน' },
+  tabebuia: { name: 'ชมพูพันธุ์ทิพย์', sci: 'Tabebuia rosea', kind: 'tree', h: 8, d: 6, gap: 6, size: 'สูง 2.5–3 ม.', price: [1500, 350], leaf: 0x5d8f41, flower: 0xf29ac0, note: 'ดอกชมพูหน้าหนาว ทนแล้ง โตเร็ว' },
+  mango: { name: 'มะม่วง', sci: 'Mangifera indica', kind: 'tree', h: 6, d: 6, gap: 6, size: 'กิ่งตอน สูง 1.5 ม.', price: [450, 250], leaf: 0x2f6b2a, fruit: 0xc9b33a, note: 'ไม้ผล ร่มทึบ ให้ร่มฝั่งตะวันตก' },
+  plumeria: { name: 'ลีลาวดี', sci: 'Plumeria', kind: 'tree', h: 4, d: 4, gap: 3.5, size: 'สูง 1.5–2 ม.', price: [1200, 250], leaf: 0x6aa84f, flower: 0xfff2d6, trunk: 0x8c8172, note: 'ดอกหอม ทนแล้ง ดูแลง่าย ปลูกใกล้ทางเข้าได้' },
+  coconut: { name: 'มะพร้าวน้ำหอม', sci: 'Cocos nucifera', kind: 'palm', h: 6, d: 5, gap: 5, size: 'สูง 1.5 ม.', price: [350, 250], leaf: 0x5f8f3a, note: 'ให้ผล ปลูกห่างหลังคาเพราะทางใบและลูกร่วง' },
+  areca: { name: 'หมากเหลือง', sci: 'Dypsis lutescens', kind: 'clump', h: 3, d: 2.2, gap: 2, size: 'กอ สูง 1.5 ม.', price: [450, 120], leaf: 0x8cab3c, note: 'ปาล์มกอ ใช้บังสายตา แดดรำไร' },
+  ixora: { name: 'เข็มเศรษฐี', sci: 'Ixora', kind: 'shrub', h: 0.8, d: 0.8, gap: 0.6, size: 'ถุง 8 นิ้ว', price: [60, 20], leaf: 0x3f7a35, flower: 0xd8382a, note: 'ดอกแดงทั้งปี ตัดแต่งเป็นพุ่มได้' },
+  bougainvillea: { name: 'เฟื่องฟ้า', sci: 'Bougainvillea', kind: 'shrub', h: 1.5, d: 1.5, gap: 1.3, size: 'กระถาง 10 นิ้ว', price: [180, 30], leaf: 0x4b7f34, flower: 0xc2287c, note: 'ชอบแดดจัด ทนแล้งมาก' },
+  wrightia: { name: 'โมก', sci: 'Wrightia religiosa', kind: 'shrub', h: 1.6, d: 1, gap: 0.9, size: 'สูง 0.8 ม.', price: [120, 25], leaf: 0x4a8a3a, flower: 0xffffff, note: 'ดอกขาวหอม ไม้มงคล' },
+  cordyline: { name: 'หมากผู้หมากเมีย', sci: 'Cordyline fruticosa', kind: 'shrub', h: 1.2, d: 0.6, gap: 0.5, size: 'ถุง 8 นิ้ว', price: [50, 15], leaf: 0x8b1e3f, note: 'ใบแดงม่วง ทนร่ม' },
+  carmona: { name: 'ชาฮกเกี้ยน', sci: 'Carmona retusa', kind: 'hedge', h: 0.9, d: 0.5, gap: 0.4, size: 'ถุง 6 นิ้ว', price: [35, 10], leaf: 0x2e6b2e, note: 'รั้วต้นไม้เตี้ย ตัดแต่งรูปทรงได้' },
+  ficus: { name: 'ไทรเกาหลี', sci: 'Ficus annulata', kind: 'hedge', h: 2, d: 0.6, gap: 0.5, size: 'สูง 1.2 ม.', price: [90, 15], leaf: 0x3d7d32, note: 'รั้วต้นไม้สูง บังสายตาข้างบ้าน' },
+};
+export const ZONES = { walk: ['ทางเดินคอนกรีตรอบบ้าน กว้าง 0.80 ม.', 0xc7c2b8], drive: ['ลานคอนกรีตทางรถเข้าและทางเดินหน้าบ้าน', 0xb9b4aa], lawn: ['สนามหญ้านวลน้อย', 0x7fae55], gravel: ['โรยกรวดแม่น้ำ', 0xd8d2c4], bed: ['แปลงปลูกริมรั้ว ดินผสมและวัสดุคลุมดิน', 0x6b5a45] };
+const STYLE = { lawn: ['cassia', 'mango', 'tabebuia', 'plumeria', 'coconut'], easy: ['plumeria', 'coconut', 'areca', 'plumeria'] };
+const G = 0.25; // ขนาดช่องตาราง
+
+const ground = (m) => storeyView(m.full || m, 1);
+// แบ่งที่ดินเป็นช่องและบอกชนิดพื้นที่ของแต่ละช่อง
+export function zones(m0, style = 'lawn') {
+  const m = ground(m0), c = context(m), S = m.site, nx = Math.max(1, Math.round((S.x1 - S.x0) / G)), ny = Math.max(1, Math.round((S.y1 - S.y0) / G)), cell = new Array(nx * ny).fill('');
+  const at = (i, j) => [S.x0 + (i + 0.5) * G, S.y0 + (j + 0.5) * G], slabs = [...m.slabs, ...m.porchFrames];
+  const built = (x, y, t = 0) => c.at(x, y, t) || slabs.some((s) => { const r = rect(m, s); return x > r.x0 - t && x < r.x1 + t && y > r.y0 - t && y < r.y1 + t; });
+  // ทางรถเข้า: หน้าโรงจอดรถถึงเขตที่ดินด้านหน้า · ทางเดิน: หน้าประตูหรือเฉลียงหน้าบ้านถึงถนน
+  const lanes = c.rooms.filter((k) => roomIs(k.r, 'garage')).map((k) => ({ x0: k.x0, x1: k.x1, y0: S.y0, y1: k.y0 + 0.1 }));
+  const front = c.rooms.filter((k) => k.out && !roomIs(k.r, 'garage') && k.y0 - S.y0 < (c.box.y0 - S.y0) + 0.5).sort((a, b) => a.y0 - b.y0)[0];
+  if (front) { const mx = (front.x0 + front.x1) / 2; lanes.push({ x0: mx - 0.6, x1: mx + 0.6, y0: S.y0, y1: front.y0 + 0.1 }); }
+  const inLane = (x, y) => lanes.some((r) => x > r.x0 && x < r.x1 && y > r.y0 && y < r.y1);
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const [x, y] = at(i, j), edge = Math.min(x - S.x0, S.x1 - x, y - S.y0, S.y1 - y);
+    cell[j * nx + i] = built(x, y) ? 'house' : inLane(x, y) ? 'drive' : built(x, y, 0.8) ? 'walk' : edge < 0.6 ? 'bed' : style === 'easy' ? 'gravel' : 'lawn';
+  }
+  const area = {}; for (const k of cell) area[k] = (area[k] || 0) + G * G;
+  return { S, nx, ny, cell, at, lanes, area, c, kind: (x, y) => { const i = Math.floor((x - S.x0) / G), j = Math.floor((y - S.y0) / G); return i < 0 || j < 0 || i >= nx || j >= ny ? 'out' : cell[j * nx + i]; } };
+}
+const rect = (m, s) => { const p = (r, ax) => (typeof r === 'number' ? r : (m.grids[ax].find((g) => g.id === r.g)?.pos ?? 0) + (r.o || 0)); const x0 = p(s.x0, 'x'), x1 = p(s.x1, 'x'), y0 = p(s.y0, 'y'), y1 = p(s.y1, 'y'); return { x0: Math.min(x0, x1), x1: Math.max(x0, x1), y0: Math.min(y0, y1), y1: Math.max(y0, y1) }; };
+
+// ระยะถึงช่องที่ไม่ใช่พื้นปลูก (บ้าน ทางเดิน ทางรถ) · edge = นับเขตที่ดินด้วย
+function clearance(Z, x, y, lim = 4, edge = true) {
+  let d = edge ? Math.min(x - Z.S.x0, Z.S.x1 - x, y - Z.S.y0, Z.S.y1 - y) : lim;
+  const r = Math.ceil(lim / G), i0 = Math.floor((x - Z.S.x0) / G), j0 = Math.floor((y - Z.S.y0) / G);
+  for (let j = Math.max(0, j0 - r); j <= Math.min(Z.ny - 1, j0 + r); j++) for (let i = Math.max(0, i0 - r); i <= Math.min(Z.nx - 1, i0 + r); i++) {
+    const k = Z.cell[j * Z.nx + i]; if (k === 'lawn' || k === 'gravel' || k === 'bed') continue; const [a, b] = Z.at(i, j); d = Math.min(d, Math.hypot(a - x, b - y) - G / 2);
+  }
+  return d;
+}
+// สร้างผังต้นไม้ใหม่ทั้งหมด
+export function makeGarden(m, style = m.brief?.garden || 'lawn') {
+  const Z = zones(m, style), S = Z.S, plants = [], add = (t, x, y) => plants.push({ id: `p${plants.length + 1}`, t, at: [Math.round(x * 100) / 100, Math.round(y * 100) / 100] }), far = (x, y, d) => plants.every((p) => Math.hypot(p.at[0] - x, p.at[1] - y) >= d);
+  const free = (Z.area.lawn || 0) + (Z.area.gravel || 0);
+  // ไม้ยืนต้น: เลือกจุดที่ห่างตัวบ้านมากที่สุดก่อน ห่างกันตามขนาดทรงพุ่ม
+  const cand = []; for (let j = 0; j < Z.ny; j += 2) for (let i = 0; i < Z.nx; i += 2) { const k = Z.cell[j * Z.nx + i]; if (k === 'lawn' || k === 'gravel') { const [x, y] = Z.at(i, j), e = Math.min(x - S.x0, S.x1 - x, y - S.y0, S.y1 - y); if (e >= 0.7) cand.push([x, y, clearance(Z, x, y, 5, false)]); } }
+  cand.sort((a, b) => b[2] - a[2] || a[1] - b[1] || a[0] - b[0]);
+  const list = STYLE[style] || STYLE.lawn, maxTrees = Math.max(1, Math.min(10, Math.round(free / 16)));
+  for (let n = 0, miss = 0; n < maxTrees && miss < list.length; ) {
+    const t = list[(n + miss) % list.length], P = PLANTS[t], need = Math.max(1.2, P.d * 0.3);
+    const q = cand.find(([x, y, cl]) => cl >= need && far(x, y, P.gap));
+    if (q) { add(t, q[0], q[1]); n++; miss = 0; } else miss++;
+  }
+  // รั้วต้นไม้: ด้านหน้าเตี้ย ด้านข้างและหลังสูง เว้นช่องทางเข้า
+  const line = (t, a, b) => { const P = PLANTS[t], L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.floor(L / P.gap); for (let k = 0; k <= n; k++) { const x = a[0] + ((b[0] - a[0]) * k) / Math.max(1, n), y = a[1] + ((b[1] - a[1]) * k) / Math.max(1, n); if (Z.kind(x, y) === 'bed' && clearance(Z, x, y, 1) > 0.2 && far(x, y, P.gap * 0.9)) add(t, x, y); } };
+  const e = 0.35;
+  line('carmona', [S.x0 + e, S.y0 + e], [S.x1 - e, S.y0 + e]);
+  line('ficus', [S.x0 + e, S.y0 + 1.2], [S.x0 + e, S.y1 - e]); line('ficus', [S.x1 - e, S.y0 + 1.2], [S.x1 - e, S.y1 - e]); line('ficus', [S.x0 + 1, S.y1 - e], [S.x1 - 1, S.y1 - e]);
+  // ไม้พุ่มดอกริมทางเดินด้านหน้าบ้าน
+  const B = Z.c.box, accents = style === 'easy' ? ['bougainvillea', 'cordyline'] : ['ixora', 'bougainvillea', 'wrightia'];
+  let k = 0;
+  for (let x = B.x0; x <= B.x1; x += 1.2) { const y = B.y0 - 1.25; if (Z.kind(x, y) === 'lawn' || Z.kind(x, y) === 'gravel') { const t = accents[k++ % accents.length]; if (far(x, y, 1.1)) add(t, x, y); } }
+  return { style, plants };
+}
+
+// สวนของบ้าน: ที่เก็บไว้ หรือสร้างจากแบบถ้ายังไม่เคยจัด (จำผลไว้จนกว่าแบบจะเปลี่ยน)
+let memo = { key: '', g: null };
+export function gardenOf(m0) {
+  const m = m0.full || m0; if (m.garden) return m.garden;
+  const key = JSON.stringify([m.houseId, m.site, m.rooms, m.walls, m.slabs, m.grids, m.brief?.garden]);
+  if (memo.key !== key) memo = { key, g: makeGarden(m) };
+  return memo.g;
+}
+// สรุปปริมาณสำหรับราคาและตารางพรรณไม้
+export function gardenQty(m) {
+  const g = gardenOf(m), Z = zones(m, g.style), count = {};
+  for (const p of g.plants) count[p.t] = (count[p.t] || 0) + 1;
+  return { g, Z, count, area: Z.area };
+}
+// ต้นไม้ที่ทับตัวบ้านหรือทางเดินหลังแก้แบบ
+export function gardenIssues(m) {
+  const g = gardenOf(m), Z = zones(m, g.style), out = [];
+  for (const p of g.plants) { const P = PLANTS[p.t], k = Z.kind(...p.at); if (!P) continue; if (k === 'house' || k === 'out') out.push([p, `${P.name} ที่ (${p.at.map((v) => v.toFixed(2)).join(', ')}) อยู่${k === 'out' ? 'นอกที่ดิน' : 'ในตัวบ้าน'}`]); else if ((P.kind === 'tree' || P.kind === 'palm') && clearance({ ...Z, cell: Z.cell.map((c) => (c === 'house' ? 'house' : 'lawn')) }, ...p.at, 3, false) < 1.5) out.push([p, `${P.name} ห่างตัวบ้านไม่ถึง 1.50 ม. รากและกิ่งอาจรบกวนบ้าน`]); }
+  return out;
+}

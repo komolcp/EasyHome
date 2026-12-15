@@ -3,6 +3,7 @@
 import { rectOf, wallInfo, roofUnderside, roofPolys, levelOf, storeyView, eachStorey, fmt } from './model.js';
 import { cat } from './catalog.js';
 import { quantities } from './engineering.js';
+import { PLANTS as PL, gardenQty } from './garden.js';
 import { context, frames, shafts, airPlan, zoneOpen, roomIs, autoParts } from './autogen.js';
 
 export const CAT13 = ['การตีผัง', 'ฟุตติ้ง/ฐานราก', 'เสา', 'คานคอดิน', 'พื้น', 'ผนัง งานก่อ-ฉาบ', 'หลังคา', 'ระบบไฟฟ้า', 'ระบบสุขาภิบาล', 'ระบบปรับอากาศ', 'งานตกแต่ง', 'สุขภัณฑ์', 'งานแต่งสวน'];
@@ -53,9 +54,8 @@ export const questionText = (id) => Q.find((x) => x.id === id).text;
 
 // ---------- พื้นที่สวน ----------
 export function landscape(m) {
-  const c = context(m), S = m.site, g = 0.2; let walk = 0, free = 0;
-  for (let x = S.x0 + g / 2; x < S.x1; x += g) for (let y = S.y0 + g / 2; y < S.y1; y += g) { if (c.at(x, y, 0.1)) continue; c.at(x, y, 0.8) ? (walk += g * g) : (free += g * g); }
-  const fence = 2 * (S.x1 - S.x0 + S.y1 - S.y0); return { walk, free, shrub: Math.round(fence * 0.6), tree: Math.max(1, Math.round(free / 60)) };
+  const { count, area } = gardenQty(m), n = (k) => Object.entries(count).filter(([t]) => k.includes(PL[t].kind)).reduce((a, [, v]) => a + v, 0);
+  return { walk: (area.walk || 0) + (area.drive || 0), free: (area.lawn || 0) + (area.gravel || 0), shrub: n(['shrub', 'hedge']), tree: n(['tree', 'palm', 'clump']), count };
 }
 // งานที่อยู่ในกรอบแต่ตารางราคาเดิมไม่มี
 export function extras(m, q) {
@@ -65,12 +65,11 @@ export function extras(m, q) {
   out.push(['fan', fans || f.baths.length]); if (A.wet !== 'none') out.push([A.wet === 'glass' ? 'glass' : 'curb', f.baths.length]);
   const wh = m.elec.devices.filter((d) => d.t === 'wh').length; if (A.power.includes('wh')) out.push(['heater', wh || f.baths.length]); if (A.power.includes('ih')) out.push(['ih', 1]); if (A.power.includes('ev')) out.push(['ev', 1]);
   if (!(m.hvac?.units || []).some((u) => /BTU/.test(u.text || ''))) airPlan(m, A).forEach((u, i) => out.push([`acp_${i + 1}`, 1, 'ขนาดแนะนำ ไม่มีในแบบ', { key: 'ac', name: `เครื่องปรับอากาศ ${u.k.r.name} ${u.btu.toLocaleString('en-US')} BTU/ชม.`, k: Math.max(0.6, u.btu / 18000) }]));
-  out.push(['walk', G.walk, 'กว้าง 0.80 ม. รอบตัวบ้าน'], [A.garden === 'easy' ? 'gravel' : 'lawn', G.free], ['shrub', G.shrub]); if (A.garden === 'lawn') out.push(['tree', G.tree]);
   return out;
 }
 
 // ---------- จัดราคาเป็น 13 หมวด ----------
-const MAP = [[1, /^setout$/], [2, /^(dig|fill|sand|lean|pile)$/], [5, /^(plank|mesh|step)$/], [7, /^(steel_|rust|tileRoof|fibreRoof|metalRoof|tileCap|metalCap|fascia|gutter|foil)/], [6, /^(brick|brick2|siding|plastIn|plastOut|stiff)$/], [12, /^(wc|lav|sink|sh|tap|fd|fan|glass|curb)$/], [10, /^acp?_/], [13, /^(walk|lawn|gravel|shrub|tree)$/], [8, /^(dev_|conduit|cable|ground|heater|ih|ev)/], [9, /^(septic|fco|tank|pump|box|mh|meter|drain|pipe_)/], [11, /^(ceil|wallTile|fl_|op_|tread|rail|paintIn|paintOut)/]];
+const MAP = [[1, /^setout$/], [2, /^(dig|fill|sand|lean|pile)$/], [5, /^(plank|mesh|step)$/], [7, /^(steel_|rust|tileRoof|fibreRoof|metalRoof|tileCap|metalCap|fascia|gutter|foil)/], [6, /^(brick|brick2|siding|plastIn|plastOut|stiff)$/], [12, /^(wc|lav|sink|sh|tap|fd|fan|glass|curb)$/], [10, /^acp?_/], [13, /^(walk|lawn|gravel|shrub|tree|drive|bed|fence)$|^plant_/], [8, /^(dev_|conduit|cable|ground|heater|ih|ev)/], [9, /^(septic|fco|tank|pump|box|mh|meter|drain|pipe_)/], [11, /^(ceil|wallTile|fl_|op_|tread|rail|paintIn|paintOut)/]];
 export function boq13(m, E) {
   const q = quantities(m), f = facts(m), out = CAT13.map((name, i) => ({ no: i + 1, name, items: [], source: sourceOf(f, i + 1) })), r2 = (v) => Math.round(v * 100) / 100;
   const el = [[2, 'footing'], [3, 'column'], [4, 'beam'], [5, 'slab']], part = { conc: (k) => q.V[k], form: (k) => q.by[k].form, nail: (k) => q.by[k].form, wire: (k) => Object.values(q.by[k].steel).reduce((a, b) => a + b, 0) };
@@ -108,7 +107,7 @@ export function specs(m, f = facts(m)) {
     air.length ? air.map((u) => `${u.name} ${u.text}`) : plan.length ? [...plan.map((u) => `${u.k.r.name}${u.n > 1 ? ` เครื่องที่ ${u.i + 1}` : ''}: ${u.btu.toLocaleString()} BTU (ต้องการ ${Math.round(u.need).toLocaleString()} จาก ${u.a.toFixed(1)} ตร.ม.)`), m.brief ? 'เป็นขนาดแนะนำ คิดราคาแล้ว แต่ยังไม่มีตำแหน่งในแบบ' : 'เป็นขนาดแนะนำ ยังไม่อยู่ในแบบและราคา'] : ['ไม่มีห้องนอนหรือห้องรับแขกในแบบ'],
     [...m.rooms.map((r) => `${f.multi ? `ชั้น ${r.f || 1} ` : ''}${r.name}: พื้น ${String(C.FINISHES[r.finish] || r.finish).split(' · ')[0]}${r.ceiling ? ` ฝ้า +${fmt(r.ceiling)} ม.` : ''}`), ...(m.brief ? [`ระดับวัสดุ ${answerText('grade', A.grade)}`] : [])],
     f.baths.length ? [`โถส้วม ${eq('wc')} · อ่างล้างหน้า ${eq('lav')} · ฝักบัว ${eq('sh')} · Floor drain ${eq('fd')}`, ...(m.brief ? [`โซนอาบน้ำ: ${answerText('wet', A.wet)}`] : [])] : ['ไม่มีห้องน้ำในแบบ'],
-    [`ทางเดินรอบบ้าน ${G.walk.toFixed(0)} ตร.ม. · พื้นที่สวน ${G.free.toFixed(0)} ตร.ม.`, `ไม้พุ่มริมรั้ว ${G.shrub} ต้น${m.brief ? ` · ${answerText('garden', A.garden)}` : ''}`],
+    [`ทางเดินรอบบ้าน ${G.walk.toFixed(0)} ตร.ม. · พื้นที่สวน ${G.free.toFixed(0)} ตร.ม.`, `ไม้ยืนต้น ${G.tree} ต้น ไม้พุ่มและรั้วต้นไม้ ${G.shrub} ต้น: ${Object.entries(G.count).map(([t, k]) => `${PL[t].name} ${k}`).join(', ')}${m.brief ? ` · ${answerText('garden', A.garden)}` : ''}`],
   ];
   return CAT13.map((name, i) => ({ no: i + 1, name, source: sourceOf(f, i + 1), lines: L[i] }));
 }

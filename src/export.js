@@ -67,7 +67,7 @@ export function makeDXF(m, log = []) {
   add(0, 'ENDTAB');
   const layers = [['A-WALL', 7, 'CONTINUOUS'], ['A-DOOR', 3, 'CONTINUOUS'], ['A-WIND', 4, 'CONTINUOUS'], ['A-GRID', 1, 'CENTER'], ['A-DIMS', 2, 'CONTINUOUS'],
     ['A-TEXT', 7, 'CONTINUOUS'], ['A-ROOF', 30, 'DASHED'], ['A-COLS', 7, 'CONTINUOUS'], ['A-RAIL', 5, 'CONTINUOUS'], ['A-SLAB', 8, 'CONTINUOUS'],
-    ...Object.entries({ 'S-FNDN': 4, 'S-PILE': 8, 'S-COLS': 7, 'S-BEAM': 3, 'S-SLAB': 8, 'S-STEL': 30, 'S-TEXT': 2, 'E-LITE': 2, 'E-POWR': 1, 'P-WATR': 5, 'P-SANR': 34, 'P-VENT': 6, 'P-STRM': 8, 'P-FIXT': 4, 'M-HVAC': 140, 'C-PROP': 1 }).map(([n, c]) => [n, c, 'CONTINUOUS'])];
+    ...Object.entries({ 'S-FNDN': 4, 'S-PILE': 8, 'S-COLS': 7, 'S-BEAM': 3, 'S-SLAB': 8, 'S-STEL': 30, 'S-TEXT': 2, 'E-LITE': 2, 'E-POWR': 1, 'P-WATR': 5, 'P-SANR': 34, 'P-VENT': 6, 'P-STRM': 8, 'P-FIXT': 4, 'M-HVAC': 140, 'C-PROP': 1, 'L-ZONE': 8, 'L-PLNT': 3, 'L-TEXT': 3 }).map(([n, c]) => [n, c, 'CONTINUOUS'])];
   add(0, 'TABLE', 2, 'LAYER', 70, layers.length);
   for (const [n, c, lt] of layers) add(0, 'LAYER', 2, n, 70, 0, 62, c, 6, lt);
   add(0, 'ENDTAB');
@@ -112,7 +112,7 @@ export function makeDXF(m, log = []) {
   const step = Math.ceil(f.x1 - f.x0 + 6); let col = 0;
   GG.slice(1).forEach((g, i) => { DX = step * ++col; arch(g); text('A-TEXT', [(f.x0 + f.x1) / 2, f.y0 - 0.6], 0.35, `แปลนพื้นชั้น ${V[i + 1][1]}`); DX = 0; });
   const many = V.length > 1, once = { found: 0, roofbeam: V.length - 1, rafter: V.length - 1 };
-  [['found', 'แปลนฐานราก'], ['floor', 'แปลนเสา คาน พื้น'], ['roofbeam', 'แปลนอะเส'], ['rafter', 'แปลนโครงหลังคา'], ['light', 'ไฟฟ้าแสงสว่าง'], ['power', 'เต้ารับ'], ['san', 'สุขาภิบาล'], ['hvac', 'ปรับอากาศ']].filter(([d]) => d !== 'hvac' || !cat(m).noHvac).flatMap(([d, n]) => V.map(([v, fl], i) => [d, many && once[d] === undefined ? `${n} ชั้น ${fl}` : n, v, GG[i], i]).filter((r) => once[d] === undefined || once[d] === r[4])).forEach(([disc, name, m, G]) => {
+  [['found', 'แปลนฐานราก'], ['floor', 'แปลนเสา คาน พื้น'], ['roofbeam', 'แปลนอะเส'], ['rafter', 'แปลนโครงหลังคา'], ['light', 'ไฟฟ้าแสงสว่าง'], ['power', 'เต้ารับ'], ['san', 'สุขาภิบาล'], ['hvac', 'ปรับอากาศ'], ['garden', 'จัดสวน']].filter(([d]) => d !== 'hvac' || !cat(m).noHvac).flatMap(([d, n]) => V.map(([v, fl], i) => [d, many && once[d] === undefined ? `${n} ชั้น ${fl}` : n, v, GG[i], i]).filter((r) => once[d] === undefined || once[d] === r[4])).forEach(([disc, name, m, G]) => {
     const dx = step * ++col, mv = (p) => [p[0] + dx, p[1]];
     for (const g of G.grids) { line('A-GRID', mv(g.line[0]), mv(g.line[1])); circle('A-GRID', mv(g.bubble), 0.42); text('A-GRID', mv(g.bubble), 0.3, g.id); }
     if (disc !== 'found') for (const w of G.walls) w.parts.forEach((p) => poly('A-SLAB', p.map(mv)));

@@ -182,3 +182,13 @@ button.danger.solid { background: #b42318; border-color: #b42318; color: #fff; }
 .dq { border: 1px solid #d5dbe1; border-radius: 8px; margin: 8px 0; padding: 4px 12px 8px; display: flex; flex-wrap: wrap; gap: 4px 18px; } .dq legend { font-weight: 600; padding: 0 4px; } .dq small { font-weight: 400; color: #5b6671; }
 .src { font-size: 12px; font-weight: 400; padding: 1px 8px; border-radius: 10px; background: #e6f0ee; color: #17594a; } .src.auto { background: #fff0d6; color: #7a4a00; } .src.no { background: #fdeeec; color: #8a2a1e; }
 .b13 { border-bottom: 1px solid #e3e8ec; padding: 5px 0; } .b13 summary { display: flex; justify-content: space-between; gap: 8px; cursor: pointer; } .b13 table, .tbl table { width: 100%; border-collapse: collapse; font-size: 13px; } .b13 td, .tbl td, .tbl th { padding: 3px 6px; border-bottom: 1px solid #edf0f3; text-align: left; } .d-body .n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; } .tbl { overflow-x: auto; } .lib li { margin: 3px 0; } .lib button { padding: 0 7px; }
+
+#newBuild { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 6px 12px; background: #fff0d6; color: #5c3a00; }
+
+/* ทัวร์ชมบ้าน */
+#tourBox { position: absolute; inset: auto 0 0 0; z-index: 2; padding: 10px 12px; background: linear-gradient(transparent, rgba(16, 28, 36, .78)); color: #fff; pointer-events: none; }
+#tourBox button { pointer-events: auto; }
+.tour-label { display: flex; flex-direction: column; } .tour-label b { font-size: 22px; } .tour-label span { opacity: .85; }
+.tour-ctl { display: flex; gap: 8px; align-items: center; justify-content: flex-end; flex-wrap: wrap; margin-top: 4px; } #tourRecOn { color: #ff8a80; font-weight: 600; margin-right: auto; }
+.tour-bar { height: 4px; background: rgba(255, 255, 255, .25); border-radius: 2px; margin-top: 6px; } .tour-bar i { display: block; height: 100%; width: 0; background: #f0b65c; border-radius: 2px; }
+body.touring #view3d canvas { cursor: default; }

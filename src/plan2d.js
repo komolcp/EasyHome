@@ -107,7 +107,7 @@ export function planMarkup(m, opts = {}) {
 
   s = disc ? front + s : front.replace('<!--grid-->', s);
   if (disc) s += primsToSVG(systemPrims(m, disc), sel);
-  if (disc === 'san') G.frame = siteFrame(m, G.frame);
+  if (disc === 'san' || disc === 'garden') G.frame = siteFrame(m, G.frame);
   return { markup: s, G };
 }
 export const siteFrame = (m, f) => ({ x0: Math.min(f.x0, m.site.x0 - 1.6), x1: Math.max(f.x1, m.site.x1 + 2.6), y0: Math.min(f.y0, m.site.y0 - 1.2), y1: Math.max(f.y1, m.site.y1 + 1.4) });
@@ -206,7 +206,7 @@ export class Plan2D {
       }
       if (!info) return;
       this.hooks.select(info);
-      if (['grid', 'opening', 'wall', 'device'].includes(info.kind)) {
+      if (['grid', 'opening', 'wall', 'device', 'plant'].includes(info.kind)) {
         drag = { info, start: w, moved: false, alt: e.altKey };
         this.hooks.dragStart(drag);
         capture(e);

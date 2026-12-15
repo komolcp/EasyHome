@@ -3,15 +3,51 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="build" content="b5bdbe4edc">
   <title>ถอดแบบบ้าน 3 มิติ</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=5b8e5232f2">
   <script type="importmap">
     {
       "imports": {
         "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
-        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+        "./src/aiprompts.js": "./src/aiprompts.js?v=e8db8d5ced",
+        "./src/airead.js": "./src/airead.js?v=f1204e5789",
+        "./src/autogen.js": "./src/autogen.js?v=f6a1452574",
+        "./src/catalog.js": "./src/catalog.js?v=12b578e806",
+        "./src/cost.js": "./src/cost.js?v=3585ef0c3e",
+        "./src/costdata.js": "./src/costdata.js?v=332bd18bd7",
+        "./src/costui.js": "./src/costui.js?v=cc6d2cf2b3",
+        "./src/deleteui.js": "./src/deleteui.js?v=a85f213e48",
+        "./src/design.js": "./src/design.js?v=f010d11c87",
+        "./src/designui.js": "./src/designui.js?v=89418486b9",
+        "./src/engineering.js": "./src/engineering.js?v=2099fa1dad",
+        "./src/export.js": "./src/export.js?v=03a71eeab9",
+        "./src/garden.js": "./src/garden.js?v=a5d48cb7c3",
+        "./src/garden3d.js": "./src/garden3d.js?v=259eb44ec7",
+        "./src/geometry2d.js": "./src/geometry2d.js?v=d9446b1410",
+        "./src/houses/araya1.js": "./src/houses/araya1.js?v=4abe46fc61",
+        "./src/houses/family5.js": "./src/houses/family5.js?v=dab805f57b",
+        "./src/houses/thai5.js": "./src/houses/thai5.js?v=39e7992420",
+        "./src/importer.js": "./src/importer.js?v=6627c59786",
+        "./src/importui.js": "./src/importui.js?v=f131d86670",
+        "./src/knowledge.js": "./src/knowledge.js?v=46052c88a5",
+        "./src/matui.js": "./src/matui.js?v=f75ca48345",
+        "./src/model.js": "./src/model.js?v=329e78763a",
+        "./src/pdfimport.js": "./src/pdfimport.js?v=141cddf103",
+        "./src/plan2d.js": "./src/plan2d.js?v=4de46f8489",
+        "./src/products.js": "./src/products.js?v=8eb897fee3",
+        "./src/review.js": "./src/review.js?v=9e2edb46c2",
+        "./src/scene3d.js": "./src/scene3d.js?v=0ac4b6a576",
+        "./src/sheets.js": "./src/sheets.js?v=b9721375bc",
+        "./src/shopdata.js": "./src/shopdata.js?v=eafa7cbbb3",
+        "./src/sun.js": "./src/sun.js?v=e3ea81df29",
+        "./src/systems2d.js": "./src/systems2d.js?v=c5b5901f47",
+        "./src/systems3d.js": "./src/systems3d.js?v=f192e0ffb7",
+        "./src/tour.js": "./src/tour.js?v=3c3fa99639",
+        "./src/xls.js": "./src/xls.js?v=51f30d9b8e"
       }
     }
   </script>
@@ -49,6 +85,8 @@
     </div>
   </header>
 
+  <div id="newBuild" role="status" hidden>มีโปรแกรมรุ่นใหม่ งานที่บันทึกไว้ไม่หาย <button id="reloadNow" class="primary">โหลดรุ่นใหม่</button></div>
+
   <main>
     <section class="pane">
       <div class="bar">
@@ -85,7 +123,12 @@
         <span class="sep"></span>
         <label><input type="checkbox" id="optRoof"> ซ่อนหลังคา</label>
         <label><input type="checkbox" id="optCut"> ตัดผนังดูภายใน</label>
+        <label><input type="checkbox" id="lyGarden" checked> สวน</label>
         <button id="view3dReset">มุมมองเริ่มต้น</button>
+        <span class="sep"></span>
+        <button id="tourGo" class="primary" title="เดินชมทุกห้องจากหน้าบ้าน">▶ ทัวร์ชมบ้าน</button>
+        <select id="tourSpeed" title="ความเร็วทัวร์"><option value="1">ปกติ</option><option value="1.6">เร็ว</option></select>
+        <button id="tourRec" title="บันทึกทัวร์เป็นคลิปวิดีโอ 1280x720">● บันทึกคลิป</button>
       </div>
       <div class="bar sunbar">
         <b>แสงแดด</b>
@@ -95,7 +138,7 @@
         <button id="sunPlay">▶ ทั้งวัน</button>
         <label><input type="checkbox" id="optLamps" checked> เปิดไฟกลางคืน</label>
       </div>
-      <div id="view3d"></div>
+      <div id="view3d"><div id="tourBox" hidden><div class="tour-label"><b id="tourRoom"></b><span id="tourInfo"></span></div><div class="tour-ctl"><span id="tourRecOn" hidden>● กำลังบันทึก อย่าสลับแท็บ</span><span id="tourTime"></span><button id="tourPause">⏸ หยุดชั่วคราว</button><button id="tourStop">■ จบทัวร์</button></div><div class="tour-bar"><i id="tourBar"></i></div></div></div>
     </section>
 
     <aside class="pane side">
@@ -112,6 +155,6 @@
   <dialog id="del"></dialog>
   <dialog id="design"></dialog>
   <div id="toast" popover="manual"></div>
-  <script type="module" src="src/app.js"></script>
+  <script type="module" src="src/app.js?v=facb847282"></script>
 </body>
 </html>

@@ -98,6 +98,52 @@ N san plumbing note in Thai`,
   },
 };
 
+// ตรวจตัวเองก่อนตอบ: ข้อเดียวกับที่ src/importer.js และ src/review.js ตรวจ
+const CHECK = `
+BEFORE ANSWERING, CHECK EVERY ITEM AND FIX THE LINES:
+1. Grid spacings add up to the overall dimension written on the sheet.
+2. Exterior walls of each floor form a closed loop; every wall end touches another wall or a column of the same floor.
+3. Each O position lies inside its wall; every door has :l or :h and + or -; every tag used in O has a T line.
+4. Count doors and windows of each tag on the plan and compare with the door/window schedule.
+5. Room corners sit on wall centrelines, rooms of one floor do not overlap, and area= matches the area text when given.
+6. Bathroom floor is lower than the floor it opens onto; every stair: risers 15-20 cm, treads at least 22 cm, top= meets the floor above.
+7. Every ground floor column has a footing (F) at the same point; every beam span ends on a column or another beam; every SP slab has beams on two opposite sides.
+8. Ids are unique in the whole file (walls, rooms, devices). Thai names are copied exactly.
+9. A block whose sheets are not attached is left out completely (the program fills it). Never invent a block.
+10. Every value you could not read for sure has its own "? ..." line with the sheet number.`;
+const EXAMPLE = `
+EXAMPLE OF A COMPLETE, VALID ANSWER (small one-storey house, shape only, do not copy its numbers):
+=ARCH
+H name="บ้านตัวอย่าง" src="A-01" floor=0.50 wall=3.30
+GX 1=0 2=4 3=8
+GY A=0 B=4
+SITE -3,-4 11,8
+T D1 door 0.90x2.00
+T W1 window 1.20x1.10 sill=0.90 n=2
+W w1 ext 0,0 8,0
+W w2 ext 8,0 8,4
+W w3 ext 0,4 8,4
+W w4 ext 0,0 0,4
+W w5 int 4,0 4,4
+O w1 D1@1.50:l+ W1@5.40
+O w3 W1@1.40 W1@5.40
+O w5 D1@1.50:l+
+R "ห้องนั่งเล่น" 0.50 2.70 tile 0,0 4,4 area=16.0
+R "ห้องนอน" 0.50 2.70 tile 4,0 8,4 area=16.0
+=ROOF
+RF hip 30 3.30 0,0 8,4 ridge=x over=0.80,0.80
+=STRUCT
+FDN type=spread bottom=-1.50 lean=0.05 sand=0.05
+FT F1 1.00x1.00x0.25 bars=6 tie=9 ref=S-02
+CT C1 0.20x0.20 4DB12 RB6@0.15 ref=S-03
+BT B1 0.20x0.40 RB6@0.15 top=2DB12 bot=2DB16 ref=S-03
+SL SP 0.10 "แผ่นพื้นสำเร็จรูป"
+F F1 1/A 2/A 3/A 1/B 2/B 3/B
+C C1 3.20 1/A 2/A 3/A 1/B 2/B 3/B
+B B1 0.50 0,0 4,0 8,0 | 0,4 4,4 8,4 | 0,0 0,4 | 4,0 4,4 | 8,0 8,4
+S SP 0.50 y 0,0 4,4 | 4,0 8,4
+? ขนาดเหล็กปลอกคาน B1 อ่านไม่ชัด, S-03`;
+
 export const PROMPT_PARTS = Object.entries(SPEC).map(([id, s]) => ({ id, pages: s.pages }));
 
 // part = งานเดียว หรือ 'all' · draft = ข้อความที่มีอยู่แล้ว ส่งเฉพาะบรรทัดกริดให้พิกัดตรงกัน
@@ -108,6 +154,8 @@ ${grid.length ? `\nUse these grids exactly (do not repeat them in the output):\n
 FORMAT (values are examples, replace them):
 ${ids.map((i) => SPEC[i].text).join('\n\n')}
 ${ids.includes('arch') ? PLAN_ONLY : ''}
+${CHECK}
+${part === 'all' ? EXAMPLE : ''}
 
 Now read the attached drawing sheets and write the ${ids.map((i) => '=' + i.toUpperCase()).join(', ')} block${ids.length > 1 ? 's' : ''}.`;
 }

@@ -7,6 +7,8 @@ import { setupCost, userCost } from './costui.js';
 import { setupDelete } from './deleteui.js';
 import { setupMaterials } from './matui.js';
 import { setupDesign } from './designui.js';
+import { PLANTS, makeGarden, gardenOf, gardenQty, ZONES } from './garden.js';
+import { playTour, recordTour, videoType } from './tour.js';
 import { genRoof, genStruct, genElec, genSan, stripAuto, autoParts } from './autogen.js';
 import { parseHouse } from './importer.js';
 import { remember, forget } from './knowledge.js';
@@ -89,14 +91,14 @@ function redo() { if (S.redo.length && needEdit()) { S.undo.push(state()); resto
 function findSel(sel = S.sel, m = S.model) {
   if (!sel) return null;
   if (sel.kind === 'grid') return m.grids[sel.axis]?.find((g) => g.id === sel.id) || null;
-  const coll = { wall: m.walls, opening: m.openings, room: m.rooms, roof: m.roofs, footing: m.structure.footings, beam: m.structure.beams, device: m.elec.devices }[sel.kind];
+  const coll = { wall: m.walls, opening: m.openings, room: m.rooms, roof: m.roofs, footing: m.structure.footings, beam: m.structure.beams, device: m.elec.devices, plant: gardenOf(m).plants }[sel.kind];
   return coll ? coll.find((o) => o.id === sel.id) || null : null;
 }
 const wallName = (id, m = S.model) => { const w = m.walls.find((w) => w.id === id); return w ? w.name || w.id : id; };
 function selLabel(sel = S.sel, m = S.model) {
   const o = findSel(sel, m);
   if (!o) return '';
-  return { grid: `กริด ${o.id}`, wall: `ผนัง "${o.name || o.id}"`, opening: `${KIND_LABEL[o.kind]} ${o.tag}`, room: o.name, roof: o.name, footing: `ฐานราก ${o.type}`, beam: `คาน ${o.type}`, device: (cat(m).DEVICES[o.t]?.name || '').split(' ')[0] + ' ' + o.id }[sel.kind];
+  return { grid: `กริด ${o.id}`, wall: `ผนัง "${o.name || o.id}"`, opening: `${KIND_LABEL[o.kind]} ${o.tag}`, room: o.name, roof: o.name, plant: `ต้น${PLANTS[o.t]?.name || ''}`, footing: `ฐานราก ${o.type}`, beam: `คาน ${o.type}`, device: (cat(m).DEVICES[o.t]?.name || '').split(' ')[0] + ' ' + o.id }[sel.kind];
 }
 
 // ---------------- 3D + 2D ----------------
@@ -148,6 +150,7 @@ const hooks = {
   dragStart(d) {
     if (!S.edit) { d.nodrag = d.locked = true; return; }
     d.before = state();
+    if (d.info.kind === 'plant') ownGarden();
     d.base = clone(S.model);
     const m = S.model, k = d.info.kind;
     if (k === 'grid') {
@@ -158,6 +161,8 @@ const hooks = {
       const o = findSel(d.info), I = wallInfo(m, m.walls.find((w) => w.id === o.wall));
       d.old = o.at;
       d.grab = (d.start[0] - I.ax) * I.ux + (d.start[1] - I.ay) * I.uy - o.at;
+    } else if (k === 'plant') {
+      d.old = [...findSel(d.info).at];
     } else if (k === 'device') {
       const p = findSel(d.info).at;
       d.old = [rx(m, p[0]), ry(m, p[1])];
@@ -188,6 +193,9 @@ const hooks = {
       const u = (w[0] - I.ax) * I.ux + (w[1] - I.ay) * I.uy;
       o.at = Math.max(0, Math.min(Math.max(0, I.L - o.w), snap(u - d.grab)));
       d.desc = `เลื่อน${KIND_LABEL[o.kind]} ${o.tag} บน${wallName(o.wall, m)}: ${fmt(d.old)} → ${fmt(o.at)} ม. จากต้นผนัง`;
+    } else if (k === 'plant') {
+      const o = findSel(d.info, m), q = [0, 1].map((i) => Math.round((d.old[i] + w[i] - d.start[i]) * 20) / 20); o.at = q;
+      d.desc = `ย้าย${selLabel(d.info, m)}: (${fmt(d.old[0])}, ${fmt(d.old[1])}) → (${fmt(q[0])}, ${fmt(q[1])}) ม.`;
     } else if (k === 'device') {
       const o = findSel(d.info, m), q = [0, 1].map((i) => Math.round((d.old[i] + w[i] - d.start[i]) * 20) / 20);
       o.at = [refNear(m, 'x', q[0]), refNear(m, 'y', q[1])].map((r, i) => ({ g: r.g, o: Math.round((q[i] - m.grids[i ? 'y' : 'x'].find((g) => g.id === r.g).pos) * 1000) / 1000 }));
@@ -244,6 +252,7 @@ function fieldsFor(kind, o) {
   const types = (T) => Object.fromEntries(Object.keys(T).map((k) => [k, k]));
   if (kind === 'footing') return [['type', 'ชนิดฐานราก', 'select', types(FOOTINGS)]];
   if (kind === 'beam') return [['type', 'ชนิดคาน', 'select', types(BEAMS)]];
+  if (kind === 'plant') return [['t', 'พรรณไม้', 'select', Object.fromEntries(Object.entries(PLANTS).map(([k, p]) => [k, `${p.name} (${p.sci})`]))]];
   if (kind === 'device') return [['at', 'ตำแหน่ง', 'pt'], ...(o.sw ? [['sw', 'รหัสสวิตช์', 'text']] : []), ...(o.ckt ? [['ckt', 'วงจร', 'select', Object.fromEntries(outlets.map((k) => [k, k]))]] : [])];
   return [];
 }
@@ -282,9 +291,20 @@ function reviewHTML(m) {
     + sec('site', 'ที่ดิน ทิศ และฐานราก', `<label class="f"><span>ชนิดฐานราก</span><select data-root="1" data-f="structure.foundation" data-t="text"><option value="pile" ${m.structure.foundation === 'pile' ? 'selected' : ''}>เสาเข็ม (ดินรับได้ ≤ 6 ตัน/ตร.ม.)</option><option value="spread" ${m.structure.foundation === 'spread' ? 'selected' : ''}>ฐานแผ่ (ดินรับได้ > 6 ตัน/ตร.ม.)</option></select></label>`
       + num('site.north', 'แกนหลังบ้านหันไปทาง (องศา, 0=เหนือ)', S0.north, 5) + num('site.lat', 'ละติจูด', S0.lat, 0.01) + num('site.lon', 'ลองจิจูด', S0.lon, 0.01)
       + num('site.x0', 'เขตที่ดินซ้าย', S0.x0, 0.1) + num('site.x1', 'เขตที่ดินขวา', S0.x1, 0.1) + num('site.y0', 'เขตที่ดินหน้า', S0.y0, 0.1) + num('site.y1', 'เขตที่ดินหลัง', S0.y1, 0.1))
+    + gardenHTML(m)
     + sec('proj', 'ข้อมูลโครงการ (ลงหัวกระดาษ)', Object.entries(PROJECT).map(([k, l]) => `<label class="f"><span>${l}</span><input data-root="1" data-f="project.${k}" data-t="text" value="${esc(m.project[k])}"></label>`).join(''))
     + sec('qty', 'ปริมาณวัสดุหลัก', `<table><tr><th>รายการ</th><th>แบบนี้</th><th>ปร.4 เดิม</th></tr>${cmp('เสาเข็ม', q.piles, ORIGINAL_BOQ.piles, 'ต้น')}${cmp('คอนกรีต', q.concrete.toFixed(1), ORIGINAL_BOQ.concrete, 'ลบ.ม.')}${['RB6', 'RB9', 'DB12', 'DB16', 'DB20'].filter((k) => ORIGINAL_BOQ[k]).map((k) => cmp(k, q.rebar[k].toFixed(0), ORIGINAL_BOQ[k], 'กก.')).join('')}${cmp('เหล็กหลังคา', Object.values(q.steel).reduce((a, b) => a + b, 0).toFixed(0), steel0, 'กก.')}${cmp('แผ่นหลังคา', q.roofArea.toFixed(0), ORIGINAL_BOQ.roof, 'ตร.ม.')}</table><p class="note">คิดสุทธิจากแบบ ปร.4 เดิมรวมเผื่อเสียหาย/ทาบเหล็ก</p>`);
 }
+function gardenHTML(m) {
+  const { g, count, area } = gardenQty(m), opt = Object.entries(PLANTS).map(([k, p]) => `<option value="${k}">${esc(p.name)}</option>`).join('');
+  return `<details data-sec="garden" ${open.has('garden') ? 'open' : ''}><summary>จัดสวนรอบบ้าน <span class="badge">${g.plants.length} ต้น</span></summary>
+    <table>${Object.entries(count).map(([k, n]) => `<tr><td>${esc(PLANTS[k].name)}</td><td>${n} ต้น</td></tr>`).join('')}${Object.entries(ZONES).filter(([k]) => area[k]).map(([k, z]) => `<tr><td>${esc(z[0])}</td><td>${area[k].toFixed(1)} ตร.ม.</td></tr>`).join('')}</table>
+    <label class="f"><span>แนวสวน</span><select id="gStyle"><option value="lawn" ${g.style !== 'easy' ? 'selected' : ''}>สนามหญ้าและไม้ยืนต้น</option><option value="easy" ${g.style === 'easy' ? 'selected' : ''}>ดูแลง่าย กรวดและไม้ทนแล้ง</option></select></label>
+    <div class="row"><button data-act="regarden">จัดสวนใหม่</button></div><label class="f"><span>เพิ่มต้นไม้</span><select id="gAdd">${opt}</select></label><div class="row"><button data-act="addPlant">+ เพิ่ม</button></div>
+    <p class="note">${m.garden ? 'สวนที่จัดเอง' : 'จัดให้อัตโนมัติจากแบบ'} · เลือกงาน "จัดสวน" เหนือแปลนเพื่อลากย้ายต้นไม้ · ราคาต้นไม้เป็นราคาประเมิน</p></details>`;
+}
+// สวนที่ยังจัดอัตโนมัติ: เก็บลงแบบก่อนแก้ครั้งแรก
+function ownGarden() { if (!S.model.garden) S.model.garden = clone(gardenOf(S.model)); }
 $('#props').addEventListener('toggle', (e) => { const k = e.target.dataset?.sec; if (k) e.target.open ? open.add(k) : open.delete(k); }, true);
 
 function renderPanel() {
@@ -304,7 +324,7 @@ function renderPanel() {
       <p class="note">${esc(m.source || '')}</p>`;
     return;
   }
-  const kindName = { grid: 'เส้นกริด', wall: 'ผนัง', opening: KIND_LABEL[o.kind], room: 'ห้อง', roof: 'หลังคา', footing: 'ฐานราก', beam: 'คาน', device: 'อุปกรณ์ไฟฟ้า' }[S.sel.kind];
+  const kindName = { grid: 'เส้นกริด', wall: 'ผนัง', opening: KIND_LABEL[o.kind], room: 'ห้อง', roof: 'หลังคา', plant: 'ต้นไม้', footing: 'ฐานราก', beam: 'คาน', device: 'อุปกรณ์ไฟฟ้า' }[S.sel.kind];
   let html = `<h3>${kindName} <small>${esc(o.tag || o.name || o.type || o.id)}</small></h3>`;
   html += fieldsFor(S.sel.kind, o).map((f) => fieldHTML(o, f)).join('');
   if (S.sel.kind === 'wall') {
@@ -323,6 +343,7 @@ function renderPanel() {
   }
   if (S.sel.kind === 'footing') { const F = FOOTINGS[o.type]; html += `<p class="note">${F.w.toFixed(2)}×${F.d.toFixed(2)} ม. หนา ${F.t.toFixed(2)} ม. · ${F.mesh ? `RB${F.mesh[0]}@${F.mesh[1]} # สองชั้น` : `${F.bars}+${F.barsY ?? F.bars} DB12 #`} · เสาเข็ม ${F.piles.length} ต้น (${F.ref})</p><p class="chk bad">เปลี่ยนชนิดฐานรากต้องให้วิศวกรรับรอง</p>`; }
   if (S.sel.kind === 'beam') { const B = BEAMS[o.type], f = (l) => l.map(([n, d]) => `${n}DB${d}`).join('+'); html += `<p class="note">${B.b.toFixed(2)}×${B.h.toFixed(2)} ม. · บน ${f(B.top)} · ล่าง ${f(B.bot)} · ปลอก RB${B.stir[0]} @${B.stir[1]} (${B.ref})${B.sup ? '<br>' + B.sup : ''}</p><p class="chk bad">เปลี่ยนชนิดคานต้องให้วิศวกรรับรอง</p>`; }
+  if (S.sel.kind === 'plant') { const P = PLANTS[o.t]; html += `<p class="note">${esc(P.note)} · ขนาดปลูก ${esc(P.size)} · โตเต็มที่สูงราว ${P.h} ม. ทรงพุ่ม ${P.d} ม. · ลากในผังจัดสวนเพื่อย้าย</p><div class="row"><button data-act="del" class="danger">ลบต้นนี้</button></div>`; }
   if (S.sel.kind === 'device') html += `<p class="note">${esc(DEVICES[o.t].name)} · ระดับติดตั้ง +${fmt(deviceHeight(m, o))} ม. · ลากในแบบเพื่อย้าย สายไฟตามไปด้วย</p>`;
   html += `<div class="row"><button data-act="desel">ยกเลิกการเลือก</button></div>`;
   el.innerHTML = html;
@@ -331,6 +352,7 @@ function renderPanel() {
 $('#props').addEventListener('change', (e) => {
   const el = e.target.closest('[data-f]');
   if (!el) return;
+  if (!el.dataset.root && S.sel?.kind === 'plant') ownGarden();
   const root = el.dataset.root ? S.model : findSel();
   if (!root) return;
   const before = state();
@@ -367,7 +389,7 @@ $('#props').addEventListener('click', (e) => {
   if (pick) {
     const [kind, id] = pick.dataset.pick.split(':');
     // สลับแปลนไปงานที่แสดงของชิ้นนั้น
-    const o = findSel({ kind, id }), d = !o ? null : kind === 'footing' ? 'found' : kind === 'beam' ? (o.level === 'roof' ? 'roofbeam' : 'floor') : kind === 'device' ? (['down', 'batten', 'wall', 'sw', 'photo'].includes(o.t) ? 'light' : 'power') : ['wall', 'opening', 'room', 'roof'].includes(kind) ? 'arch' : null;
+    const o = findSel({ kind, id }), d = !o ? null : kind === 'footing' ? 'found' : kind === 'beam' ? (o.level === 'roof' ? 'roofbeam' : 'floor') : kind === 'plant' ? 'garden' : kind === 'device' ? (['down', 'batten', 'wall', 'sw', 'photo'].includes(o.t) ? 'light' : 'power') : ['wall', 'opening', 'room', 'roof'].includes(kind) ? 'arch' : null;
     if (d && plan.opts.disc !== d) { $('#disc').value = d; $('#disc').onchange({ target: $('#disc') }); }
     S.sel = { kind, id };
     const k = kind === 'opening' ? S.model.walls.find((w) => w.id === o?.wall) : o; if (k && kind !== 'roof' && !((k.f || 1) < S.f && k.top > levelOf(S.model, S.f))) showStorey(k.f || 1);
@@ -375,6 +397,11 @@ $('#props').addEventListener('click', (e) => {
   }
   const act = e.target.closest('[data-act]')?.dataset.act;
   if (act === 'desel') { S.sel = null; refresh(); }
+  if (act === 'regarden' && needEdit()) { const before = state(), st = $('#gStyle').value; S.model.garden = makeGarden(S.model, st); S.sel = null; commit(`จัดสวนใหม่แบบ${st === 'easy' ? 'ดูแลง่าย' : 'สนามหญ้าและไม้ยืนต้น'} ${S.model.garden.plants.length} ต้น`, before); }
+  if (act === 'addPlant' && needEdit()) {
+    const before = state(), t = $('#gAdd').value, S0 = S.model.site; ownGarden(); const g = S.model.garden, n = g.plants.length, id = `p${Math.max(0, ...g.plants.map((p) => +p.id.slice(1) || 0)) + 1}`;
+    g.plants.push({ id, t, at: [Math.round((S0.x0 + 1.5 + (n % 5) * 0.6) * 100) / 100, Math.round((S0.y0 + 1.5) * 100) / 100] }); S.sel = { kind: 'plant', id }; commit(`เพิ่มต้น${PLANTS[t].name}`, before);
+  }
   if (act === 'del') deleteSel();
   if (act === 'addWin' || act === 'addDoor') {
     const I = wallInfo(S.model, findSel());
@@ -384,8 +411,9 @@ $('#props').addEventListener('click', (e) => {
 
 function deleteSel() {
   const o = findSel();
-  if (!o || !['wall', 'opening', 'room'].includes(S.sel.kind) || !needEdit()) return;
+  if (!o || !['wall', 'opening', 'room', 'plant'].includes(S.sel.kind) || !needEdit()) return;
   const before = state(), m = S.model, label = selLabel();
+  if (S.sel.kind === 'plant') { ownGarden(); m.garden.plants = m.garden.plants.filter((p) => p.id !== o.id); }
   if (S.sel.kind === 'wall') { m.walls = m.walls.filter((w) => w.id !== o.id); m.openings = m.openings.filter((x) => x.wall !== o.id); }
   if (S.sel.kind === 'opening') m.openings = m.openings.filter((x) => x.id !== o.id);
   if (S.sel.kind === 'room') m.rooms = m.rooms.filter((x) => x.id !== o.id);
@@ -619,7 +647,7 @@ document.addEventListener('keydown', (e) => {
 });
 
 // ---------------- งานที่แสดง / ชั้นข้อมูล 3 มิติ ----------------
-const LAYER_FOR = { found: ['struct'], floor: ['struct'], roofbeam: ['struct', 'steel'], rafter: ['steel'], light: ['elec'], power: ['elec'], san: ['san'], hvac: ['hvac'] };
+const LAYER_FOR = { garden: [], found: ['struct'], floor: ['struct'], roofbeam: ['struct', 'steel'], rafter: ['steel'], light: ['elec'], power: ['elec'], san: ['san'], hvac: ['hvac'] };
 function setLayers(arch, list) {
   three.opts.arch = arch;
   $('#lyArch').value = arch;
@@ -632,10 +660,43 @@ $('#disc').onchange = (e) => {
   setTool('select');
   $('#archTools').style.display = d === 'arch' ? '' : 'none';
   S.sel = null;
-  setLayers(d === 'arch' ? 'solid' : 'xray', LAYER_FOR[d] || []);
+  setLayers(d === 'arch' || d === 'garden' ? 'solid' : 'xray', LAYER_FOR[d] || []);
   plan.fit(vw());
   refresh();
 };
+$('#lyGarden').onchange = (e) => { three.opts.garden = e.target.checked; schedule3D(); };
+
+// ---------------- ทัวร์ชมบ้าน ----------------
+let tour = null;
+function tourUI(on) {
+  $('#tourBox').hidden = !on; $('#tourGo').disabled = $('#tourRec').disabled = on; document.body.classList.toggle('touring', on);
+  if (!on) { tour = null; three.opts.openDoors = false; three.opts.cut = $('#optCut').checked; schedule3D(); }
+}
+function startTour(record) {
+  if (tour) return;
+  const keep = { ...three.opts };
+  Object.assign(three.opts, { openDoors: true, cut: false, showRoof: true, arch: 'solid', struct: false, steel: false, elec: false, san: false, hvac: false });
+  three.build(S.model, null);
+  const show = (l) => { $('#tourRoom').textContent = l.end ? l.name : l.name || ''; $('#tourInfo').textContent = l.end ? 'จบการชม' : l.area ? `${l.area.toFixed(1)} ตร.ม.${S.model.upper ? ` · ชั้น ${l.f}` : ''}` : ''; };
+  const prog = (u, t, T) => { $('#tourBar').style.width = `${u * 100}%`; $('#tourTime').textContent = `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')} / ${Math.floor(T / 60)}:${String(Math.floor(T % 60)).padStart(2, '0')}`; };
+  const back = () => { Object.assign(three.opts, keep, { openDoors: false }); tourUI(false); };
+  tourUI(true);
+  if (!record) {
+    tour = playTour(three, S.model, { onLabel: show, onProgress: prog, onEnd: back, speed: +$('#tourSpeed').value });
+    if (!tour) { toast('ไม่พบห้องที่เดินถึงในแบบนี้'); back(); return; }
+    toast(`ทัวร์ ${tour.rooms} ห้อง ราว ${Math.round(tour.total / 60) || 1} นาที`);
+    return;
+  }
+  $('#tourRecOn').hidden = false;
+  const p = recordTour(three, S.model, { onLabel: show, onProgress: prog, title: S.model.name, speed: +$('#tourSpeed').value });
+  tour = recordTour.current?.tour; tour.stop = recordTour.current.stop;
+  p.then(({ blob, ext }) => { $('#tourRecOn').hidden = true; EX.download(blob, `${EX.fileBase(S.model)}_ทัวร์ชมบ้าน.${ext}`); toast(`บันทึกคลิปแล้ว (${(blob.size / 1e6).toFixed(1)} MB)`); back(); })
+    .catch((e) => { $('#tourRecOn').hidden = true; toast(e.message); back(); });
+}
+$('#tourGo').onclick = () => startTour(false);
+$('#tourRec').onclick = () => { if (!videoType()) { toast('เบราว์เซอร์นี้บันทึกวิดีโอไม่ได้ ลองใช้ Chrome หรือ Edge'); return; } startTour(true); };
+$('#tourStop').onclick = () => { if (!tour) return; tour.stop(); if (!recordTour.current || recordTour.current.tour !== tour) tourUI(false); };
+$('#tourPause').onclick = () => { if (tour?.pause) $('#tourPause').textContent = tour.pause() ? '▶ เล่นต่อ' : '⏸ หยุดชั่วคราว'; };
 $('#lyArch').onchange = (e) => { three.opts.arch = e.target.value; schedule3D(); };
 document.querySelectorAll('[data-ly]').forEach((c) => (c.onchange = () => { three.opts[c.dataset.ly] = c.checked; if (c.checked && three.opts.arch === 'solid') { three.opts.arch = 'xray'; $('#lyArch').value = 'xray'; } schedule3D(); }));
 
@@ -663,6 +724,21 @@ if (S.old) toast('เปิดงานที่แก้ไว้จากร�
 
 window.homeProject = { S, three, plan, openSheetSet, HOUSES }; // สำหรับตรวจสอบใน DevTools
 for (const id of Object.keys(HOUSES)) try { remember(defaultHouse(id)); } catch (e) { console.warn('เก็บความรู้จากแบบไม่ได้', id, e.message); } // คลังความรู้จากแบบ
+// ---------------- แจ้งเมื่อมีรุ่นใหม่ ----------------
+// เทียบเลขรุ่นของหน้าที่เปิดอยู่กับบนเว็บ (tools/stamp.py เป็นผู้ใส่) ตอนเปิดและเมื่อกลับมาที่แท็บ
+async function checkBuild() {
+  try {
+    const r = await fetch(location.pathname, { cache: 'no-store' }); if (!r.ok) return;
+    const now = (await r.text()).match(/<meta name="build" content="([^"]+)"/)?.[1], mine = $('meta[name=build]')?.content;
+    if (now && mine && now !== mine) $('#newBuild').hidden = false;
+  } catch { /* ออฟไลน์: ใช้รุ่นที่เปิดอยู่ต่อ */ }
+}
+$('#reloadNow').onclick = () => location.reload();
+let checked = 0;
+document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - checked > 3e5) { checked = Date.now(); checkBuild(); } });
+
 setTool('select');
 refresh();
 takeProduct();
+checked = Date.now();
+checkBuild();

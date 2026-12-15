@@ -8,6 +8,7 @@ import { cat } from './catalog.js';
 import { SLOT_MAT } from './products.js';
 import { sunVector } from './sun.js';
 import { buildSystems, buildLamps } from './systems3d.js';
+import { buildGarden } from './garden3d.js';
 
 export const V = (x, h, y) => new THREE.Vector3(x, h, -y);
 
@@ -114,14 +115,15 @@ export class House3D {
     this.tmpMats = [];
     this.casterMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide });
     this.cutPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 2);
-    this.opts = { showRoof: true, cut: false, arch: 'solid', struct: false, steel: false, elec: false, san: false, hvac: false, lamps: true };
+    this.opts = { showRoof: true, cut: false, arch: 'solid', struct: false, steel: false, elec: false, san: false, hvac: false, lamps: true, garden: true, openDoors: false };
     this.framed = false;
 
     new ResizeObserver(() => this.resize()).observe(el);
     this.resize();
     const loop = () => {
-      this.controls.update();
+      if (this.drive) this.drive(); else this.controls.update();
       r.render(this.scene, this.camera);
+      if (this.afterRender) this.afterRender();
       requestAnimationFrame(loop);
     };
     loop();
@@ -321,7 +323,10 @@ export class House3D {
         if (o.fix) box(iw, 0.04, D * 0.9, 0, -hh / 2 + o.fix, 0, fm);
         box(iw, ih, 0.01, 0, cy, 0, M.glass, false);
       } else if (o.kind === 'door') {
-        box(iw, ih, 0.04, 0, cy, 0, leaf);
+        if (this.opts.openDoors) { // ทัวร์: เปิดบานประตูออก 80 องศา ด้านบานพับ
+          const hx = o.hinge === 'end' ? iw / 2 : -iw / 2, pv = new THREE.Group(), lf = new THREE.Mesh(new THREE.BoxGeometry(iw, ih, 0.04), leaf);
+          lf.position.set(-hx, 0, 0); lf.castShadow = true; pv.add(lf); pv.position.set(hx, cy, 0); pv.rotation.y = (o.hinge === 'end' ? -1 : 1) * (o.side >= 0 ? -1 : 1) * 1.4; grp.add(pv);
+        } else box(iw, ih, 0.04, 0, cy, 0, leaf);
       } else {
         const n = Math.max(1, o.panels || 2), pw = iw / n;
         for (let k = 0; k < n; k++) {
@@ -409,6 +414,7 @@ export class House3D {
     if (xray) g.traverse((o) => { o.castShadow = false; });
 
     root.add(buildSystems(full, this.opts, sel));
+    if (this.opts.garden && full.site) { const gd = buildGarden(full, sel); gd.visible = this.opts.arch === 'solid'; root.add(gd); this.garden = gd; }
     const under = this.opts.struct || this.opts.san;
     this.ground.material.transparent = under;
     this.ground.material.opacity = under ? 0.28 : 1;

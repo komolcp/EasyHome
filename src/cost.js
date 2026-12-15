@@ -7,6 +7,7 @@ import { makeXLS } from './xls.js';
 import { allChecks } from './review.js';
 import { unitCost, buyCount, lacks, sizeGap } from './products.js';
 import { extras, boq13, GRADE } from './design.js';
+import { PLANTS, gardenQty } from './garden.js';
 
 const WASTE = { RB6: 1.05, RB9: 1.07, DB10: 1.07, DB12: 1.09, DB16: 1.11, DB20: 1.13, DB25: 1.15 }; // เผื่อทาบ งอปลาย และเศษ
 const r2 = (v) => Math.round(v * 100) / 100;
@@ -104,6 +105,13 @@ export function estimate(m, user = {}) {
   for (const u of m.hvac?.units || []) { const btu = +((u.text || '').match(/([\d,]+)\s*BTU/)?.[1] || '0').replace(/,/g, ''); if (btu) add(`ac_${u.id}`, 1, { key: 'ac', name: `เครื่องปรับอากาศ ${u.name} ${u.text}`, k: Math.max(0.6, btu / 18000) }); }
 
   // ---------- 6 งานเพิ่มตามกรอบ 13 หมวด ----------
+  // ---------- งานจัดสวน ----------
+  if (m.site) {
+    group('งานจัดสวน (ราคาประเมิน)'); const GQ = gardenQty(m), S = m.site, gate = GQ.Z.lanes.reduce((a, r) => a + (r.x1 - r.x0), 0);
+    for (const k of ['walk', 'drive', GQ.g.style === 'easy' ? 'gravel' : 'lawn', 'bed']) add(k, GQ.area[k] || 0);
+    add('fence', 2 * (S.x1 - S.x0 + S.y1 - S.y0) - gate, { note: 'รอบที่ดิน เว้นช่องทางเข้า' });
+    for (const [t, n] of Object.entries(GQ.count)) { const P = PLANTS[t]; add(`plant_${t}`, n, { key: 'plant', name: `ต้น${P.name} ${P.size}`, unit: 'ต้น', price: [P.name, 'ต้น', P.price[0], P.price[1], 'ป', 'ป'], note: P.sci }); }
+  }
   if (m.brief) { group('งานเพิ่มตามกรอบ 13 หมวด'); for (const [id, qty, note, o] of extras(m, q)) add(id, qty, { note, ...o }); }
 
   for (const x of groups) { for (const i of x.items) i.total = r2(i.qty * i.mat) + r2(i.qty * i.lab); x.total = x.items.reduce((a, i) => a + i.total, 0); }

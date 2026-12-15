@@ -2,10 +2,11 @@
 import { pt, rx, ry, rectOf, rectPts, fmt, polyCenter, roofPolys, roofEdges } from './model.js';
 import { roofSteel } from './engineering.js';
 import { cat } from './catalog.js';
+import { PLANTS, ZONES, zones, gardenOf } from './garden.js';
 
 export const DISCIPLINES = {
   arch: 'สถาปัตย์', found: 'ฐานราก', floor: 'เสา คาน พื้น', roofbeam: 'อะเส/คานหลังคา', rafter: 'โครงหลังคาเหล็ก',
-  light: 'ไฟฟ้าแสงสว่าง', power: 'เต้ารับ/ทีวี/LAN', san: 'สุขาภิบาล', hvac: 'ปรับอากาศ',
+  light: 'ไฟฟ้าแสงสว่าง', power: 'เต้ารับ/ทีวี/LAN', san: 'สุขาภิบาล', hvac: 'ปรับอากาศ', garden: 'จัดสวน',
 };
 
 const pl = (L, pts, o = {}) => ({ k: 'pl', L, pts, w: 1, c: '#222', ...o });
@@ -258,8 +259,24 @@ export function sitePlan(m) {
   return out;
 }
 
+// ---------- จัดสวน ----------
+const hex = (c) => `#${c.toString(16).padStart(6, '0')}`;
+export function gardenPlan(m, { site = true } = {}) {
+  const g = gardenOf(m), Z = zones(m, g.style), out = site ? siteLines(m) : [];
+  for (let j = 0; j < Z.ny; j++) for (let i = 0; i < Z.nx; ) { const k = Z.cell[j * Z.nx + i]; let e = i; while (e + 1 < Z.nx && Z.cell[j * Z.nx + e + 1] === k) e++; if (ZONES[k]) { const x0 = Z.S.x0 + i * 0.25, x1 = Z.S.x0 + (e + 1) * 0.25, y0 = Z.S.y0 + j * 0.25, y1 = y0 + 0.25; out.push(pl('L-ZONE', [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], { close: true, w: 0, c: 'none', fill: hex(ZONES[k][1]) + '55' })); } i = e + 1; }
+  const n = {};
+  for (const p of g.plants) {
+    const P = PLANTS[p.t]; if (!P) continue; n[p.t] = (n[p.t] || 0) + 1; const c = p.at, big = P.kind === 'tree' || P.kind === 'palm' || P.kind === 'clump', r = big ? P.d / 2 : P.kind === 'hedge' ? 0.22 : P.d / 2;
+    const s = [ci('L-PLNT', c, r, { w: big ? 1.2 : 0.8, c: '#2f6b2a', fill: hex(P.leaf) + (big ? '44' : '99') })];
+    if (big) s.push(ci('L-PLNT', c, 0.08, { fill: '#6b4f37', c: '#6b4f37' }), tx('L-TEXT', [c[0], c[1] - r - 0.25], P.name, 0.22, { bold: true, c: '#234d1f' }));
+    s.push(ci('HIT', c, Math.max(0.3, Math.min(r, 0.8)), { hit: true }));
+    out.push(...tag({ kind: 'plant', id: p.id }, s));
+  }
+  return out;
+}
+
 export function systemPrims(m, disc, o = {}) {
-  return { found: () => foundation(m), floor: () => floorFrame(m), roofbeam: () => roofBeams(m), rafter: () => rafterPlan(m), light: () => electrical(m, false), power: () => electrical(m, true), san: () => sanitaryPlan(m, o), hvac: () => hvacPlan(m), site: () => sitePlan(m) }[disc]?.() || [];
+  return { garden: () => gardenPlan(m, o), found: () => foundation(m), floor: () => floorFrame(m), roofbeam: () => roofBeams(m), rafter: () => rafterPlan(m), light: () => electrical(m, false), power: () => electrical(m, true), san: () => sanitaryPlan(m, o), hvac: () => hvacPlan(m), site: () => sitePlan(m) }[disc]?.() || [];
 }
 
 // ---------- แปลงเป็น SVG ----------
