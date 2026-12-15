@@ -3,6 +3,7 @@ import { araya1 } from './houses/araya1.js';
 import { thai5 } from './houses/thai5.js';
 import { parseHouse } from './importer.js';
 import { family5Text } from './houses/family5.js';
+import { mongkutText } from './houses/mongkut.js';
 import { cleanProducts } from './products.js';
 import { cleanBrief } from './design.js';
 
@@ -15,6 +16,7 @@ export const isCustomId = (id) => /^u[a-z0-9]{4,20}$/.test(id || '');
 export function registerBuiltins() {
   if (HOUSES.family5) return;
   const d = parseHouse(family5Text, 'family5').def; HOUSES.family5 = { ...d, name: d.name, label: 'บ้านครอบครัวไทยร่วมสมัย 5 (2 ชั้น 4 ห้องนอน)' };
+  const k = parseHouse(mongkutText, 'mongkut').def; HOUSES.mongkut = { ...k, name: k.name, label: 'บ้านมงกุฎเพชร (2 ชั้น 3 ห้องนอน พร้อมศาลา)' };
 }
 export function registerCustom(id, text) {
   if (!isCustomId(id)) throw new Error('รหัสบ้านนำเข้าไม่ถูกต้อง');
