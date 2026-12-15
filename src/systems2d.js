@@ -151,7 +151,7 @@ function electrical(m, power) {
     if (!both && isL === power) continue;
     const at = pt(m, d.at), s = symbol(d, at, cat(m).DEVICES), c = symAt(m, d);
     if (d.sw) s.push(tx(DEV_LAYER(d.t), [c[0] + 0.2, c[1] - 0.25], d.sw, 0.17, { c: '#b45309', bold: true }));
-    if (d.ckt) s.push(tx(DEV_LAYER(d.t), [c[0] + 0.24, c[1] - 0.22], d.ckt, 0.13, { c: CKT_COLOR[d.ckt] }));
+    if (d.ckt) s.push(tx(DEV_LAYER(d.t), [c[0] + 0.24, c[1] - 0.22], d.ckt, 0.13, { c: CKT_COLOR[d.ckt] || '#333' }));
     s.push(ci('HIT', c, 0.22, { hit: true }));
     out.push(...tag({ kind: 'device', id: d.id }, s));
   }
