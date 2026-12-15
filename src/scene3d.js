@@ -148,6 +148,7 @@ export class House3D {
     const only = this.opts.cut && full.upper?.length ? this.opts.storey || full.upper.at(-1).f : 0, keep = (o) => (o.f || 1) <= only;
     const m = only && only < full.upper.at(-1).f ? { ...full, walls: full.walls.filter(keep), openings: full.openings.filter((o) => keep(full.walls.find((w) => w.id === o.wall) || {})), rooms: full.rooms.filter(keep), slabs: full.slabs.filter(keep), railings: full.railings.filter(keep), structure: { ...full.structure, beams: full.structure.beams.filter((b) => keep(b) && b.level !== 'roof'), posts: full.structure.posts.filter((p) => !(p.base > levelOf(full, only) + 1)) } } : full;
     this.clear();
+    this.doors = []; // บานประตูที่ทัวร์เปิดปิดได้
     const root = this.group, g = new THREE.Group(), M = this.mats, fl = m.floorLevel;
     this.arch = g;
     root.add(g);
@@ -323,9 +324,10 @@ export class House3D {
         if (o.fix) box(iw, 0.04, D * 0.9, 0, -hh / 2 + o.fix, 0, fm);
         box(iw, ih, 0.01, 0, cy, 0, M.glass, false);
       } else if (o.kind === 'door') {
-        if (this.opts.openDoors) { // ทัวร์: เปิดบานประตูออก 80 องศา ด้านบานพับ
+        if (this.opts.openDoors) { // ทัวร์: บานหมุนรอบบานพับได้ เริ่มจากปิด
           const hx = o.hinge === 'end' ? iw / 2 : -iw / 2, pv = new THREE.Group(), lf = new THREE.Mesh(new THREE.BoxGeometry(iw, ih, 0.04), leaf);
-          lf.position.set(-hx, 0, 0); lf.castShadow = true; pv.add(lf); pv.position.set(hx, cy, 0); pv.rotation.y = (o.hinge === 'end' ? -1 : 1) * (o.side >= 0 ? -1 : 1) * 1.4; grp.add(pv);
+          lf.position.set(-hx, 0, 0); lf.castShadow = true; pv.add(lf); pv.position.set(hx, cy, 0); grp.add(pv);
+          const u = u0 + ww / 2; this.doors.push({ pv, open: (o.hinge === 'end' ? -1 : 1) * (o.side >= 0 ? -1 : 1) * 1.45, at: [I.ax + I.ux * u, I.ay + I.uy * u], lv: fl, a: 0, leaf: lf });
         } else box(iw, ih, 0.04, 0, cy, 0, leaf);
       } else {
         const n = Math.max(1, o.panels || 2), pw = iw / n;
