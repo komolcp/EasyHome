@@ -8,6 +8,7 @@ import { allChecks } from './review.js';
 import { unitCost, buyCount, lacks, sizeGap } from './products.js';
 import { extras, boq13, GRADE } from './design.js';
 import { PLANTS, gardenQty } from './garden.js';
+import { FURN, interiorQty, priceOf, sizeOf } from './interior.js';
 
 const WASTE = { RB6: 1.05, RB9: 1.07, DB10: 1.07, DB12: 1.09, DB16: 1.11, DB20: 1.13, DB25: 1.15 }; // เผื่อทาบ งอปลาย และเศษ
 const r2 = (v) => Math.round(v * 100) / 100;
@@ -112,6 +113,8 @@ export function estimate(m, user = {}) {
     add('fence', 2 * (S.x1 - S.x0 + S.y1 - S.y0) - gate, { note: 'รอบที่ดิน เว้นช่องทางเข้า' });
     for (const [t, n] of Object.entries(GQ.count)) { const P = PLANTS[t]; add(`plant_${t}`, n, { key: 'plant', name: `ต้น${P.name} ${P.size}`, unit: 'ต้น', price: [P.name, 'ต้น', P.price[0], P.price[1], 'ป', 'ป'], note: P.sci }); }
   }
+  // ---------- งานตกแต่งภายใน ----------
+  { const rows = interiorQty(m); if (rows.length) { group('งานเฟอร์นิเจอร์และครุภัณฑ์ (ราคาประเมิน)'); for (const r of rows) { const F = FURN[r.t], p = priceOf(r.it), L = sizeOf(r.it)[0]; add(`furn_${r.t}${F.perM ? `_${L.toFixed(2)}` : ''}`, r.n, { key: 'furn', name: F.perM ? `${F.name} ยาว ${L.toFixed(2)} ม.` : F.name, unit: 'ชุด', price: [F.name, 'ชุด', p[0], p[1], 'ป', 'ป'], note: F.room }); } } }
   if (m.brief) { group('งานเพิ่มตามกรอบ 13 หมวด'); for (const [id, qty, note, o] of extras(m, q)) add(id, qty, { note, ...o }); }
 
   for (const x of groups) { for (const i of x.items) i.total = r2(i.qty * i.mat) + r2(i.qty * i.lab); x.total = x.items.reduce((a, i) => a + i.total, 0); }
@@ -120,7 +123,7 @@ export function estimate(m, user = {}) {
   return { groups: list, direct, f, autoF: !user.f, total: Math.round(direct * f), floor: area(m.rooms), guess: direct ? guess / direct : 0, missing };
 }
 
-export const EXCLUDED = 'ไม่รวม: ถมที่ รั้ว งานภูมิทัศน์ เฟอร์นิเจอร์ ค่าขออนุญาต ค่าขอมิเตอร์ ท่อแนวดิ่ง บัวเชิงผนัง ฝ้าชายคา เสาเอ็น/ทับหลัง และส่วนที่ไม่มีในโมเดล';
+export const EXCLUDED = 'ไม่รวม: ถมที่ รั้ว งานภูมิทัศน์ เฟอร์นิเจอร์ติดตั้งพิเศษ ค่าขออนุญาต ค่าขอมิเตอร์ ท่อแนวดิ่ง บัวเชิงผนัง ฝ้าชายคา เสาเอ็น/ทับหลัง และส่วนที่ไม่มีในโมเดล';
 
 // ---------- ส่งออก .xls ----------
 export function costXLS(m, user) {

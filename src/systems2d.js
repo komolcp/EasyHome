@@ -3,10 +3,11 @@ import { pt, rx, ry, rectOf, rectPts, fmt, polyCenter, roofPolys, roofEdges } fr
 import { roofSteel } from './engineering.js';
 import { cat } from './catalog.js';
 import { PLANTS, ZONES, zones, gardenOf } from './garden.js';
+import { FURN, interiorOf, corners, sizeOf } from './interior.js';
 
 export const DISCIPLINES = {
   arch: 'สถาปัตย์', found: 'ฐานราก', floor: 'เสา คาน พื้น', roofbeam: 'อะเส/คานหลังคา', rafter: 'โครงหลังคาเหล็ก',
-  light: 'ไฟฟ้าแสงสว่าง', power: 'เต้ารับ/ทีวี/LAN', san: 'สุขาภิบาล', hvac: 'ปรับอากาศ', garden: 'จัดสวน',
+  light: 'ไฟฟ้าแสงสว่าง', power: 'เต้ารับ/ทีวี/LAN', san: 'สุขาภิบาล', hvac: 'ปรับอากาศ', garden: 'จัดสวน', interior: 'ตกแต่งภายใน',
 };
 
 const pl = (L, pts, o = {}) => ({ k: 'pl', L, pts, w: 1, c: '#222', ...o });
@@ -275,8 +276,34 @@ export function gardenPlan(m, { site = true } = {}) {
   return out;
 }
 
+// ---------- ตกแต่งภายใน ----------
+const SHORT = { bed6: 'เตียง 6 ฟุต', bed5: 'เตียง 5 ฟุต', bed35: 'เตียง 3.5 ฟุต', night: '', wardrobe: 'ตู้เสื้อผ้า', dresser: 'โต๊ะแป้ง', desk: 'โต๊ะทำงาน', sofa3: 'โซฟา', sofa2: 'โซฟา', coffee: '', tv: 'ทีวี', dining4: '', dining6: '', counter: 'เคาน์เตอร์ครัว', fridge: 'ตู้เย็น', washer: 'เครื่องซักผ้า', wc: '', lav: '', shower: 'อาบน้ำ', altar: 'หิ้งพระ' };
+export function interiorPlan(m) {
+  const f = m.storey || 1, out = [], c = '#7a5a3a', o = { w: 1, c };
+  for (const it of interiorOf(m).items.filter((q) => (q.f || 1) === f)) {
+    if (!FURN[it.t]) continue;
+    const [w, d] = sizeOf(it), P = (lx, ly) => corners(it, lx, ly), s = [pl('I-FURN', P([-0.5, 0.5], [-0.5, 0.5]), { ...o, close: true, fill: '#fffaf2' })], t = it.t, at = it.at;
+    const line = (a, b) => s.push(pl('I-FURN', [a, b], { ...o, w: 0.7 }));
+    const sub = (lx, ly, fill) => s.push(pl('I-FURN', P(lx, ly), { ...o, w: 0.7, close: true, fill }));
+    if (/^bed/.test(t)) { const n = w > 1.3 ? 2 : 1; for (let i = 0; i < n; i++) sub(n > 1 ? [-0.45 + i * 0.47, -0.05 + i * 0.47] : [-0.38, 0.38], [0.3, 0.45]); const q = P([-0.5, 0.5], [0.15, 0.15]); line(q[0], q[1]); }
+    else if (/^sofa/.test(t)) { const q = P([-0.42, 0.42], [0.25, 0.25]); line(q[0], q[1]); for (const x of [-0.42, 0.42]) { const r = P([x, x], [-0.5, 0.5]); line(r[0], r[3]); } }
+    else if (t === 'tv') { sub([-0.38, 0.38], [0.12, 0.25]); }
+    else if (/^dining/.test(t)) { sub([-0.43, 0.43], [-0.23, 0.23], '#f3e7d6'); const n = t === 'dining6' ? 3 : 2; for (let i = 0; i < n; i++) { const x = -0.43 + (0.86 / n) * (i + 0.5); sub([x - 0.12, x + 0.12], [0.27, 0.48]); sub([x - 0.12, x + 0.12], [-0.48, -0.27]); } }
+    else if (t === 'counter') { const sx = (-w / 2 + Math.min(0.55, w * 0.25)) / w, hx = (w / 2 - 0.45) / w; sub([sx - 0.3 / w, sx + 0.3 / w], [-0.3, 0.3]); const [a2, b2] = [P([hx - 0.16 / w, hx - 0.16 / w], [0, 0])[0], P([hx + 0.16 / w, hx + 0.16 / w], [0, 0])[0]]; s.push(ci('I-FURN', a2, 0.08, { ...o, w: 0.7 }), ci('I-FURN', b2, 0.1, { ...o, w: 0.7 })); }
+    else if (t === 'wardrobe') { const q = P([-0.5, 0.5], [-0.5, 0.5]); line(q[0], q[2]); line(q[1], q[3]); }
+    else if (t === 'wc') s.push(ci('I-FURN', P([0, 0], [-0.1, -0.1])[0], 0.17, { ...o, w: 0.7 }));
+    else if (t === 'lav') s.push(ci('I-FURN', P([0, 0], [-0.05, -0.05])[0], 0.17, { ...o, w: 0.7 }));
+    else if (t === 'shower') { const q = P([-0.5, 0.5], [-0.5, 0.5]); line(q[0], q[2]); }
+    else if (t === 'coffee') s.push(pl('I-FURN', P([-1, 1], [-1.4, 1.4]).map((q, i, A) => q), { ...o, w: 0.5, close: true, dash: '4 3' }));
+    else if (t === 'fridge' || t === 'washer') s.push(ci('I-FURN', at, Math.min(w, d) * 0.3, { ...o, w: 0.7 }));
+    const label = SHORT[t]; if (label) s.push(tx('I-TEXT', [at[0], at[1] - 0.07], label, 0.16, { c: '#5a4026' }));
+    out.push(...tag({ kind: 'furn', id: it.id }, s));
+  }
+  return out;
+}
+
 export function systemPrims(m, disc, o = {}) {
-  return { garden: () => gardenPlan(m, o), found: () => foundation(m), floor: () => floorFrame(m), roofbeam: () => roofBeams(m), rafter: () => rafterPlan(m), light: () => electrical(m, false), power: () => electrical(m, true), san: () => sanitaryPlan(m, o), hvac: () => hvacPlan(m), site: () => sitePlan(m) }[disc]?.() || [];
+  return { interior: () => interiorPlan(m), garden: () => gardenPlan(m, o), found: () => foundation(m), floor: () => floorFrame(m), roofbeam: () => roofBeams(m), rafter: () => rafterPlan(m), light: () => electrical(m, false), power: () => electrical(m, true), san: () => sanitaryPlan(m, o), hvac: () => hvacPlan(m), site: () => sitePlan(m) }[disc]?.() || [];
 }
 
 // ---------- แปลงเป็น SVG ----------

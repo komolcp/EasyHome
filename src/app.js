@@ -8,6 +8,8 @@ import { setupDelete } from './deleteui.js';
 import { setupMaterials } from './matui.js';
 import { setupDesign } from './designui.js';
 import { PLANTS, makeGarden, gardenOf, gardenQty, ZONES } from './garden.js';
+import { FURN, ROTS, makeInterior, interiorOf, interiorQty, priceOf, sizeOf } from './interior.js';
+import { setWind } from './garden3d.js';
 import { playTour, recordTour, videoType } from './tour.js';
 import { genRoof, genStruct, genElec, genSan, stripAuto, autoParts } from './autogen.js';
 import { parseHouse } from './importer.js';
@@ -91,14 +93,14 @@ function redo() { if (S.redo.length && needEdit()) { S.undo.push(state()); resto
 function findSel(sel = S.sel, m = S.model) {
   if (!sel) return null;
   if (sel.kind === 'grid') return m.grids[sel.axis]?.find((g) => g.id === sel.id) || null;
-  const coll = { wall: m.walls, opening: m.openings, room: m.rooms, roof: m.roofs, footing: m.structure.footings, beam: m.structure.beams, device: m.elec.devices, plant: gardenOf(m).plants }[sel.kind];
+  const coll = { wall: m.walls, opening: m.openings, room: m.rooms, roof: m.roofs, footing: m.structure.footings, beam: m.structure.beams, device: m.elec.devices, plant: gardenOf(m).plants, furn: interiorOf(m).items }[sel.kind];
   return coll ? coll.find((o) => o.id === sel.id) || null : null;
 }
 const wallName = (id, m = S.model) => { const w = m.walls.find((w) => w.id === id); return w ? w.name || w.id : id; };
 function selLabel(sel = S.sel, m = S.model) {
   const o = findSel(sel, m);
   if (!o) return '';
-  return { grid: `กริด ${o.id}`, wall: `ผนัง "${o.name || o.id}"`, opening: `${KIND_LABEL[o.kind]} ${o.tag}`, room: o.name, roof: o.name, plant: `ต้น${PLANTS[o.t]?.name || ''}`, footing: `ฐานราก ${o.type}`, beam: `คาน ${o.type}`, device: (cat(m).DEVICES[o.t]?.name || '').split(' ')[0] + ' ' + o.id }[sel.kind];
+  return { grid: `กริด ${o.id}`, wall: `ผนัง "${o.name || o.id}"`, opening: `${KIND_LABEL[o.kind]} ${o.tag}`, room: o.name, roof: o.name, plant: `ต้น${PLANTS[o.t]?.name || ''}`, furn: FURN[o.t]?.name || 'เฟอร์นิเจอร์', footing: `ฐานราก ${o.type}`, beam: `คาน ${o.type}`, device: (cat(m).DEVICES[o.t]?.name || '').split(' ')[0] + ' ' + o.id }[sel.kind];
 }
 
 // ---------------- 3D + 2D ----------------
@@ -151,6 +153,7 @@ const hooks = {
     if (!S.edit) { d.nodrag = d.locked = true; return; }
     d.before = state();
     if (d.info.kind === 'plant') ownGarden();
+    if (d.info.kind === 'furn') ownInterior();
     d.base = clone(S.model);
     const m = S.model, k = d.info.kind;
     if (k === 'grid') {
@@ -161,7 +164,7 @@ const hooks = {
       const o = findSel(d.info), I = wallInfo(m, m.walls.find((w) => w.id === o.wall));
       d.old = o.at;
       d.grab = (d.start[0] - I.ax) * I.ux + (d.start[1] - I.ay) * I.uy - o.at;
-    } else if (k === 'plant') {
+    } else if (k === 'plant' || k === 'furn') {
       d.old = [...findSel(d.info).at];
     } else if (k === 'device') {
       const p = findSel(d.info).at;
@@ -193,7 +196,7 @@ const hooks = {
       const u = (w[0] - I.ax) * I.ux + (w[1] - I.ay) * I.uy;
       o.at = Math.max(0, Math.min(Math.max(0, I.L - o.w), snap(u - d.grab)));
       d.desc = `เลื่อน${KIND_LABEL[o.kind]} ${o.tag} บน${wallName(o.wall, m)}: ${fmt(d.old)} → ${fmt(o.at)} ม. จากต้นผนัง`;
-    } else if (k === 'plant') {
+    } else if (k === 'plant' || k === 'furn') {
       const o = findSel(d.info, m), q = [0, 1].map((i) => Math.round((d.old[i] + w[i] - d.start[i]) * 20) / 20); o.at = q;
       d.desc = `ย้าย${selLabel(d.info, m)}: (${fmt(d.old[0])}, ${fmt(d.old[1])}) → (${fmt(q[0])}, ${fmt(q[1])}) ม.`;
     } else if (k === 'device') {
@@ -253,6 +256,7 @@ function fieldsFor(kind, o) {
   if (kind === 'footing') return [['type', 'ชนิดฐานราก', 'select', types(FOOTINGS)]];
   if (kind === 'beam') return [['type', 'ชนิดคาน', 'select', types(BEAMS)]];
   if (kind === 'plant') return [['t', 'พรรณไม้', 'select', Object.fromEntries(Object.entries(PLANTS).map(([k, p]) => [k, `${p.name} (${p.sci})`]))]];
+  if (kind === 'furn') return [['t', 'ชนิด', 'select', Object.fromEntries(Object.entries(FURN).map(([k, f]) => [k, f.name]))], ['rot', 'การหัน', 'select', ROTS], ...(FURN[o.t]?.perM ? [['w', 'ความยาว (ม.)', 'num', 0.1]] : [])];
   if (kind === 'device') return [['at', 'ตำแหน่ง', 'pt'], ...(o.sw ? [['sw', 'รหัสสวิตช์', 'text']] : []), ...(o.ckt ? [['ckt', 'วงจร', 'select', Object.fromEntries(outlets.map((k) => [k, k]))]] : [])];
   return [];
 }
@@ -291,7 +295,7 @@ function reviewHTML(m) {
     + sec('site', 'ที่ดิน ทิศ และฐานราก', `<label class="f"><span>ชนิดฐานราก</span><select data-root="1" data-f="structure.foundation" data-t="text"><option value="pile" ${m.structure.foundation === 'pile' ? 'selected' : ''}>เสาเข็ม (ดินรับได้ ≤ 6 ตัน/ตร.ม.)</option><option value="spread" ${m.structure.foundation === 'spread' ? 'selected' : ''}>ฐานแผ่ (ดินรับได้ > 6 ตัน/ตร.ม.)</option></select></label>`
       + num('site.north', 'แกนหลังบ้านหันไปทาง (องศา, 0=เหนือ)', S0.north, 5) + num('site.lat', 'ละติจูด', S0.lat, 0.01) + num('site.lon', 'ลองจิจูด', S0.lon, 0.01)
       + num('site.x0', 'เขตที่ดินซ้าย', S0.x0, 0.1) + num('site.x1', 'เขตที่ดินขวา', S0.x1, 0.1) + num('site.y0', 'เขตที่ดินหน้า', S0.y0, 0.1) + num('site.y1', 'เขตที่ดินหลัง', S0.y1, 0.1))
-    + gardenHTML(m)
+    + gardenHTML(m) + interiorHTML(m) + lookHTML(m)
     + sec('proj', 'ข้อมูลโครงการ (ลงหัวกระดาษ)', Object.entries(PROJECT).map(([k, l]) => `<label class="f"><span>${l}</span><input data-root="1" data-f="project.${k}" data-t="text" value="${esc(m.project[k])}"></label>`).join(''))
     + sec('qty', 'ปริมาณวัสดุหลัก', `<table><tr><th>รายการ</th><th>แบบนี้</th><th>ปร.4 เดิม</th></tr>${cmp('เสาเข็ม', q.piles, ORIGINAL_BOQ.piles, 'ต้น')}${cmp('คอนกรีต', q.concrete.toFixed(1), ORIGINAL_BOQ.concrete, 'ลบ.ม.')}${['RB6', 'RB9', 'DB12', 'DB16', 'DB20'].filter((k) => ORIGINAL_BOQ[k]).map((k) => cmp(k, q.rebar[k].toFixed(0), ORIGINAL_BOQ[k], 'กก.')).join('')}${cmp('เหล็กหลังคา', Object.values(q.steel).reduce((a, b) => a + b, 0).toFixed(0), steel0, 'กก.')}${cmp('แผ่นหลังคา', q.roofArea.toFixed(0), ORIGINAL_BOQ.roof, 'ตร.ม.')}</table><p class="note">คิดสุทธิจากแบบ ปร.4 เดิมรวมเผื่อเสียหาย/ทาบเหล็ก</p>`);
 }
@@ -305,6 +309,23 @@ function gardenHTML(m) {
 }
 // สวนที่ยังจัดอัตโนมัติ: เก็บลงแบบก่อนแก้ครั้งแรก
 function ownGarden() { if (!S.model.garden) S.model.garden = clone(gardenOf(S.model)); }
+// เฟอร์นิเจอร์: จัดอัตโนมัติจนกว่าจะแก้เอง
+function ownInterior() { if (!S.model.interior) S.model.interior = clone(interiorOf(S.model)); }
+const baht = (v) => Math.round(v).toLocaleString('th-TH');
+function interiorHTML(m) {
+  const I = interiorOf(m), rows = interiorQty(m), total = I.items.reduce((a, it) => { const p = priceOf(it); return a + p[0] + p[1]; }, 0), opt = Object.entries(FURN).map(([k, f]) => `<option value="${k}">${esc(f.name)}</option>`).join('');
+  return `<details data-sec="interior" ${open.has('interior') ? 'open' : ''}><summary>ตกแต่งภายใน <span class="badge">${I.items.length} ชิ้น</span></summary>
+    <table>${rows.map((r) => `<tr><td>${esc(FURN[r.t].name)}${FURN[r.t].perM ? ` ยาว ${fmt(sizeOf(r.it)[0])} ม.` : ''}</td><td>${r.n}</td></tr>`).join('')}<tr><th>ราคาประเมินรวม</th><th>${baht(total)} บาท</th></tr></table>
+    <div class="row"><button data-act="refurn">จัดเฟอร์นิเจอร์ใหม่</button></div><label class="f"><span>เพิ่ม</span><select id="fAdd">${opt}</select></label><div class="row"><button data-act="addFurn">+ เพิ่ม</button></div>
+    <p class="note">${m.interior ? 'จัดเอง' : 'จัดให้อัตโนมัติตามชนิดห้อง เว้นประตู หน้าต่าง และบันได'} · เลือกงาน "ตกแต่งภายใน" เหนือแปลนเพื่อลากย้าย · กด R หมุนชิ้นที่เลือก · ราคาเป็นราคาประเมิน</p></details>`;
+}
+// สีทาและสีหลังคา (ใช้ทั้งโหมดปกติและโหมดสมจริง)
+const PALETTE = { wallExt: ['#e6dccb', '#f2efe6', '#d9c7a6', '#c8d3cf', '#b9b2a6', '#e8d8c3'], wallInt: ['#f4f0e8', '#ffffff', '#efe6d6', '#e3ece6', '#eae3f0', '#f3e2cf'], roof: ['#8a4b38', '#5b5f66', '#3d4a5c', '#6b4a35', '#2f5d4a', '#a0522d'] };
+function lookHTML(m) {
+  const L = m.look || {}, base = { wallExt: '#e6dccb', wallInt: '#f4f0e8', roof: '#8a4b38' }, lab = { wallExt: 'สีทาภายนอก', wallInt: 'สีทาภายใน', roof: 'สีหลังคา' };
+  return `<details data-sec="look" ${open.has('look') ? 'open' : ''}><summary>สีทาและสีหลังคา</summary>${Object.keys(lab).map((k) => `<label class="f"><span>${lab[k]}</span><input type="color" data-root="1" data-f="look.${k}" data-t="text" value="${esc(L[k] || base[k])}"></label><div class="swatch">${PALETTE[k].map((c) => `<button data-look="${k}:${c}" style="background:${c}" title="${c}"></button>`).join('')}</div>`).join('')}
+    <p class="note">สีสินค้าจริงที่เลือกไว้ใช้ก่อนสีนี้ · เปิด "สมจริง" ในภาพ 3 มิติเพื่อดูลายกระเบื้อง ผิวปูน ลอนหลังคา ฝ้า และดวงโคม</p></details>`;
+}
 $('#props').addEventListener('toggle', (e) => { const k = e.target.dataset?.sec; if (k) e.target.open ? open.add(k) : open.delete(k); }, true);
 
 function renderPanel() {
@@ -324,8 +345,8 @@ function renderPanel() {
       <p class="note">${esc(m.source || '')}</p>`;
     return;
   }
-  const kindName = { grid: 'เส้นกริด', wall: 'ผนัง', opening: KIND_LABEL[o.kind], room: 'ห้อง', roof: 'หลังคา', plant: 'ต้นไม้', footing: 'ฐานราก', beam: 'คาน', device: 'อุปกรณ์ไฟฟ้า' }[S.sel.kind];
-  let html = `<h3>${kindName} <small>${esc(o.tag || o.name || o.type || o.id)}</small></h3>`;
+  const kindName = { grid: 'เส้นกริด', wall: 'ผนัง', opening: KIND_LABEL[o.kind], room: 'ห้อง', roof: 'หลังคา', plant: 'ต้นไม้', furn: 'เฟอร์นิเจอร์และครุภัณฑ์', footing: 'ฐานราก', beam: 'คาน', device: 'อุปกรณ์ไฟฟ้า' }[S.sel.kind];
+  let html = `<h3>${kindName} <small>${esc(S.sel.kind === 'furn' ? FURN[o.t]?.name || o.id : o.tag || o.name || o.type || o.id)}</small></h3>`;
   html += fieldsFor(S.sel.kind, o).map((f) => fieldHTML(o, f)).join('');
   if (S.sel.kind === 'wall') {
     const I = wallInfo(m, o), ops = m.openings.filter((x) => x.wall === o.id);
@@ -343,7 +364,8 @@ function renderPanel() {
   }
   if (S.sel.kind === 'footing') { const F = FOOTINGS[o.type]; html += `<p class="note">${F.w.toFixed(2)}×${F.d.toFixed(2)} ม. หนา ${F.t.toFixed(2)} ม. · ${F.mesh ? `RB${F.mesh[0]}@${F.mesh[1]} # สองชั้น` : `${F.bars}+${F.barsY ?? F.bars} DB12 #`} · เสาเข็ม ${F.piles.length} ต้น (${F.ref})</p><p class="chk bad">เปลี่ยนชนิดฐานรากต้องให้วิศวกรรับรอง</p>`; }
   if (S.sel.kind === 'beam') { const B = BEAMS[o.type], f = (l) => l.map(([n, d]) => `${n}DB${d}`).join('+'); html += `<p class="note">${B.b.toFixed(2)}×${B.h.toFixed(2)} ม. · บน ${f(B.top)} · ล่าง ${f(B.bot)} · ปลอก RB${B.stir[0]} @${B.stir[1]} (${B.ref})${B.sup ? '<br>' + B.sup : ''}</p><p class="chk bad">เปลี่ยนชนิดคานต้องให้วิศวกรรับรอง</p>`; }
-  if (S.sel.kind === 'plant') { const P = PLANTS[o.t]; html += `<p class="note">${esc(P.note)} · ขนาดปลูก ${esc(P.size)} · โตเต็มที่สูงราว ${P.h} ม. ทรงพุ่ม ${P.d} ม. · ลากในผังจัดสวนเพื่อย้าย</p><div class="row"><button data-act="del" class="danger">ลบต้นนี้</button></div>`; }
+  if (S.sel.kind === 'plant') { const P = PLANTS[o.t]; html += `<p class="note">${esc(P.note)} · ขนาดปลูก ${esc(P.size)} · โตเต็มที่สูงราว ${P.h} ม. ทรงพุ่ม ${P.d} ม. · ลากในผังจัดสวนเพื่อย้าย</p><p class="note">ใบ: ${esc(P.leafNote || '-')}${P.flowerNote ? `<br>ดอก: ${esc(P.flowerNote)}` : ''}<br>ช่วงออกดอก: ${esc(P.bloom || '-')} · ไหวตามลม ${P.flex >= 0.6 ? 'มาก' : P.flex >= 0.35 ? 'ปานกลาง' : 'น้อย'}</p><div class="row"><button data-act="del" class="danger">ลบต้นนี้</button></div>`; }
+  if (S.sel.kind === 'furn') { const F = FURN[o.t], [fw, fd, fh] = sizeOf(o), pr = priceOf(o); html += `<p class="note">กว้าง ${fmt(fw)} × ลึก ${fmt(fd)} × สูง ${fmt(fh)} ม. · ชั้น ${o.f || 1} · ราคาประเมิน ${baht(pr[0] + pr[1])} บาท · ลากในแปลน "ตกแต่งภายใน" เพื่อย้าย</p><div class="row"><button data-act="rotFurn">หมุน 90° (R)</button><button data-act="del" class="danger">ลบ</button></div>`; }
   if (S.sel.kind === 'device') html += `<p class="note">${esc(DEVICES[o.t].name)} · ระดับติดตั้ง +${fmt(deviceHeight(m, o))} ม. · ลากในแบบเพื่อย้าย สายไฟตามไปด้วย</p>`;
   html += `<div class="row"><button data-act="desel">ยกเลิกการเลือก</button></div>`;
   el.innerHTML = html;
@@ -353,6 +375,8 @@ $('#props').addEventListener('change', (e) => {
   const el = e.target.closest('[data-f]');
   if (!el) return;
   if (!el.dataset.root && S.sel?.kind === 'plant') ownGarden();
+  if (!el.dataset.root && S.sel?.kind === 'furn') ownInterior();
+  if (el.dataset.root && el.dataset.f.startsWith('look.')) S.model.look ||= {};
   const root = el.dataset.root ? S.model : findSel();
   if (!root) return;
   const before = state();
@@ -377,7 +401,7 @@ $('#props').addEventListener('change', (e) => {
   if (el.dataset.root && key === 'floorLevel') m.rooms.forEach((r) => { if (!(r.f > 1) && Math.abs(r.level - old) < 1e-6) r.level = v; });
   tgt[key] = v;
   if (!el.dataset.root && S.sel.kind === 'opening' && key === 'tag' && cat(m).OPENING_TYPES[v]) Object.assign(tgt, { fix: undefined, fixTop: undefined, peak: undefined, louver: undefined, wood: undefined, pvc: undefined }, cat(m).OPENING_TYPES[v]); // เปลี่ยนรหัส = ใช้ขนาดตามตาราง
-  const show = (x) => (typeof x === 'number' ? fmt(x) : x);
+  const show = (x) => (x === undefined || x === '' ? 'ค่าตั้งต้น' : typeof x === 'number' ? fmt(x) : x);
   const desc = el.dataset.root && path[0] === 'grids'
     ? `ย้ายกริด ${m.grids[path[1]][path[2]].id}: ${fmt(old)} → ${fmt(v)} ม. (ทุกอย่างที่ผูกกับกริดนี้เลื่อนตาม)`
     : `${el.dataset.root ? 'ทั้งหลัง' : selLabel()}: ${label} ${show(old)} → ${show(v)}`;
@@ -389,12 +413,14 @@ $('#props').addEventListener('click', (e) => {
   if (pick) {
     const [kind, id] = pick.dataset.pick.split(':');
     // สลับแปลนไปงานที่แสดงของชิ้นนั้น
-    const o = findSel({ kind, id }), d = !o ? null : kind === 'footing' ? 'found' : kind === 'beam' ? (o.level === 'roof' ? 'roofbeam' : 'floor') : kind === 'plant' ? 'garden' : kind === 'device' ? (['down', 'batten', 'wall', 'sw', 'photo'].includes(o.t) ? 'light' : 'power') : ['wall', 'opening', 'room', 'roof'].includes(kind) ? 'arch' : null;
+    const o = findSel({ kind, id }), d = !o ? null : kind === 'footing' ? 'found' : kind === 'beam' ? (o.level === 'roof' ? 'roofbeam' : 'floor') : kind === 'plant' ? 'garden' : kind === 'furn' ? 'interior' : kind === 'device' ? (['down', 'batten', 'wall', 'sw', 'photo'].includes(o.t) ? 'light' : 'power') : ['wall', 'opening', 'room', 'roof'].includes(kind) ? 'arch' : null;
     if (d && plan.opts.disc !== d) { $('#disc').value = d; $('#disc').onchange({ target: $('#disc') }); }
     S.sel = { kind, id };
     const k = kind === 'opening' ? S.model.walls.find((w) => w.id === o?.wall) : o; if (k && kind !== 'roof' && !((k.f || 1) < S.f && k.top > levelOf(S.model, S.f))) showStorey(k.f || 1);
     return refresh();
   }
+  const lk = e.target.closest('[data-look]');
+  if (lk) { if (!needEdit()) return; const [k, c] = lk.dataset.look.split(':'), before = state(), old = S.model.look?.[k]; S.model.look = { ...(S.model.look || {}), [k]: c }; commit(`${{ wallExt: 'สีทาภายนอก', wallInt: 'สีทาภายใน', roof: 'สีหลังคา' }[k]}: ${old || 'ค่าตั้งต้น'} → ${c}`, before); return; }
   const act = e.target.closest('[data-act]')?.dataset.act;
   if (act === 'desel') { S.sel = null; refresh(); }
   if (act === 'regarden' && needEdit()) { const before = state(), st = $('#gStyle').value; S.model.garden = makeGarden(S.model, st); S.sel = null; commit(`จัดสวนใหม่แบบ${st === 'easy' ? 'ดูแลง่าย' : 'สนามหญ้าและไม้ยืนต้น'} ${S.model.garden.plants.length} ต้น`, before); }
@@ -403,17 +429,30 @@ $('#props').addEventListener('click', (e) => {
     g.plants.push({ id, t, at: [Math.round((S0.x0 + 1.5 + (n % 5) * 0.6) * 100) / 100, Math.round((S0.y0 + 1.5) * 100) / 100] }); S.sel = { kind: 'plant', id }; commit(`เพิ่มต้น${PLANTS[t].name}`, before);
   }
   if (act === 'del') deleteSel();
+  if (act === 'refurn' && needEdit()) { const before = state(); S.model.interior = makeInterior(S.model); S.sel = null; commit(`จัดเฟอร์นิเจอร์ใหม่ ${S.model.interior.items.length} ชิ้น`, before); }
+  if (act === 'addFurn' && needEdit()) {
+    const before = state(), t = $('#fAdd').value; ownInterior(); const I = S.model.interior, id = `i${Math.max(0, ...I.items.map((p) => +p.id.slice(1) || 0)) + 1}`, v = vw(), r = v.rooms.find((q) => !/เฉลียง|ระเบียง|จอดรถ/.test(q.name)) || v.rooms[0];
+    const P = r ? r.poly.map((q) => [rx(v, q[0]), ry(v, q[1])]) : [[0, 0]], at = [0, 1].map((i) => Math.round((P.reduce((a, q) => a + q[i], 0) / P.length) * 20) / 20);
+    I.items.push({ id, t, f: S.f, at, rot: 0 }); S.sel = { kind: 'furn', id }; commit(`เพิ่ม${FURN[t].name}`, before);
+  }
+  if (act === 'rotFurn') rotateFurn();
   if (act === 'addWin' || act === 'addDoor') {
     const I = wallInfo(S.model, findSel());
     hooks.addOpening(S.sel.id, [I.ax + I.ux * I.L / 2, I.ay + I.uy * I.L / 2], act === 'addWin' ? 'window' : 'door');
   }
 });
 
+function rotateFurn() {
+  const o = findSel(); if (!o || S.sel.kind !== 'furn' || !needEdit()) return;
+  const before = state(); ownInterior(); const it = S.model.interior.items.find((x) => x.id === o.id), old = it.rot || 0; it.rot = (old + 90) % 360;
+  commit(`หมุน${FURN[it.t].name} ${old}° → ${it.rot}°`, before);
+}
 function deleteSel() {
   const o = findSel();
-  if (!o || !['wall', 'opening', 'room', 'plant'].includes(S.sel.kind) || !needEdit()) return;
+  if (!o || !['wall', 'opening', 'room', 'plant', 'furn'].includes(S.sel.kind) || !needEdit()) return;
   const before = state(), m = S.model, label = selLabel();
   if (S.sel.kind === 'plant') { ownGarden(); m.garden.plants = m.garden.plants.filter((p) => p.id !== o.id); }
+  if (S.sel.kind === 'furn') { ownInterior(); m.interior.items = m.interior.items.filter((p) => p.id !== o.id); }
   if (S.sel.kind === 'wall') { m.walls = m.walls.filter((w) => w.id !== o.id); m.openings = m.openings.filter((x) => x.wall !== o.id); }
   if (S.sel.kind === 'opening') m.openings = m.openings.filter((x) => x.id !== o.id);
   if (S.sel.kind === 'room') m.rooms = m.rooms.filter((x) => x.id !== o.id);
@@ -643,11 +682,12 @@ document.addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
   else if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); redo(); }
   else if (k === 'delete' || k === 'backspace') deleteSel();
+  else if (k === 'r' && S.sel?.kind === 'furn') rotateFurn();
   else if (k === 'escape') { if (plan.tool !== 'select') setTool('select'); else { S.sel = null; refresh(); } }
 });
 
 // ---------------- งานที่แสดง / ชั้นข้อมูล 3 มิติ ----------------
-const LAYER_FOR = { garden: [], found: ['struct'], floor: ['struct'], roofbeam: ['struct', 'steel'], rafter: ['steel'], light: ['elec'], power: ['elec'], san: ['san'], hvac: ['hvac'] };
+const LAYER_FOR = { garden: [], interior: [], found: ['struct'], floor: ['struct'], roofbeam: ['struct', 'steel'], rafter: ['steel'], light: ['elec'], power: ['elec'], san: ['san'], hvac: ['hvac'] };
 function setLayers(arch, list) {
   three.opts.arch = arch;
   $('#lyArch').value = arch;
@@ -660,11 +700,15 @@ $('#disc').onchange = (e) => {
   setTool('select');
   $('#archTools').style.display = d === 'arch' ? '' : 'none';
   S.sel = null;
-  setLayers(d === 'arch' || d === 'garden' ? 'solid' : 'xray', LAYER_FOR[d] || []);
+  if (d === 'interior') { three.opts.furn = true; $('#lyFurn').checked = true; }
+  setLayers(d === 'arch' || d === 'garden' || d === 'interior' ? 'solid' : 'xray', LAYER_FOR[d] || []);
   plan.fit(vw());
   refresh();
 };
 $('#lyGarden').onchange = (e) => { three.opts.garden = e.target.checked; schedule3D(); };
+$('#lyFurn').onchange = (e) => { three.opts.furn = e.target.checked; schedule3D(); };
+$('#optReal').onchange = (e) => { three.opts.real = e.target.checked; schedule3D(); };
+$('#optWind').onchange = (e) => setWind(+e.target.value);
 
 // ---------------- ทัวร์ชมบ้าน ----------------
 let tour = null;
@@ -675,7 +719,7 @@ function tourUI(on) {
 function startTour(record) {
   if (tour) return;
   const keep = { ...three.opts };
-  Object.assign(three.opts, { openDoors: true, cut: false, showRoof: true, arch: 'solid', struct: false, steel: false, elec: false, san: false, hvac: false });
+  Object.assign(three.opts, { openDoors: true, cut: false, showRoof: true, arch: 'solid', struct: false, steel: false, elec: false, san: false, hvac: false, real: true, furn: true }); // ชมบ้านแบบสมจริงพร้อมเฟอร์นิเจอร์
   three.build(S.model, null);
   const show = (l) => { $('#tourRoom').textContent = l.end ? l.name : l.name || ''; $('#tourInfo').textContent = l.end ? 'จบการชม' : l.area ? `${l.area.toFixed(1)} ตร.ม.${S.model.upper ? ` · ชั้น ${l.f}` : ''}` : ''; };
   const prog = (u, t, T) => { $('#tourBar').style.width = `${u * 100}%`; $('#tourTime').textContent = `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')} / ${Math.floor(T / 60)}:${String(Math.floor(T % 60)).padStart(2, '0')}`; };

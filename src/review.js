@@ -3,6 +3,7 @@
 import { pt, rectOf, inPoly, wallInfo, wallTop, roofCovers, fmt, stairTreads, levelOf, eachStorey, OUTDOOR } from './model.js';
 import { cat } from './catalog.js';
 import { gardenIssues } from './garden.js';
+import { interiorIssues } from './interior.js';
 import { quantities, permitChecks, structuralReview } from './engineering.js';
 
 const segD = (x, y, [x1, y1], [x2, y2]) => { const dx = x2 - x1, dy = y2 - y1, l = dx * dx + dy * dy || 1e-12, t = Math.max(0, Math.min(1, ((x - x1) * dx + (y - y1) * dy) / l)); return Math.hypot(x - x1 - t * dx, y - y1 - t * dy); };
@@ -176,6 +177,7 @@ export function designReview(m) {
   if (has('elec') && m.elec?.devices.length) elecChecks(m, C, to('ไฟฟ้า'), V.flatMap(([v, f]) => ins(v).map((x) => ({ ...x, f }))));
   if (has('san') && m.sanitary?.equipment.length) sanChecks(m, C, to('สุขาภิบาล'), V.flatMap(([v, f]) => ins(v).map((x) => ({ ...x, f }))));
   if (m.site) for (const [p, t] of gardenIssues(m)) to('จัดสวน')('warn', t, 'plant', p.id);
+  for (const [p, t] of interiorIssues(m)) to('ตกแต่งภายใน')('warn', t, 'furn', p.id);
   return out.sort((a, b) => (a.level === b.level ? 0 : a.level === 'bad' ? -1 : 1));
 }
 

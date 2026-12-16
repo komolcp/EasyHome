@@ -9,6 +9,9 @@ import { SLOT_MAT } from './products.js';
 import { sunVector } from './sun.js';
 import { buildSystems, buildLamps } from './systems3d.js';
 import { buildGarden } from './garden3d.js';
+import { buildInterior } from './interior3d.js';
+import { applyReal, roofUV, ridgeCaps, roomFinish, fixtures, lever, realMats } from './realism.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 export const V = (x, h, y) => new THREE.Vector3(x, h, -y);
 
@@ -115,13 +118,14 @@ export class House3D {
     this.tmpMats = [];
     this.casterMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide });
     this.cutPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 2);
-    this.opts = { showRoof: true, cut: false, arch: 'solid', struct: false, steel: false, elec: false, san: false, hvac: false, lamps: true, garden: true, openDoors: false };
+    this.opts = { showRoof: true, cut: false, arch: 'solid', struct: false, steel: false, elec: false, san: false, hvac: false, lamps: true, garden: true, openDoors: false, real: false, furn: true };
     this.framed = false;
 
     new ResizeObserver(() => this.resize()).observe(el);
     this.resize();
     const loop = () => {
       if (this.drive) this.drive(); else this.controls.update();
+      this.garden?.userData.tick?.(performance.now() / 1000);
       r.render(this.scene, this.camera);
       if (this.afterRender) this.afterRender();
       requestAnimationFrame(loop);
@@ -137,7 +141,7 @@ export class House3D {
   }
 
   clear() {
-    this.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.isLight) o.dispose?.(); });
+    this.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.isLight || o.isInstancedMesh) o.dispose?.(); });
     this.group.clear();
     this.tmpMats.forEach((m) => m.dispose());
     this.tmpMats = [];
@@ -162,16 +166,24 @@ export class House3D {
       mt.depthWrite = !xray && !glass;
       mt.needsUpdate = true;
     }
+    // โหมดสมจริง: ลายวัสดุ แสงสะท้อนรอบตัว และโทนสีแบบภาพถ่าย
+    const real = this.opts.real && !xray, R = (this.R ||= realMats());
+    applyReal(M, real);
+    this.renderer.toneMapping = real ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
+    this.renderer.toneMappingExposure = 1.1;
+    this.scene.environment = real ? this.env() : null;
+    this.scene.environmentIntensity = 0.35;
     const clip = this.opts.cut ? [this.cutPlane] : null;
     this.cutPlane.constant = (only ? levelOf(m, only) : fl) + 1.5;
-    for (const mt of [M.wallExt, M.wallInt, M.siding, M.pvc, M.block, M.frame, M.wood, M.woodLight, M.glass, M.frameBeige]) {
+    for (const mt of [M.wallExt, M.wallInt, M.siding, M.pvc, M.block, M.frame, M.wood, M.woodLight, M.glass, M.frameBeige, R.wallTile, R.skirt, R.white, R.dark, R.bulb, R.chrome]) {
       mt.clippingPlanes = clip;
       mt.needsUpdate = true;
     }
     // สีของสินค้าจริงที่เลือก (ไม่ได้เลือก = สีตั้งต้น)
     const paint = (mt, p) => { mt.userData.base ??= mt.color.getHex(); p?.color ? mt.color.set(p.color) : mt.color.setHex(mt.userData.base); };
     const P = m.products || {}, byMat = {}; for (const [s, k] of Object.entries(SLOT_MAT)) if (P[s]) byMat[k] = P[s];
-    for (const k of new Set(Object.values(SLOT_MAT))) paint(M[k], byMat[k]);
+    const look = m.look || {}, L = { wallExt: look.wallExt, wallInt: look.wallInt, roofTile: look.roof, roof: look.roof }; // สีที่เลือกเอง (สินค้าจริงมาก่อน)
+    for (const k of new Set([...Object.values(SLOT_MAT), 'wallExt', 'wallInt', 'roofTile', 'roof'])) paint(M[k], byMat[k] || (L[k] ? { color: L[k] } : null));
     for (const [k, mt] of Object.entries(M.floor)) paint(mt, P[`fl_${k}`]);
     const shopMat = {}, opMat = (o, base) => { // ประตูหน้าต่างแยกสีตามรหัส
       const c = P[`op_${o.tag}`]?.color; if (!c) return base;
@@ -319,7 +331,7 @@ export class House3D {
       const iw = ww - 2 * F, ih = hh - F - (o.kind === 'window' ? F : 0), cy = o.kind === 'window' ? 0 : -F / 2;
       if (o.kind === 'window') {
         const n = Math.max(1, o.panels || 2);
-        for (let k = 1; k < n; k++) box(0.03, ih, D * 0.8, -iw / 2 + (iw * k) / n, cy, 0, fm);
+        for (let k = 1; k < n; k++) { box(0.03, ih, D * 0.8, -iw / 2 + (iw * k) / n, cy, 0, fm); if (real) box(0.025, 0.06, D * 0.8 + 0.03, -iw / 2 + (iw * k) / n, cy, 0, R.chrome, false); }
         if (o.fixTop) box(iw, 0.05, D * 0.9, 0, hh / 2 - o.fixTop, 0, fm);
         if (o.fix) box(iw, 0.04, D * 0.9, 0, -hh / 2 + o.fix, 0, fm);
         box(iw, ih, 0.01, 0, cy, 0, M.glass, false);
@@ -327,8 +339,12 @@ export class House3D {
         if (this.opts.openDoors) { // ทัวร์: บานหมุนรอบบานพับได้ เริ่มจากปิด
           const hx = o.hinge === 'end' ? iw / 2 : -iw / 2, pv = new THREE.Group(), lf = new THREE.Mesh(new THREE.BoxGeometry(iw, ih, 0.04), leaf);
           lf.position.set(-hx, 0, 0); lf.castShadow = true; pv.add(lf); pv.position.set(hx, cy, 0); grp.add(pv);
+          if (real) { const hd = lever(R.chrome); hd.position.set(-hx + Math.sign(hx) * 0.07, -hh / 2 + 1.0 - cy, 0); hd.scale.x = -Math.sign(hx); lf.add(hd); }
           const u = u0 + ww / 2; this.doors.push({ pv, open: (o.hinge === 'end' ? -1 : 1) * (o.side >= 0 ? -1 : 1) * 1.45, at: [I.ax + I.ux * u, I.ay + I.uy * u], lv: fl, a: 0, leaf: lf });
-        } else box(iw, ih, 0.04, 0, cy, 0, leaf);
+        } else {
+          box(iw, ih, 0.04, 0, cy, 0, leaf);
+          if (real) { const hx = o.hinge === 'end' ? iw / 2 : -iw / 2, hd = lever(R.chrome); hd.position.set(-hx + Math.sign(hx) * 0.07, -hh / 2 + 1.0, 0); hd.scale.x = -Math.sign(hx); grp.add(hd); }
+        }
       } else {
         const n = Math.max(1, o.panels || 2), pw = iw / n;
         for (let k = 0; k < n; k++) {
@@ -338,6 +354,7 @@ export class House3D {
             box(0.04, ih, 0.04, x - pw / 2 + 0.02, cy, z, fm);
             box(0.04, ih, 0.04, x + pw / 2 - 0.02, cy, z, fm);
           } else box(pw + 0.02, ih, 0.035, x, cy, z, leaf);
+          if (real) { const e = x + (x < 0 ? 1 : -1) * (pw / 2 - 0.05); for (const s of [-1, 1]) box(0.02, Math.min(0.4, ih * 0.3), 0.02, e, -hh / 2 + 1.0, z + s * 0.035, R.chrome, false); }
         }
       }
       // บัวปูนปั้นเหนือช่องเปิดภายนอก 10×10 ซม. ยื่นข้างละ 10 ซม. (A-17, A-18)
@@ -408,15 +425,21 @@ export class House3D {
     const hideRoof = !this.opts.showRoof || this.opts.cut;
     for (const r of m.roofs) {
       for (const c of roofPolys(m, r)) {
-        const bot = c.map(([x, y]) => roofUnderside(m, r, x, y)), top = bot.map((h) => h + (r.thick || 0.15)), mt = r.fin === 'tile' ? M.roofTile : M.roof;
-        add(new THREE.Mesh(prism(c, bot, top), hideRoof ? this.casterMat : isSel('roof', r.id) ? hi(mt) : mt));
+        const bot = c.map(([x, y]) => roofUnderside(m, r, x, y)), top = bot.map((h) => h + (r.thick || 0.15)), mt = r.fin === 'tile' ? M.roofTile : M.roof, geo = prism(c, bot, top);
+        roofUV(geo, c, bot);
+        add(new THREE.Mesh(geo, hideRoof ? this.casterMat : isSel('roof', r.id) ? hi(mt) : mt));
       }
     }
+    if (real && !hideRoof) g.add(ridgeCaps(m, (r) => (r.fin === 'tile' ? M.roofTile : M.roof)));
+    // ฝ้าเพดาน กระเบื้องผนังห้องน้ำ บัวเชิงผนัง ดวงโคม สวิตช์และเต้ารับ
+    if (real && this.opts.arch === 'solid') { g.add(roomFinish(full, R, { ceilings: !hideRoof, only })); g.add(fixtures(full, R, only)); }
     g.visible = this.opts.arch !== 'hide';
     if (xray) g.traverse((o) => { o.castShadow = false; });
 
     root.add(buildSystems(full, this.opts, sel));
+    this.garden = null;
     if (this.opts.garden && full.site) { const gd = buildGarden(full, sel); gd.visible = this.opts.arch === 'solid'; root.add(gd); this.garden = gd; }
+    if (this.opts.furn && this.opts.arch === 'solid') { const fu = buildInterior(full, sel, { only, sanitary: !this.opts.san }); fu.traverse((o) => { if (o.isMesh && o.material.clippingPlanes !== clip) { o.material.clippingPlanes = clip; o.material.needsUpdate = true; } }); root.add(fu); }
     const under = this.opts.struct || this.opts.san;
     this.ground.material.transparent = under;
     this.ground.material.opacity = under ? 0.28 : 1;
@@ -441,10 +464,17 @@ export class House3D {
     this.sun.intensity = up ? 0.6 + 3.1 * Math.pow(k, 0.35) : 0;
     this.sun.color.setHSL(0.1, 0.75 * (1 - Math.min(1, k * 2)), 0.6 + 0.4 * Math.min(1, k * 2));
     this.sky.intensity = up ? 0.35 + 0.75 * Math.min(1, k * 2.5) : 0.13;
+    if (this.R) this.R.bulb.emissiveIntensity = !up && this.opts.lamps ? 2.4 : 0.25; // หลอดไฟสว่างตอนกลางคืน
     this.scene.background.set(up ? (k < 0.17 ? 0xf3d9c0 : 0xdfe9f1) : 0x1c2740);
     if (this.lamps) { this.lamps.traverse((o) => o.dispose?.()); this.scene.remove(this.lamps); this.lamps = null; }
     if (!up && this.opts.lamps) this.scene.add((this.lamps = buildLamps(m)));
     return s;
+  }
+
+  // แสงสะท้อนรอบตัวสำหรับโลหะ กระจก และผิวมัน (สร้างครั้งเดียว)
+  env() {
+    if (!this._env) { const pm = new THREE.PMREMGenerator(this.renderer); this._env = pm.fromScene(new RoomEnvironment(), 0.04).texture; pm.dispose(); }
+    return this._env;
   }
 
   frame() {
