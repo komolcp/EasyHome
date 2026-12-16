@@ -14,7 +14,9 @@ const RULES = `You transcribe Thai house drawings into a compact line format. Ou
 // ภาพแปลนอย่างเดียว: เทียบสเกลจากประตู และใช้ค่ามาตรฐานเฉพาะความสูงที่แปลนไม่มีทางบอก
 const PLAN_ONLY = `
 IF THE SHEETS ARE ONLY FLOOR PLAN PICTURES:
-- No dimension text at all: take one standard swing door leaf = 0.90 m, measure several doors, use the median as the scale for the whole plan, and add the line:  ? scale taken from door width 0.90 m
+- Room size labels (brochure plans often print "3.00 x 4.00" or "12 ตร.ม." inside rooms) are the best scale when there are no dimension lines: measure every labelled room in the picture, take the median of label / measured as the scale for the whole plan, and copy each label onto its room line as size=WxD (width along x first) or area=. The program checks every room against them.
+- No dimension text and no room labels: take one standard swing door leaf = 0.90 m, measure several doors, use the median as the scale for the whole plan, and add the line:  ? scale taken from door width 0.90 m
+- Total usable area printed on the sheet (พื้นที่ใช้สอย): add a line  N arch พื้นที่ใช้สอยตามแบบ xxx ตร.ม.
 - Some dimension text: scale from that text, never from doors.
 - No grid lines drawn: make GX and GY on the centre lines of the main walls, 2.5 to 4.5 m apart. Names 1,2,3 and A,B,C.
 - Heights not shown: floor=0.50 wall=3.30, rooms 0.50 2.70, bathrooms 0.45 2.50, porches 0.45 -, doors 2.00 high, windows sill=0.90 and 1.10 high, bathroom windows 0.60x0.50 sill=1.50. Add:  ? heights are standard values, not from the drawing
@@ -34,7 +36,7 @@ T W1 window 1.10x1.55 sill=0.90 n=2 [fixtop=0.40] [wood] ["spec"]   # sill above
 W w1 ext 0,0 4,0 [t=0.10] [siding] ["name"]   # wall centreline, ext | int, one straight wall per line
 O w1 W1@1.45 D1@3.00:l+    # openings in wall w1: type@coordinate of the opening's left edge (its x) on a horizontal wall, or bottom edge (its y) on a vertical wall
                            # doors add :l or :h (hinge at lower/higher coordinate) then + or - (leaf swings toward +/- perpendicular axis)
-R "ห้องนอน 1" 1.50 2.80 plank 0,0 4,4 [area=16.0]   # room: floor level, ceiling height above floor (- if none), finish plank|porch|wet|tile|vinyl|wood|concrete, 2 opposite corners or a polygon; add "out" for outdoor area
+R "ห้องนอน 1" 1.50 2.80 plank 0,0 4,4 [area=16.0] [size=4.00x4.00]   # room: floor level, ceiling height above floor (- if none), finish plank|porch|wet|tile|vinyl|wood|concrete, 2 opposite corners or a polygon; add "out" for outdoor area
 SB 0.175 5.35,1.65 6.65,2.65 "ชานพัก"     # extra slab: top level, 2 corners
 STAIR x0=5.55 x1=6.45 y=3.90 down=- n=7 going=0.25 top=1.40 bot=0.175   # stair running along y: y = top edge, down = direction it descends, n = risers
 STAIR y0=6.7 y1=7.6 x=8.35 down=- n=10 going=0.25 top=2.35 bot=0.60   # same but running along x: x = top edge. U-shaped stair = 2 STAIR lines + one SB landing with t=0.15
@@ -48,7 +50,11 @@ RF gable 35 4.50 0,0 4,12 ridge=y over=1.25,1.00 [hip=y1] [metal] ["name"]
 # one line per simple roof: gable | hip | shed, pitch in degrees, level of the top of the eave beam, 2 corners of the EAVE BEAM rectangle (not the roof edge)
 # ridge = axis the ridge runs along (x|y). over = eave overhang, gable-end overhang. shed uses rise=+x|-x|+y|-y (direction going up) instead of ridge
 # hip=x0|x1|y0|y1 = that end of a gable is hipped. L/T shapes: write 2 overlapping rectangles, hips and valleys are computed
-N roof roofing material note in Thai`,
+N roof roofing material note in Thai
+LOOK wall=#f2efe6 int=#f4f0e8 roof=#3d4a5c   # only from a colour perspective picture: main exterior wall colour, interior wall colour if seen, roof colour, as #rrggbb
+# NO ROOF PLAN, ONLY A PERSPECTIVE OR ELEVATION PICTURE: read the shape (gable | hip | shed; a flat concrete roof = shed 3) and estimate the pitch by eye (shed 5-10, gable or hip 25-35).
+# Eave beam rectangle = outer walls of the floor it covers (use the =ARCH walls), level = wall top of that floor, over=0.60,0.60 unless the picture clearly shows wider eaves.
+# Ground floor parts not under the upper floor (porch, garage, kitchen extension) get their own roof line. Add:  ? roof shape and pitch read from the perspective picture`,
   },
   struct: {
     pages: 'แปลนฐานราก แปลนคานพื้น แบบขยายฐานราก เสา คาน และแปลนโครงหลังคา ราว 4–8 แผ่น',

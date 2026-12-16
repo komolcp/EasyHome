@@ -167,6 +167,7 @@ export function parseHouse(text, id = 'custom') {
       m.openings.push(o);
     }
   });
+  const scale = []; // อัตราส่วน ขนาดที่เขียนในห้อง / ขนาดในข้อมูล
   each('R', (r, i) => {
     const name = r.txt[0] || bad('ห้องต้องมีชื่อในเครื่องหมายคำพูด'), out = !!r.a.includes('out'), a = r.a.filter((s) => s !== 'out'), level = need(num(a[0]), 'ระดับพื้นห้อง');
     const c = num(a[1]), k = Number.isFinite(c) || a[1] === '-' ? 2 : 1, fin = FINISHES[a[k]] ? a[k] : null, p = a.slice(k + (fin ? 1 : 0)).map(xy);
@@ -178,9 +179,21 @@ export function parseHouse(text, id = 'custom') {
     if (Number.isFinite(c) && (c < 1.9 || c > 6)) say(r.n, 'warn', `${name}: ความสูงฝ้า ${c} ม. ผิดปกติ (วัดจากพื้นห้อง)`);
     const ar = num(r.kv.area), A = polyArea(poly);
     if (ar && Math.abs(A - ar) / ar > 0.08) say(r.n, 'warn', `${name}: พื้นที่คำนวณได้ ${A.toFixed(2)} แต่แบบระบุ ${ar} ตร.ม.`);
+    // ขนาดห้องที่เขียนในแปลน (size=กว้างxยาว) ใช้เป็นมาตราส่วนของภาพแปลนที่ไม่มีเส้นบอกระยะ
+    const sz = String(r.kv.size || '').match(/^([\d.]+)x([\d.]+)$/i), bw = b.x1 - b.x0, bd = b.y1 - b.y0;
+    if (r.kv.size !== undefined && !sz) say(r.n, 'warn', `${name}: size=${r.kv.size} ต้องเขียนเป็น กว้างxยาว เช่น 3.00x4.00`);
+    if (sz) {
+      const [u, v] = [+sz[1], +sz[2]], off = Math.min(Math.max(Math.abs(bw - u), Math.abs(bd - v)), Math.max(Math.abs(bw - v), Math.abs(bd - u)));
+      if (p.length === 2 && off > Math.max(0.15, 0.06 * Math.max(u, v))) say(r.n, 'warn', `${name}: ห้องในข้อมูลกว้าง ${bw.toFixed(2)}x${bd.toFixed(2)} ม. แต่แปลนเขียนไว้ ${u}x${v} ม.`);
+      scale.push(Math.sqrt((u * v) / A));
+    } else if (ar) scale.push(Math.sqrt(ar / A));
     if (out && !/เฉลียง|ซักล้าง|ระเบียง/.test(name)) R.name = `${name} (ระเบียง)`;
     Object.assign(R, r.F); m.rooms.push(R);
   });
+  if (scale.length >= 2) { // ทั้งแปลนผิดมาตราส่วนเท่ากันทุกห้อง: บอกตัวคูณให้แก้ทีเดียว
+    const q = [...scale].sort((x, y) => x - y), k = q[q.length >> 1];
+    if (Math.abs(k - 1) > 0.06 && q.filter((x) => Math.abs(x / k - 1) < 0.08).length >= Math.max(2, q.length * 0.6)) { say(h0?.n || 0, 'warn', `ขนาดห้องที่เขียนในแปลนต่างจากข้อมูลราว ${k.toFixed(3)} เท่าเกือบทุกห้อง แปลนน่าจะผิดมาตราส่วน ให้คูณทุกพิกัด x,y ระยะกริด และตำแหน่งช่องเปิดด้วย ${k.toFixed(3)} (ไม่คูณระดับความสูงและขนาดประตูหน้าต่าง)`); issues.at(-1).scale = +k.toFixed(3); };
+  }
   each('SB', (r, i) => { const [a, b] = r.a.slice(1).map(xy); if (!b) bad('แผ่นพื้นต้องมี 2 มุม'); const q = boxOf(a, b); m.slabs.push({ id: 's' + (i + 1), name: r.txt[0] || 'แผ่นพื้น', x0: near('x', q.x0), x1: near('x', q.x1), y0: near('y', q.y0), y1: near('y', q.y1), top: need(num(r.a[0]), 'ระดับ'), ...(num(r.kv.t) ? { t: +r.kv.t } : {}), ...r.F }); });
   each('STAIR', (r, i) => {
     const k = r.kv, ax = k.y0 !== undefined, x0 = ax ? 0 : need(num(k.x0), 'x0'), x1 = ax ? 0 : need(num(k.x1), 'x1'), n = parseInt(k.n, 10);
@@ -337,7 +350,7 @@ export function parseHouse(text, id = 'custom') {
   m.site = { x0: ext(Math.min, 'x0') - 2, x1: ext(Math.max, 'x1') + 2, y0: ext(Math.min, 'y0') - 3, y1: ext(Math.max, 'y1') + 2, north: 0, lat: 13.75, lon: 100.5 };
   each('SITE', (r) => { const [a, b] = r.a.map(xy); if (a && b) Object.assign(m.site, boxOf(a, b)); for (const k of ['north', 'lat', 'lon']) if (Number.isFinite(num(r.kv[k]))) m.site[k] = +r.kv[k]; });
   // สีจากภาพทัศนียภาพ: LOOK wall=#e8e2d6 int=#f4f0e8 roof=#3d4a5c
-  each('LOOK', (r) => { const L = {}; for (const [k, f] of [['wall', 'wallExt'], ['int', 'wallInt'], ['roof', 'roof']]) { const c = r.kv[k]; if (c === undefined) continue; if (/^#[0-9a-f]{6}$/i.test(c)) L[f] = c.toLowerCase(); else bad(`สี ${k}=${c} ต้องเป็นรหัสสี #rrggbb`); } if (Object.keys(L).length) m.look = { ...(m.look || {}), ...L }; });
+  each('LOOK', (r) => { const L = {}; for (const [k, f] of [['wall', 'wallExt'], ['int', 'wallInt'], ['roof', 'roof']]) { const c = r.kv[k]; if (c === undefined) continue; if (/^#[0-9a-f]{6}$/i.test(c)) L[f] = c.toLowerCase(); else say(r.n, 'warn', `สี ${k}=${c} ต้องเป็นรหัสสี #rrggbb ข้ามสีนี้`); } if (Object.keys(L).length) m.look = { ...(m.look || {}), ...L }; });
   if (!of('SITE').some((r) => r.a.length > 1)) say(0, 'warn', 'ไม่มีแนวเขตที่ดิน (SITE) ใช้ขอบหลังคาบวก 2–3 ม. แทน');
 
   check(m, walls, say);
@@ -412,4 +425,22 @@ function definition(id, b) {
     },
     create: () => clone(m),
   };
+}
+
+// คูณพิกัดในแปลนทั้งหมดด้วย k (แปลนจากภาพที่ผิดมาตราส่วน) · ไม่แตะระดับ ความสูง ขนาดช่องเปิด และป้าย size=/area=
+export function rescalePlan(text, k) {
+  const f = (v) => String(+(+v * k).toFixed(2)), pt = /^(-?[\d.]+),(-?[\d.]+)$/, blk = { now: '' };
+  return text.split('\n').map((line) => {
+    const t = line.trim(); if (t.startsWith('=')) { blk.now = t.slice(1).trim().toUpperCase(); return line; }
+    if (blk.now !== 'ARCH' && blk.now !== 'ROOF') return line;
+    const [body, ...c] = line.split('#'), q = body.split(/("[^"]*")/), key = body.trim().split(/\s+/)[0];
+    const map = (s) => s.split(/(\s+)/).map((w) => {
+      if (key === 'GX' || key === 'GY') return w.replace(/^([^=\s]+)=(-?[\d.]+)$/, (_, n, v) => `${n}=${f(v)}`);
+      if (key === 'O') return w.replace(/@(-?[\d.]+)/, (_, v) => '@' + f(v));
+      if (key === 'STAIR') return w.replace(/^(x0|x1|x|y|y0|y1)=(-?[\d.]+)$/, (_, n, v) => `${n}=${f(v)}`);
+      if (/^(W|SITE|R|SB|RL|RF)$/.test(key)) return w.replace(pt, (_, x, y) => `${f(x)},${f(y)}`);
+      return w;
+    }).join('');
+    return [q.map((s, i) => (i % 2 ? s : map(s))).join(''), ...c].join('#');
+  }).join('\n');
 }

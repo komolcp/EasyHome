@@ -1,6 +1,6 @@
 // อ่านแบบจาก PDF ด้วย Gemini หรือ Claude API โดยตรงจากเบราว์เซอร์ ด้วย API key ของผู้ใช้ (key อยู่ในหน่วยความจำของแท็บนี้เท่านั้น)
 // ลำดับ: คัดแผ่น → ถอดทีละงาน → ส่งเฉพาะบรรทัดที่ผิดกลับไปแก้ 1 รอบ · คำตอบถูกอ่านเป็นข้อมูล ไม่ถูกรันเป็นโค้ด
-import { parseHouse, tidy, PART } from './importer.js';
+import { parseHouse, tidy, PART, rescalePlan } from './importer.js';
 import { PROMPT_PARTS, makePrompt, makeFixPrompt } from './aiprompts.js';
 
 const GEMINI = 'https://generativelanguage.googleapis.com/v1beta/interactions', GEMINI_MAX = 19e6; // คำขอหนึ่งครั้งของ Gemini ไม่เกิน 20 MB
@@ -116,11 +116,11 @@ export async function readPDF({ key, model, pages, signal, get, put, step, spend
       for (let i = a; i <= b; i++) { content.push({ text: `Page ${i}` }, await image(await pages.small(i))); signal.throwIfAborted(); }
       content.push({ text: `These are sheets of one Thai house drawing set. For each page that is needed to transcribe the house, give the disciplines it serves and its short Thai title. Choose the fewest sheets that hold the data:
 - arch: floor plan with dimensions, door/window schedule, site plan, stair detail (about 2-4 sheets)
-- roof: roof plan, one section or elevation showing roof levels and slope (1-3)
+- roof: roof plan, one section or elevation showing roof levels and slope (1-3). If there is no roof plan or section, choose the best perspective picture (it also gives the colours)
 - struct: pile/footing plan, beam and slab plans, roof framing plan, tables or details of footing, column, beam, slab (3-8)
 - elec: lighting plan, outlet plan, single-line diagram (2-3)
 - san: plumbing plan, enlarged bathroom plan (1-3)
-A page may serve several. Leave out covers, general notes, perspectives, accessories, standard details and bills of quantities.` });
+A page may serve several. Leave out covers, general notes, accessories, standard details and bills of quantities, and leave out perspectives when a roof plan or section exists. A brochure page that has both a floor plan and a perspective serves arch and roof.` });
       const r = await ask({ label: `คัดแผ่น ${a}–${b}`, effort: 'low', schema: { type: 'object', additionalProperties: false, required: ['pages'], properties: { pages: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['page', 'parts', 'title'], properties: { page: { type: 'integer' }, parts: { type: 'array', items: { type: 'string', enum: IDS } }, title: { type: 'string' } } } } } }, chat: [{ role: 'user', parts: content }] });
       let j; try { j = JSON.parse(inner(r.text)); } catch { throw fail('AI คัดแผ่นไม่สำเร็จ เลือกแผ่นเองในหน้าแผ่นแบบแล้วกดอีกครั้ง'); }
       for (const p of j.pages) if (p.page >= a && p.page <= b) { p.parts.forEach((d) => got[d]?.push(p.page)); pages.title(p.page, String(p.title).slice(0, 60)); }
@@ -140,7 +140,8 @@ A page may serve several. Leave out covers, general notes, perspectives, accesso
     content.push({ text: makePrompt(d, get()) });
     const chat = [{ role: 'user', parts: content }], call = (lb) => ask({ label: lb, effort: 'high', chat });
     step(`${label} · AI กำลังอ่าน`);
-    const r = await call(label), ans = inner(r.text);
+    const r = await call(label); let ans = inner(r.text);
+    if (d === 'arch') { const k = parseHouse(tidy(ans)).issues.find((x) => x.scale)?.scale; if (k) { ans = rescalePlan(tidy(ans), k); step(`${label} · ปรับมาตราส่วนแปลน x${k} ตามขนาดห้องที่เขียนในแบบ`); } }
     if (!new RegExp(`=\\s*${d}`, 'i').test(ans)) throw fail(`AI ไม่ได้ส่งข้อมูลงาน${PART[d]}กลับมา ลองเลือกแผ่นใหม่`);
     put(ans);
     const bad = blockIssues(get(), d);
