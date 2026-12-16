@@ -3,11 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="build" content="492923066a">
+  <meta name="build" content="f9b3ab5b2a">
   <title>ถอดแบบบ้าน 3 มิติ</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=c3c3827af1">
+  <link rel="stylesheet" href="style.css?v=3ade4cdc8e">
   <script type="importmap">
     {
       "imports": {
@@ -15,7 +15,7 @@
         "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
         "./src/aiprompts.js": "./src/aiprompts.js?v=e8db8d5ced",
         "./src/airead.js": "./src/airead.js?v=f1204e5789",
-        "./src/autogen.js": "./src/autogen.js?v=f6a1452574",
+        "./src/autogen.js": "./src/autogen.js?v=f2f3c7137e",
         "./src/catalog.js": "./src/catalog.js?v=34a0c8fc2d",
         "./src/cost.js": "./src/cost.js?v=1986b9cbd6",
         "./src/costdata.js": "./src/costdata.js?v=332bd18bd7",
@@ -34,7 +34,9 @@
         "./src/houses/mongkut.js": "./src/houses/mongkut.js?v=d0484cff46",
         "./src/houses/thai10.js": "./src/houses/thai10.js?v=936afe1e9f",
         "./src/houses/thai5.js": "./src/houses/thai5.js?v=39e7992420",
-        "./src/importer.js": "./src/importer.js?v=6627c59786",
+        "./src/idea.js": "./src/idea.js?v=833da3e8bf",
+        "./src/ideaui.js": "./src/ideaui.js?v=811539bb64",
+        "./src/importer.js": "./src/importer.js?v=c3b84979af",
         "./src/importui.js": "./src/importui.js?v=f131d86670",
         "./src/interior.js": "./src/interior.js?v=d936b7f401",
         "./src/interior3d.js": "./src/interior3d.js?v=a39662e631",
@@ -70,6 +72,7 @@
       <button id="undo" title="Ctrl+Z">↶ เลิกทำ</button>
       <button id="redo" title="Ctrl+Y">↷ ทำซ้ำ</button>
       <span class="sep"></span>
+      <button id="ideaNew" class="primary" title="ตอบคำถามแบบมีตัวเลือก แล้วให้โปรแกรมจัดผังและเติมงานทุกหมวดตั้งแต่ฐานรากถึงหลังคา">เริ่มจากไอเดีย</button>
       <button id="aiImport" class="primary" title="เปิดไฟล์ PDF หรือภาพแปลนบ้าน แล้วให้ AI ถอดแบบ">นำเข้าแบบบ้าน (PDF/ภาพ)</button>
       <button id="aiEdit" hidden>แก้ข้อมูลนำเข้า</button>
       <button id="openJson">เปิดไฟล์งาน</button>
@@ -163,7 +166,8 @@
   <dialog id="mat"></dialog>
   <dialog id="del"></dialog>
   <dialog id="design"></dialog>
+  <dialog id="idea"></dialog>
   <div id="toast" popover="manual"></div>
-  <script type="module" src="src/app.js?v=666a986cbc"></script>
+  <script type="module" src="src/app.js?v=53c48eca22"></script>
 </body>
 </html>

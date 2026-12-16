@@ -133,7 +133,12 @@ export function frame(m, A = {}) {
   let spans = split();
   for (const s of spans) if (s.L > 6.01) { // ช่วงกว้างเกิน 6 ม.
     wide.push(s); if (A.span === 'long') continue;
-    const n = Math.ceil(s.L / 4.5); for (let k = 1; k < n; k++) { const u = s.a + (s.L * k) / n, p = s.ax === 'v' ? [s.v, u] : [u, s.v]; if (far(cols, p, 1)) cols.push(p); }
+    // เสากลางช่วง: ใช้จุดที่มีคานหรือผนังตั้งฉากมาตัดก่อน ถ้าอยู่ใกล้ตำแหน่งแบ่งเท่า ๆ กันไม่เกิน 1.20 ม.
+    const n = Math.ceil(s.L / 4.5), cross = [...lines[s.ax === 'v' ? 'h' : 'v']].filter(([q, l]) => q > s.a + 1 && q < s.b - 1 && l.some((t) => t[0] <= s.v + 0.2 && t[1] >= s.v - 0.2)).map(([q]) => q);
+    for (let k = 1; k < n; k++) { // ไม่มีจุดที่ห่างเสาเดิมพอ: ไม่เพิ่มเสา ให้คานช่วงยาวรับแทน (เลือกขนาดคานจากแรงอยู่แล้ว)
+      const ideal = s.a + (s.L * k) / n, at = (u) => (s.ax === 'v' ? [s.v, u] : [u, s.v]), ok = (u) => far(cols, at(u), 1.6), near = cross.filter((q) => Math.abs(q - ideal) < 1.2 && ok(q)).sort((x, y) => Math.abs(x - ideal) - Math.abs(y - ideal))[0];
+      const u = near ?? [0, 0.2, -0.2, 0.4, -0.4, 0.6, -0.6, 0.8, -0.8, 1, -1].map((d) => ideal + d).find((q) => q > s.a + 1.5 && q < s.b - 1.5 && ok(q)); if (u !== undefined) cols.push(at(u));
+    }
   }
   if (wide.length) spans = split();
   return { c, cols, lines, spans, wide };
@@ -212,8 +217,20 @@ export function genStruct(m, A) {
   const FT = new Map(), foot = cols.map((p, i) => {
     const N = (load[i] + 0.04 * 2400 * (eave + 1.5)) / 1000; let k, size;
     if (S.q) { [k, size] = spreadFor(N, S.q); if (N * 1.1 > 9 * S.q) warn.push(`เสาที่ ${P(...p)} รับราว ${N.toFixed(0)} ตัน เกินฐานแผ่ 3.00x3.00`); } else { size = Math.ceil(N / S.cap - 1e-6); if (size > 4) warn.push(`เสาที่ ${P(...p)} รับราว ${N.toFixed(0)} ตัน ต้องใช้เข็มมากกว่า 4 ต้น`); k = size < 2 ? '0.60x0.60x0.50 bars=4 tie=9 piles=1' : size < 3 ? '1.30x0.60x0.60 bars=4/7 tie=9 piles=-0.35,0;0.35,0' : '1.30x1.30x0.60 bars=8 tie=9 piles=2x2@0.70,0.70'; size = Math.min(size, 3); }
-    FT.set(k, size); return { p, k, N };
+    return { p, k, N, size };
   });
+  // ฐานแผ่ที่ชนกัน: ทำเป็นสี่เหลี่ยมผืนผ้า แคบลงด้านที่ชิดกัน ยาวขึ้นอีกด้าน พื้นที่รับแรงเท่าเดิม
+  if (S.q) {
+    for (const f of foot) { const m = f.k.match(/^([\d.]+)x([\d.]+)x([\d.]+) (.*)$/); Object.assign(f, { w: +m[1], d: +m[2], t: m[3], rest: m[4] }); }
+    for (let it = 0; it < 4; it++) for (const f of foot) for (const g of foot) {
+      if (f === g) continue; const dx = Math.abs(f.p[0] - g.p[0]), dy = Math.abs(f.p[1] - g.p[1]);
+      if ((f.w + g.w) / 2 <= dx + 0.02 || (f.d + g.d) / 2 <= dy + 0.02) continue;
+      const ax = dx >= dy ? 'w' : 'd', o = ax === 'w' ? 'd' : 'w', gap = Math.max(dx, dy) - 0.05;
+      for (const h of [f, g]) { const A = h.w * h.d, n = Math.max(0.6, Math.floor(Math.min(h[ax], gap) * 10) / 10); h[ax] = n; h[o] = Math.max(h[o], Math.ceil((A / n) * 10 - 1e-6) / 10); }
+    }
+    for (const f of foot) f.k = `${f.w.toFixed(2)}x${f.d.toFixed(2)}x${f.t} ${f.rest}`;
+  }
+  for (const f of foot) FT.set(f.k, f.size ?? f.w * f.d);
   const fo = [...FT.keys()].sort((a, b) => FT.get(a) - FT.get(b)), hiN = Math.max(...foot.map((f) => f.N)), big = hiN > 22, col = hiN > 40 ? '0.30x0.30 8DB16 RB6@0.175' : big ? '0.25x0.25 8DB12 RB6@0.175' : '0.20x0.20 4DB12 RB6@0.15', S1 = list.flatMap((F) => F.pan.S1), any = (t) => list.some((F) => F.pan[t].length);
   const thick = Math.max(0.1, up(Math.max(0, ...S1.map((q) => q.L)) / 33, 0.01));
   L.push('=STRUCT', AUTO_MARK, S.q ? `FDN type=spread bottom=${S.bottom.toFixed(2)} lean=0.05 sand=0.05` : `FDN type=pile bottom=-1.00 lean=0.05 sand=0.05 pile=${S.d}x${S.L.toFixed(2)} cap=${S.cap}`);
@@ -342,7 +359,7 @@ export function spots(c, k) {
 export function shafts(m, A = {}) {
   if (!m.upper?.length) return []; const c1 = context(storeyView(m, 1));
   return m.upper.flatMap((u) => { const c = context(storeyView(m, u.f)); return c.rooms.filter((k) => roomIs(k.r, 'bath')).map((k) => {
-    const s = spots(c, k), near = [[k.x0, s.wc[1], -1, 0], [k.x1, s.wc[1], 1, 0], [s.wc[0], k.y0, 0, -1], [s.wc[0], k.y1, 0, 1]].map((q) => ({ q, d: Math.hypot(q[0] - s.wc[0], q[1] - s.wc[1]), ext: c.onWall(q[0], q[1], 0.25)?.w.kind === 'ext' })).sort((a, b) => (a.ext ? 0 : 5) + a.d - (b.ext ? 0 : 5) - b.d)[0];
+    const s = spots(c, k), near = [[k.x0, s.wc[1], -1, 0], [k.x1, s.wc[1], 1, 0], [s.wc[0], k.y0, 0, -1], [s.wc[0], k.y1, 0, 1]].map((q) => ({ q, d: Math.hypot(q[0] - s.wc[0], q[1] - s.wc[1]), ext: c.onWall(q[0], q[1], 0.25)?.w.kind === 'ext' })).sort((a, b) => (a.ext || a.d > 2.3 ? 0 : 1.5) + (a.d > 2.3 ? 9 : 0) + a.d - (b.ext || b.d > 2.3 ? 0 : 1.5) - (b.d > 2.3 ? 9 : 0) - b.d)[0]; // ผนังนอกก่อน ถ้าไม่ไกลโถส้วมเกิน 2.3 ม.
     const below = c1.at(...s.wc), ok = !!below && roomIs(below.r, 'bath'), out = !ok && A.shaft === 'out' && near.ext, o = out ? 0.15 : -0.15, [x, y, nx, ny] = near.q;
     return { k, f: u.f, level: u.level, s, ok, out, below, p: ok ? [s.wc[0], s.wc[1]] : [x + nx * o, y + ny * o], n: [nx, ny] };
   }); });

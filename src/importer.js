@@ -396,7 +396,7 @@ function definition(id, b) {
   };
   const eaves = (q) => [...new Set(q.roofs.map((r) => r.eaveH))].sort((a, c) => a - c), maxTop = top(m) ?? m.defaultWallTop;
   return {
-    id, custom: true, text: b.text, parts: b.parts, ask: b.skipped ? [...ask, `มี ${b.skipped} รายการที่อ่านไม่ได้และไม่ได้ใส่ในโมเดล`] : ask, name: m.name, label: `${m.name} (นำเข้า)`, structNo: b.hk.src || 'ที่นำเข้า',
+    id, custom: true, text: b.text, parts: b.parts, ask: b.skipped ? [...ask, `มี ${b.skipped} รายการที่อ่านไม่ได้และไม่ได้ใส่ในโมเดล`] : ask, name: m.name, label: `${m.name} (${/^สร้างจากไอเดีย/.test(b.hk.src || '') ? 'จากไอเดีย' : 'นำเข้า'})`, structNo: b.hk.src || 'ที่นำเข้า',
     FOOTING_BOTTOM: num(fd.bottom) || -1, FOOTINGS: b.FOOTINGS, PILE, COLUMNS: b.COLUMNS, BEAMS: b.BEAMS, SLABS, STEEL: b.STEEL, ORIGINAL_BOQ: b.BOQ, DEVICES: b.DEV, CIRCUITS: b.CIRCUITS, PIPES: b.PIPES, OPENING_TYPES: b.OPENING_TYPES, FINISHES,
     lean: num(fd.lean) || 0.05, sand: num(fd.sand) || 0.05, lightCkt: b.light, lightCkts: b.lights.length ? b.lights : [b.light], outlets: b.CIRCUITS.map((c) => c[0]).filter((c) => c !== b.light && !b.lights.includes(c)), roofSteel: (q) => steelOf(q, b), noHvac: !m.hvac.units.length,
     drain: Number.isFinite(drN) ? { value: `1:${drN}`, ok: drN <= 200 } : null,

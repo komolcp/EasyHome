@@ -193,3 +193,11 @@ button.danger.solid { background: #b42318; border-color: #b42318; color: #fff; }
 .tour-bar { height: 4px; background: rgba(255, 255, 255, .25); border-radius: 2px; margin-top: 6px; } .tour-bar i { display: block; height: 100%; width: 0; background: #f0b65c; border-radius: 2px; }
 body.touring #view3d canvas { cursor: default; }
 .swatch { display: flex; gap: 4px; margin: -2px 0 8px; flex-wrap: wrap; } .swatch button { width: 22px; height: 22px; padding: 0; border: 1px solid #b8c0c8; border-radius: 4px; cursor: pointer; }
+
+/* เริ่มจากไอเดีย */
+#idea { width: min(1060px, 96vw); height: min(880px, 94vh); padding: 0; border: 0; border-radius: 10px; color: inherit; overflow: hidden; } #idea[open] { display: flex; flex-direction: column; } #idea::backdrop { background: rgba(16, 32, 42, .55); }
+#idea .dq label.off { color: #9aa5ae; }
+.idea-opts { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
+.idea-opt { display: block; border: 2px solid #d5dbe1; border-radius: 10px; padding: 8px 12px; cursor: pointer; } .idea-opt.on { border-color: #1f6f5c; background: #f4faf8; } .idea-opt small { color: #5b6671; }
+.idea-svg { display: flex; flex-wrap: wrap; gap: 16px; margin: 6px 0; } .idea-svg figure { margin: 0; } .idea-svg figcaption { font-size: 12px; color: #5b6671; text-align: center; } .idea-svg svg { background: #fff; display: block; }
+#idea .row .f { display: flex; gap: 6px; align-items: center; } #idea .row .f input { flex: 1; min-width: 220px; }

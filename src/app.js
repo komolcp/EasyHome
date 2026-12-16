@@ -3,6 +3,8 @@ import {
 } from './model.js';
 import { HOUSES, cat, defaultHouse, normalize, registerCustom, registerBuiltins, isCustomId } from './catalog.js';
 import { setupImport } from './importui.js';
+import { setupIdea } from './ideaui.js';
+import { DEFAULTS } from './design.js';
 import { setupCost, userCost } from './costui.js';
 import { setupDelete } from './deleteui.js';
 import { setupMaterials } from './matui.js';
@@ -515,20 +517,34 @@ const openImport = setupImport({
   dialog: $('#imp'), toast, current: () => cat(S.model),
   build(text, id) {
     if (id && S.log.length && !confirm(`บ้านนี้มีงานที่แก้ในโปรแกรม ${S.log.length} รายการ ซึ่งจะหายไปเมื่อใช้ข้อมูลใหม่ ทำต่อหรือไม่?`)) return false;
-    const nid = id || 'u' + Date.now().toString(36);
-    try {
-      localStorage.setItem(CUSTOM, JSON.stringify({ ...customTexts(), [nid]: text }));
-      registerCustom(nid, text);
-    } catch (e) { alert('สร้างบ้านไม่ได้: ' + e.message); return false; }
-    localStorage.removeItem(keyOf(nid));
-    listHouses();
-    openHouse(nid);
+    if (!createHouse(text, id)) return false;
     remember(S.model);
     if (missingParts().length) openDesign('ask');
     return true;
   },
   remove: (id) => openDelete(id),
 });
+function createHouse(text, id) {
+  const nid = id || 'u' + Date.now().toString(36);
+  try {
+    localStorage.setItem(CUSTOM, JSON.stringify({ ...customTexts(), [nid]: text }));
+    registerCustom(nid, text);
+  } catch (e) { alert('สร้างบ้านไม่ได้: ' + e.message); return false; }
+  localStorage.removeItem(keyOf(nid));
+  listHouses();
+  openHouse(nid);
+  return true;
+}
+// ---------------- เริ่มจากไอเดีย: ผังจากคำตอบ แล้วเติมทุกหมวดด้วยคำตอบเดียวกัน ----------------
+const openIdea = setupIdea({
+  dialog: $('#idea'), toast: (t) => toast(t),
+  create(text, brief, look) {
+    if (!createHouse(text)) return false;
+    setEdit(true); S.model.look = { ...look }; // ไม่เก็บเข้าคลังความรู้ เพราะไม่ได้มาจากแบบจริง
+    return fillBrief({ ...DEFAULTS, ...brief });
+  },
+});
+$('#ideaNew').onclick = () => openIdea();
 // ---------------- ลบแบบที่นำเข้า ----------------
 const savedOf = (id) => { try { return JSON.parse(localStorage.getItem(keyOf(id))) || {}; } catch { return {}; } };
 const openDelete = setupDelete({
@@ -577,16 +593,17 @@ function putParts(text, parts) { // ใส่เฉพาะงานที่�
 }
 const openDesign = setupDesign({
   dialog: $('#design'), toast: (t) => toast(t), model: () => S.model, user: () => userCost(S.model.houseId), editing: () => S.edit, startEdit: () => setEdit(true), missing: missingParts,
-  apply(brief) {
+  apply: (brief) => fillBrief(brief),
+  clearAuto() { const before = state(), C = cat(S.model), old = autoParts(C.text); putParts(stripAuto(C.text), old); delete S.model.brief; commit('เอางานที่โปรแกรมเติมให้ออก', before); },
+});
+function fillBrief(brief) {
     const before = state(), C = cat(S.model); let n = [];
     if (C.custom) {
       const old = autoParts(C.text); let text = stripAuto(C.text), raw = C.text; const have = parseHouse(text, S.model.houseId).parts; n = GEN.filter(([k]) => !have[k]).map(([k]) => k);
       try { for (const [k, gen] of GEN) if (n.includes(k)) { const b = gen(parseHouse(text, S.model.houseId).model, brief); if (b) text += `\n\n${b}`; } if (text !== raw) putParts(text, [...new Set([...n, ...old])]); } catch (e) { console.error(e); if (isCustomId(S.model.houseId)) putText(S.model.houseId, before.text); S.model = before.model; refresh(); alert('เติมส่วนที่ขาดไม่ได้: ' + e.message); return false; }
     }
     S.model.brief = brief; commit(n.length ? `ออกแบบ 13 หมวด: เติมงาน${n.map((k) => ({ roof: 'หลังคา', struct: 'โครงสร้าง', elec: 'ไฟฟ้าและแอร์', san: 'สุขาภิบาล' })[k]).join(' ')}ด้วยค่ามาตรฐาน` : 'ใช้คำตอบออกแบบ 13 หมวด', before); return true;
-  },
-  clearAuto() { const before = state(), C = cat(S.model), old = autoParts(C.text); putParts(stripAuto(C.text), old); delete S.model.brief; commit('เอางานที่โปรแกรมเติมให้ออก', before); },
-});
+}
 $('#design13').onclick = () => openDesign();
 // สินค้าที่ส่งมาจากปุ่มเก็บวัสดุบนหน้าเว็บร้าน: แสดงให้ตรวจก่อน ยังไม่เก็บ
 function takeProduct() {
