@@ -4,7 +4,7 @@ import { rx, ry, pt, rectOf, polyArea, inPoly, roofUnderside, roofPolys, roofEdg
 
 export const PART = { arch: 'สถาปัตย์', roof: 'หลังคา', struct: 'โครงสร้าง', elec: 'ไฟฟ้า', san: 'สุขาภิบาล' };
 const KEY = {
-  H: 'arch', GX: 'arch', GY: 'arch', SITE: 'arch', FL: 'arch', T: 'arch', W: 'arch', O: 'arch', R: 'arch', SB: 'arch', STAIR: 'arch', RL: 'arch',
+  H: 'arch', GX: 'arch', GY: 'arch', SITE: 'arch', LOOK: 'arch', FL: 'arch', T: 'arch', W: 'arch', O: 'arch', R: 'arch', SB: 'arch', STAIR: 'arch', RL: 'arch',
   RF: 'roof',
   FDN: 'struct', FT: 'struct', CT: 'struct', BT: 'struct', SL: 'struct', MT: 'struct', F: 'struct', C: 'struct', B: 'struct', S: 'struct', TI: 'struct', CP: 'struct', RS: 'struct', BQ: 'struct',
   DV: 'elec', AC: 'elec', EF: 'elec', CK: 'elec', MN: 'elec', E: 'elec', LK: 'elec',
@@ -336,6 +336,8 @@ export function parseHouse(text, id = 'custom') {
   const R0 = [...m.roofs.map((r) => rectOf(m, r)), ...m.walls.map((w) => { const I = wallInfo(m, w); return boxOf([I.ax, I.ay], [I.bx, I.by]); })], ext = (f, k) => f(...R0.map((b) => b[k]), ...(R0.length ? [] : [0]));
   m.site = { x0: ext(Math.min, 'x0') - 2, x1: ext(Math.max, 'x1') + 2, y0: ext(Math.min, 'y0') - 3, y1: ext(Math.max, 'y1') + 2, north: 0, lat: 13.75, lon: 100.5 };
   each('SITE', (r) => { const [a, b] = r.a.map(xy); if (a && b) Object.assign(m.site, boxOf(a, b)); for (const k of ['north', 'lat', 'lon']) if (Number.isFinite(num(r.kv[k]))) m.site[k] = +r.kv[k]; });
+  // สีจากภาพทัศนียภาพ: LOOK wall=#e8e2d6 int=#f4f0e8 roof=#3d4a5c
+  each('LOOK', (r) => { const L = {}; for (const [k, f] of [['wall', 'wallExt'], ['int', 'wallInt'], ['roof', 'roof']]) { const c = r.kv[k]; if (c === undefined) continue; if (/^#[0-9a-f]{6}$/i.test(c)) L[f] = c.toLowerCase(); else bad(`สี ${k}=${c} ต้องเป็นรหัสสี #rrggbb`); } if (Object.keys(L).length) m.look = { ...(m.look || {}), ...L }; });
   if (!of('SITE').some((r) => r.a.length > 1)) say(0, 'warn', 'ไม่มีแนวเขตที่ดิน (SITE) ใช้ขอบหลังคาบวก 2–3 ม. แทน');
 
   check(m, walls, say);

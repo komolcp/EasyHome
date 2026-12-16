@@ -784,7 +784,7 @@ $('#sunPlay').onclick = () => {
 if (S.old) toast('เปิดงานที่แก้ไว้จากรุ่นก่อน: กด "กลับเป็นแบบเดิม" เพื่อใช้แบบที่ถอดละเอียดรุ่นใหม่');
 
 window.homeProject = { S, three, plan, openSheetSet, HOUSES }; // สำหรับตรวจสอบใน DevTools
-for (const id of Object.keys(HOUSES)) try { remember(defaultHouse(id)); } catch (e) { console.warn('เก็บความรู้จากแบบไม่ได้', id, e.message); } // คลังความรู้จากแบบ
+for (const id of Object.keys(HOUSES)) if (!HOUSES[id].generated) try { remember(defaultHouse(id)); } catch (e) { console.warn('เก็บความรู้จากแบบไม่ได้', id, e.message); } // คลังความรู้จากแบบ
 // ---------------- แจ้งเมื่อมีรุ่นใหม่ ----------------
 // เทียบเลขรุ่นของหน้าที่เปิดอยู่กับบนเว็บ (tools/stamp.py เป็นผู้ใส่) ตอนเปิดและเมื่อกลับมาที่แท็บ
 async function checkBuild() {
