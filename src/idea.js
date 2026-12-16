@@ -48,7 +48,7 @@ const K = {
   maid: { name: 'ห้องนอนแม่บ้าน', w: [2.7, 2.9], flex: 0.5 },
   store: { name: 'ห้องเก็บของ', w: [1.2, 1.2], flex: 1 },
 };
-const DEPTH = { front: [4.0, 4.8], back: [4.0, 4.4], corr: [1.1, 2.1] }; // โถง 1.10 ม. ใช้คานยื่นแทนเสาแถวที่สอง · 2.10 ม. ฐานรากไม่ชนกัน
+export const DEPTH = { front: [4.0, 4.8], back: [4.0, 4.4], corr: [1.1, 2.1] }; // โถง 1.10 ม. ใช้คานยื่นแทนเสาแถวที่สอง · 2.10 ม. ฐานรากไม่ชนกัน
 const FL = 0.5, H2 = 3.0, r2 = (v) => Math.round(v * 100) / 100, f2 = (v) => r2(v).toFixed(2).replace(/\.?0+$/, '') || '0';
 
 // ---------- รายการห้องของแต่ละชั้น ----------
@@ -81,16 +81,18 @@ function program(A) {
 }
 
 // ---------- กระจายความกว้างให้เต็มช่วง ----------
+const ew = (r, s) => r.fix ?? r.w[s]; // ความกว้างที่ผู้ใช้กำหนดเอง หรือค่าตั้งต้น
 function fill(list, target, s, filler) {
-  const sum = list.reduce((a, r) => a + r.w[s], 0), extra = target - sum;
+  const sum = list.reduce((a, r) => a + ew(r, s), 0), extra = target - sum;
   if (!list.length) return extra > 0.5 && filler ? [{ ...filler, width: target }] : [];
   if (filler?.k === 'store' && extra >= 2.6) filler = { ...filler, k: 'study', name: 'ห้องอเนกประสงค์', flex: 1 }; // ที่เหลือกว้างพอเป็นห้องใช้งาน
   if (extra >= (filler?.min ?? 2.4) && filler) { // ห้องเดิมขยายก่อนเล็กน้อย ที่เหลือเป็นห้องเสริม
-    const grow = list.map((r) => (r.flex >= 1 ? Math.min(0.8, extra * 0.25) : 0)), g = grow.reduce((a, b) => a + b, 0), rest = extra - g;
-    return rest >= (filler.min ?? 2.4) ? [...list.map((r, i) => ({ ...r, width: r.w[s] + grow[i] })), { ...filler, width: rest }] : [...list.map((r) => ({ ...r, width: r.w[s] })), { ...filler, width: extra }];
+    const grow = list.map((r) => (r.flex >= 1 && r.fix === undefined ? Math.min(0.8, extra * 0.25) : 0)), g = grow.reduce((a, b) => a + b, 0), rest = extra - g;
+    return rest >= (filler.min ?? 2.4) ? [...list.map((r, i) => ({ ...r, width: ew(r, s) + grow[i] })), { ...filler, filler: true, width: rest }] : [...list.map((r) => ({ ...r, width: ew(r, s) })), { ...filler, filler: true, width: extra }];
   }
-  const fx = list.reduce((a, r) => a + r.flex, 0) || list.length;
-  return list.map((r) => ({ ...r, width: r.w[s] + (extra * (r.flex || (fx === list.length ? 1 : 0))) / fx }));
+  const free = list.filter((r) => r.fix === undefined), fl = (r) => (r.fix !== undefined ? 0 : r.flex || 0), fx = free.reduce((a, r) => a + fl(r), 0);
+  if (!free.length) { const l = list.map((r) => ({ ...r, width: ew(r, s) })); if (extra > 0.01 && l.length) l.at(-1).width += extra; return l; } // กำหนดเองทุกห้อง: ห้องท้ายรับส่วนที่เหลือ
+  return list.map((r) => ({ ...r, width: ew(r, s) + (r.fix !== undefined ? 0 : fx ? (extra * fl(r)) / fx : extra / free.length) }));
 }
 
 // ---------- ผนังจากห้อง: ห้องปิดกับห้องอื่น = ผนังใน · ในบ้านกับนอกบ้าน = ผนังนอก · ห้องเปิดโล่งติดกัน = ไม่มีผนัง ----------
@@ -144,18 +146,27 @@ const WIN = { living: 'W2', dining: 'W2', family: 'W2', master: 'W1', bed: 'W1',
 // ---------- ผังหนึ่งทางเลือก ----------
 // v: { s: 0 กะทัดรัด | 1 กว้างขวาง, garage: 'side' | 'front', mirror }
 function plan(A, v) {
-  const P = program(A), s = v.s, Df = DEPTH.front[s], C = DEPTH.corr[s], Db = DEPTH.back[s], D = Df + C + Db, two = P.two;
-  const stairW = two ? K.stair.w[0] : 0, sum = (l) => l.reduce((a, r) => a + r.w[s], 0);
+  const P = program(A), s = v.s, dep = v.dep || {}, Df = dep.front ?? DEPTH.front[s], C = dep.corr ?? DEPTH.corr[s], Db = dep.back ?? DEPTH.back[s], D = Df + C + Db, two = P.two;
+  // ปรับเอง: สลับฝั่งครัว เรียงห้องใหม่ กำหนดความกว้างห้อง
+  P.floors.forEach((f, i) => {
+    if (v.swap && two) [f.L, f.R] = [f.R, f.L];
+    for (const b of ['front', 'L', 'R']) {
+      const o = v.order?.[`${i + 1}|${b}`]; if (o) f[b].sort((x, y) => (o.indexOf(x.name) + 1 || 99) - (o.indexOf(y.name) + 1 || 99));
+      f[b] = f[b].map((r) => { const w = v.fix?.[`${i + 1}|${r.name}`]; return w ? { ...r, fix: w, band: b } : { ...r, band: b }; });
+    }
+  });
+  const stairW = two ? K.stair.w[0] : 0, sum = (l) => l.reduce((a, r) => a + ew(r, s), 0);
   let Lw = Math.max(...P.floors.map((f) => sum(f.L))); const Rw0 = Math.max(...P.floors.map((f) => sum(f.R)));
-  const W = r2(Math.max(...P.floors.map((f) => sum(f.front)), Lw + stairW + Rw0, two ? 8 : 6)); if (!two) Lw = W; const Rw = W - Lw - stairW;
+  const W = r2(Math.max(...P.floors.map((f) => sum(f.front)), Lw + stairW + Rw0, two ? 8 : 6, v.width || 0)); if (!two) Lw = W; const Rw = W - Lw - stairW;
+  const xL = v.stair === 'left' ? stairW : 0, xS = v.stair === 'left' ? 0 : v.stair === 'right' ? W - stairW : Lw, xR = v.stair === 'left' ? stairW + Lw : Lw + (v.stair === 'right' ? 0 : stairW);
   const store = { k: 'store', ...K.store, min: 1.0 }, fam = { k: 'family', ...K.family, min: 2.4 };
   const floors = P.floors.map((f, i) => {
     const lv = i ? FL + H2 : FL, rooms = [], add = (r, x0, y0, x1, y1) => rooms.push({ ...r, x0: r2(x0), y0: r2(y0), x1: r2(x1), y1: r2(y1), level: lv });
-    let x = 0; for (const r of fill(f.front, W, s, i ? fam : null)) { add(r, x, 0, x + r.width, Df); x += r.width; }
+    let x = 0; for (const r of fill(f.front, W, s, i ? fam : null)) { add({ band: 'front', ...r }, x, 0, x + r.width, Df); x += r.width; }
     add({ k: 'corr', name: i ? 'โถงชั้นบน' : 'โถงทางเดิน', open: true }, 0, Df, W, Df + C);
-    x = 0; for (const r of fill(f.L, Lw, s, store)) { add(r, x, Df + C, x + r.width, D); x += r.width; }
-    if (two) { add({ k: 'stair', ...K.stair }, Lw, Df + C, Lw + stairW, D); x = Lw + stairW; }
-    for (const r of fill(f.R, Rw, s, i ? store : null)) { add(r, x, Df + C, x + r.width, D); x += r.width; }
+    x = xL; for (const r of fill(f.L, Lw, s, store)) { add({ band: 'L', ...r }, x, Df + C, x + r.width, D); x += r.width; }
+    if (two) add({ k: 'stair', ...K.stair }, xS, Df + C, xS + stairW, D);
+    x = xR; for (const r of fill(f.R, Rw, s, i ? store : null)) { add({ band: 'R', ...r }, x, Df + C, x + r.width, D); x += r.width; }
     return { f: i + 1, lv, rooms };
   });
   // ---- ผนังกั้นห้องด้านหน้าให้ตรงแนวผนังด้านหลัง (ไม่เกิน 0.90 ม.) แนวเสาจะได้ต่อกันตลอด ----
@@ -237,17 +248,23 @@ export function houseText(L, name) {
 }
 
 // ---------- 2–3 ทางเลือก ----------
-const VARIANTS = [
+export const VARIANTS = [
   { key: 'compact', name: 'กะทัดรัด', note: 'ห้องขนาดพอดี ประหยัดค่าก่อสร้าง', s: 0, garage: 'side' },
   { key: 'roomy', name: 'กว้างขวาง', note: 'ห้องใหญ่ขึ้น โถงกว้าง', s: 1, garage: 'side' },
-  { key: 'narrow', name: 'หน้าแคบ', note: 'ที่จอดรถอยู่หน้าบ้าน เหมาะกับที่ดินหน้าแคบ', s: 0, garage: 'front' },
+  { key: 'narrow', name: 'หน้าแคบ', note: 'ที่จอดรถอยู่หน้าบ้าน เหมาะกับที่ดินหน้าแคบ', s: 0, garage: 'front', cars: true },
+  { key: 'stairEnd', name: 'บันไดชิดผนัง', note: 'บันไดอยู่ริมบ้าน ห้องด้านหลังต่อกันยาว', s: 0, garage: 'side', stair: 'right', two: true },
+  { key: 'kitchenL', name: 'ครัวฝั่งซ้าย', note: 'สลับห้องครัวกับห้องน้ำ/ห้องนอนชั้นล่าง', s: 0, garage: 'side', swap: true, two: true },
+  { key: 'deep', name: 'ห้องนั่งเล่นลึก', note: 'โซนหน้าลึก 5.5 ม. ห้องนั่งเล่นและทานอาหารโปร่ง', s: 0, garage: 'side', dep: { front: 5.5 } },
+  { key: 'wideHall', name: 'โถงกว้าง', note: 'โถงกลาง 2.1 ม. วางของหรือมุมนั่งเล่นได้', s: 0, garage: 'side', dep: { corr: 2.1 } },
+  { key: 'bigBack', name: 'ห้องนอนใหญ่', note: 'โซนหลังลึก 5.0 ม. ห้องนอนกว้างขึ้น', s: 1, garage: 'side', dep: { back: 5.0 } },
 ];
-export function ideaOptions(A, mirror = false) {
-  return VARIANTS.filter((v) => v.garage === 'side' || +A.cars).map((v) => {
-    const L = plan(A, { ...v, mirror }); openings(L);
+// adj = { [key]: { dep, width, stair, swap, fix, order } } การปรับเองของแต่ละแบบ
+export function ideaOptions(A, mirror = false, adj = {}) {
+  return VARIANTS.filter((v) => (!v.cars || +A.cars) && (!v.two || A.floors === '2')).map((v0) => {
+    const a = adj[v0.key] || {}, v = { ...v0, ...a, dep: { ...(v0.dep || {}), ...(a.dep || {}) } }, L = plan(A, { ...v, mirror }); openings(L);
     const area = (f) => r2(f.rooms.filter((r) => !r.out).reduce((a, r) => a + (r.x1 - r.x0) * (r.y1 - r.y0), 0)), [lw, ld] = LAND[A.land] || [];
     const need = [r2(L.ext.x1 + L.margin[0] + L.margin[1]), r2(L.ext.y1 + L.margin[2] + L.margin[3])], fits = !lw || (need[0] <= lw + 0.01 && need[1] <= ld + 0.01);
-    return { ...v, L, size: [r2(L.W), r2(L.D)], areas: L.floors.map(area), total: r2(L.floors.reduce((a, f) => a + area(f), 0)), need, fits, notes: L.P.notes };
+    return { ...v0, L, size: [r2(L.W), r2(L.D)], areas: L.floors.map(area), total: r2(L.floors.reduce((a, f) => a + area(f), 0)), need, fits, notes: L.P.notes, adjusted: !!adj[v0.key] };
   });
 }
 

@@ -200,6 +200,12 @@ export class Plan2D {
         }
         return;
       }
+      if (this.tool === 'beam') { // คานที่เพิ่มเอง: คลิกจุดเริ่ม แล้วคลิกจุดปลาย
+        if (!this.draft) this.draft = { a: w };
+        else { const a = this.draft.a; this.draft = null; svg.querySelector('#draft').setAttribute('visibility', 'hidden'); this.hooks.addBeam(a, w); }
+        return;
+      }
+      if (this.tool === 'col' || this.tool === 'cut') { this.hooks.structClick(this.tool, w); return; }
       if (this.tool === 'window' || this.tool === 'door' || this.tool === 'slide') {
         if (info && info.kind === 'wall') this.hooks.addOpening(info.id, w, this.tool);
         return;
@@ -229,8 +235,9 @@ export class Plan2D {
         this.hooks.dragMove(drag, w);
         return;
       }
-      if (this.tool === 'wall' && this.draft) {
+      if ((this.tool === 'wall' || this.tool === 'beam') && this.draft) {
         const d = svg.querySelector('#draft'), a = this.hooks.snapPoint(this.draft.a), b = this.hooks.snapPoint(w);
+        if (this.tool === 'beam') { if (Math.abs(b[0] - a[0]) < Math.abs(b[1] - a[1])) b[0] = a[0]; else b[1] = a[1]; }
         d.setAttribute('x1', a[0]); d.setAttribute('y1', -a[1]); d.setAttribute('x2', b[0]); d.setAttribute('y2', -b[1]);
         d.setAttribute('visibility', 'visible');
       }

@@ -106,6 +106,30 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: 1.1fr 1fr 3
 }
 [hidden] { display: none !important; }
 
+/* มือถือ: ปุ่มแสดงเป็นสัญลักษณ์ กดค้างเพื่อดูชื่อ */
+.bicon, .ic-sep { display: none; }
+@media (max-width: 760px), (pointer: coarse) and (max-width: 1100px) {
+  header { gap: 6px; padding: 6px 8px; }
+  .bname, header .lbl, #modeText { display: none; }
+  .bicon, .ic-sep { display: inline-block; }
+  .brand { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; flex: 1 1 100%; font-size: 20px; }
+  #house { flex: 1; min-width: 0; max-width: none; margin-left: 0; }
+  .actions { margin-left: 0; gap: 4px; width: 100%; }
+  .sep { margin: 0 1px; }
+  [data-ic] { font-size: 0 !important; display: inline-flex; align-items: center; justify-content: center; gap: 2px; -webkit-touch-callout: none; user-select: none; }
+  button[data-ic] { min-width: 38px; height: 36px; padding: 0 6px; }
+  [data-ic]::before { content: attr(data-ic); font-size: 19px; line-height: 1; }
+  b[data-ic]::before { font-size: 13px; font-weight: 700; color: #1d3a4a; background: #e8eef3; border-radius: 4px; padding: 3px 5px; }
+  label[data-ic] { min-height: 34px; padding: 0 5px; border: 1px solid #dfe5ea; border-radius: 6px; }
+  label[data-ic]:has(input:checked) { background: #eaf5f1; border-color: #8cc5b5; }
+  label[data-ic]:has(input[type=checkbox])::before { order: 2; }
+  [data-ic] .badge, [data-ic] select { font-size: 13px; }
+  .bar { gap: 4px; padding: 5px 6px; }
+  .bar select, #house { height: 34px; }
+  .sunbar button:not([data-ic]) { height: 32px; }
+  #tourBox button[data-ic] { min-width: 44px; height: 40px; }
+}
+
 /* หน้าต่างนำเข้าบ้านด้วย AI */
 #imp { width: min(1240px, 96vw); height: min(860px, 94vh); padding: 0; border: 0; border-radius: 10px; color: inherit; overflow: hidden; }
 #imp[open] { display: flex; flex-direction: column; }
@@ -197,7 +221,39 @@ body.touring #view3d canvas { cursor: default; }
 /* เริ่มจากไอเดีย */
 #idea { width: min(1060px, 96vw); height: min(880px, 94vh); padding: 0; border: 0; border-radius: 10px; color: inherit; overflow: hidden; } #idea[open] { display: flex; flex-direction: column; } #idea::backdrop { background: rgba(16, 32, 42, .55); }
 #idea .dq label.off { color: #9aa5ae; }
-.idea-opts { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
+.idea-opts { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; margin-top: 8px; }
 .idea-opt { display: block; border: 2px solid #d5dbe1; border-radius: 10px; padding: 8px 12px; cursor: pointer; } .idea-opt.on { border-color: #1f6f5c; background: #f4faf8; } .idea-opt small { color: #5b6671; }
 .idea-svg { display: flex; flex-wrap: wrap; gap: 16px; margin: 6px 0; } .idea-svg figure { margin: 0; } .idea-svg figcaption { font-size: 12px; color: #5b6671; text-align: center; } .idea-svg svg { background: #fff; display: block; }
-#idea .row .f { display: flex; gap: 6px; align-items: center; } #idea .row .f input { flex: 1; min-width: 220px; }
+#idea .row .f { display: flex; gap: 6px; align-items: center; } #idea .row .f input#iName { flex: 1; min-width: 220px; }
+.idea-opt .tag { background: #1f6f5c; color: #fff; border-radius: 4px; padding: 0 5px; }
+.idea-adj { margin-top: 14px; border: 2px solid #1f6f5c; border-radius: 10px; padding: 10px 12px; background: #fbfdfc; }
+.adj-head { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.idea-big { display: flex; flex-wrap: wrap; gap: 20px; margin: 8px 0; } .idea-big figure { margin: 0; } .idea-big figcaption { font-size: 12px; color: #5b6671; text-align: center; }
+.adj-dims { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin: 6px 0 10px; } .adj-dims .f span { font-size: 13px; } .adj-dims input[type=number] { width: 72px; }
+.adj-floor { margin: 6px 0; } .adj-floor > b { display: block; margin-bottom: 4px; }
+.adj-band { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 4px 0; } .adj-bn { width: 130px; font-size: 13px; color: #5b6671; }
+.adj-room { display: inline-flex; gap: 4px; align-items: center; border: 1px solid #d5dbe1; border-radius: 6px; padding: 2px 6px; background: #fff; font-size: 13px; }
+.adj-room input { width: 58px; } .adj-room input.on { border-color: #1f6f5c; background: #eaf5f1; } .adj-room button { padding: 0 5px; min-width: 0; } .adj-room.fill { color: #7a858f; background: #f6f7f8; } .adj-room i { font-style: normal; }
+
+/* หน้าต่างโครงสร้างและหลังคา */
+#strengthDlg { width: min(860px, 96vw); max-height: 92vh; padding: 0; border: 0; border-radius: 10px; color: inherit; }
+#strengthDlg[open] { display: flex; flex-direction: column; }
+#strengthDlg::backdrop { background: rgba(16, 32, 42, .55); }
+.st-body { overflow: auto; padding: 4px 14px 12px; }
+.st-body h4 { margin: 12px 0 6px; }
+.st-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+.st-row label { display: flex; flex-direction: column; font-size: 13px; gap: 2px; }
+.st-row input { width: 110px; padding: 3px 6px; border: 1px solid #c9d1da; border-radius: 5px; }
+.st-note { color: #5b6b78; font-size: 12.5px; margin: 6px 0; }
+.st-sum { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 6px; }
+.st-chip { border-radius: 14px; } .st-chip.on { background: #1d3a4a; border-color: #1d3a4a; color: #fff; }
+.st-chip.bad b { color: #b42318; } .st-chip.warn b { color: #a15c00; } .st-chip.ok b { color: #1f6f5c; } .st-chip.on b { color: #fff; }
+.st-notes { margin: 4px 0 8px; padding-left: 18px; color: #8a5a00; font-size: 13px; }
+.st-list { display: flex; flex-direction: column; gap: 4px; }
+.st-item { display: grid; grid-template-columns: 70px 44px 1fr; gap: 8px; align-items: center; text-align: left; padding: 5px 8px; border-left: 4px solid #1f6f5c; }
+.st-item.warn { border-left-color: #e0a100; } .st-item.bad { border-left-color: #b42318; background: #fff6f5; }
+.st-bar { height: 8px; background: #edf0f3; border-radius: 4px; overflow: hidden; } .st-bar i { display: block; height: 100%; background: #1f6f5c; }
+.st-item.warn .st-bar i { background: #e0a100; } .st-item.bad .st-bar i { background: #b42318; }
+.st-txt { display: flex; flex-direction: column; min-width: 0; } .st-txt small { color: #5b6b78; }
+#structTools { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+@media (max-width: 600px) { .st-item { grid-template-columns: 44px 1fr; } .st-bar { display: none; } }

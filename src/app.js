@@ -1,5 +1,5 @@
 import {
-  clone, wallInfo, snap, fmt, rx, ry, refNear, refsOnAxis, storeyView, storeys, levelOf, moveAlignment, nextId, KIND_LABEL,
+  clone, wallInfo, snap, fmt, pt, rx, ry, refNear, refsOnAxis, storeyView, storeys, levelOf, moveAlignment, nextId, KIND_LABEL,
 } from './model.js';
 import { HOUSES, cat, defaultHouse, normalize, registerCustom, registerBuiltins, isCustomId } from './catalog.js';
 import { setupImport } from './importui.js';
@@ -13,8 +13,10 @@ import { PLANTS, makeGarden, gardenOf, gardenQty, ZONES } from './garden.js';
 import { FURN, ROTS, makeInterior, interiorOf, interiorQty, priceOf, sizeOf } from './interior.js';
 import { setWind } from './garden3d.js';
 import { playTour, recordTour, videoType } from './tour.js';
-import { genRoof, genStruct, genElec, genSan, stripAuto, autoParts } from './autogen.js';
+import { genRoof, genStruct, genElec, genSan, stripAuto, autoParts, dropAuto } from './autogen.js';
+import { setupStrength } from './structui.js';
 import { parseHouse } from './importer.js';
+import { fitStruct } from './strength.js';
 import { remember, forget } from './knowledge.js';
 import { allChecks, designReview } from './review.js';
 import { House3D } from './scene3d.js';
@@ -232,6 +234,7 @@ function setTool(t) {
   $('#hint').textContent = {
     select: 'คลิกเลือก · ลากวงกลมกริด/ผนัง/ประตูหน้าต่างเพื่อย้าย (Alt+ลากผนัง = ย้ายผนังเดียว) · ลากพื้นที่ว่าง/คลิกขวา = เลื่อนจอ · ล้อเมาส์ = ซูม',
     wall: 'คลิกจุดเริ่ม แล้วคลิกจุดปลาย (ผนังตั้งฉากเสมอ ผูกกับกริดที่ใกล้ที่สุด) · Esc = เลิก',
+    col: 'คลิกตำแหน่งที่ต้องการลงเสา (ผูกกับกริดใกล้ที่สุด) โปรแกรมจะจัดคานและฐานรากใหม่ให้', beam: 'คลิกจุดเริ่ม แล้วคลิกจุดปลายของคาน (แนวตั้งฉากเสมอ) · Esc = เลิก', cut: 'คลิกที่เสาหรือคานที่ต้องการเอาออก โปรแกรมจะจัดช่วงคานและขนาดใหม่ให้',
     window: 'คลิกที่ผนังเพื่อใส่หน้าต่าง', door: 'คลิกที่ผนังเพื่อใส่ประตูบานเปิด', slide: 'คลิกที่ผนังเพื่อใส่ประตูบานเลื่อน',
   }[t];
 }
@@ -410,17 +413,17 @@ $('#props').addEventListener('change', (e) => {
   commit(desc, before);
 });
 
-$('#props').addEventListener('click', (e) => {
-  const pick = e.target.closest('[data-pick]');
-  if (pick) {
-    const [kind, id] = pick.dataset.pick.split(':');
+function pickItem(kind, id) {
     // สลับแปลนไปงานที่แสดงของชิ้นนั้น
     const o = findSel({ kind, id }), d = !o ? null : kind === 'footing' ? 'found' : kind === 'beam' ? (o.level === 'roof' ? 'roofbeam' : 'floor') : kind === 'plant' ? 'garden' : kind === 'furn' ? 'interior' : kind === 'device' ? (['down', 'batten', 'wall', 'sw', 'photo'].includes(o.t) ? 'light' : 'power') : ['wall', 'opening', 'room', 'roof'].includes(kind) ? 'arch' : null;
     if (d && plan.opts.disc !== d) { $('#disc').value = d; $('#disc').onchange({ target: $('#disc') }); }
     S.sel = { kind, id };
     const k = kind === 'opening' ? S.model.walls.find((w) => w.id === o?.wall) : o; if (k && kind !== 'roof' && !((k.f || 1) < S.f && k.top > levelOf(S.model, S.f))) showStorey(k.f || 1);
-    return refresh();
-  }
+  refresh();
+}
+$('#props').addEventListener('click', (e) => {
+  const pick = e.target.closest('[data-pick]');
+  if (pick) { const [kind, id] = pick.dataset.pick.split(':'); return pickItem(kind, id); }
   const lk = e.target.closest('[data-look]');
   if (lk) { if (!needEdit()) return; const [k, c] = lk.dataset.look.split(':'), before = state(), old = S.model.look?.[k]; S.model.look = { ...(S.model.look || {}), [k]: c }; commit(`${{ wallExt: 'สีทาภายนอก', wallInt: 'สีทาภายใน', roof: 'สีหลังคา' }[k]}: ${old || 'ค่าตั้งต้น'} → ${c}`, before); return; }
   const act = e.target.closest('[data-act]')?.dataset.act;
@@ -451,6 +454,11 @@ function rotateFurn() {
 }
 function deleteSel() {
   const o = findSel();
+  if (o && (S.sel.kind === 'beam' || S.sel.kind === 'footing')) { // ลบคาน/ฐานรากที่เลือก = เอาคาน/เสาตรงนั้นออก
+    const m = S.model, p = S.sel.kind === 'footing' ? pt(m, o.at) : ((a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2])(pt(m, o.a), pt(m, o.b));
+    if (needEdit() && hooks.structClick('cut', p)) S.sel = null;
+    return;
+  }
   if (!o || !['wall', 'opening', 'room', 'plant', 'furn'].includes(S.sel.kind) || !needEdit()) return;
   const before = state(), m = S.model, label = selLabel();
   if (S.sel.kind === 'plant') { ownGarden(); m.garden.plants = m.garden.plants.filter((p) => p.id !== o.id); }
@@ -600,11 +608,110 @@ function fillBrief(brief) {
     const before = state(), C = cat(S.model); let n = [];
     if (C.custom) {
       const old = autoParts(C.text); let text = stripAuto(C.text), raw = C.text; const have = parseHouse(text, S.model.houseId).parts; n = GEN.filter(([k]) => !have[k]).map(([k]) => k);
-      try { for (const [k, gen] of GEN) if (n.includes(k)) { const b = gen(parseHouse(text, S.model.houseId).model, brief); if (b) text += `\n\n${b}`; } if (text !== raw) putParts(text, [...new Set([...n, ...old])]); } catch (e) { console.error(e); if (isCustomId(S.model.houseId)) putText(S.model.houseId, before.text); S.model = before.model; refresh(); alert('เติมส่วนที่ขาดไม่ได้: ' + e.message); return false; }
+      try { for (const [k, gen] of GEN) if (n.includes(k)) { const b = gen(parseHouse(text, S.model.houseId).model, brief); if (b) text += `\n\n${b}`; } if (n.includes('struct')) text = fitStruct(text, S.model.houseId, brief).text; if (text !== raw) putParts(text, [...new Set([...n, ...old])]); } catch (e) { console.error(e); if (isCustomId(S.model.houseId)) putText(S.model.houseId, before.text); S.model = before.model; refresh(); alert('เติมส่วนที่ขาดไม่ได้: ' + e.message); return false; }
     }
     S.model.brief = brief; commit(n.length ? `ออกแบบ 13 หมวด: เติมงาน${n.map((k) => ({ roof: 'หลังคา', struct: 'โครงสร้าง', elec: 'ไฟฟ้าและแอร์', san: 'สุขาภิบาล' })[k]).join(' ')}ด้วยค่ามาตรฐาน` : 'ใช้คำตอบออกแบบ 13 หมวด', before); return true;
 }
 $('#design13').onclick = () => openDesign();
+
+// ---------------- โครงสร้างและหลังคา: เพิ่ม/เอาเสาและคานออก ระยะหลังคา ปรับขนาดตามผลวิเคราะห์ ----------------
+// แก้ได้เฉพาะแบบที่มีข้อความแบบบ้าน แบบในคลังต้องสร้างสำเนาเป็นแบบของผู้ใช้ก่อน
+function ownCopy(what) {
+  const C = cat(S.model);
+  if (!C.text) { toast(`แบบนี้ไม่มีข้อมูลแบบบ้านที่จะ${what}ได้ ลองใช้แบบที่นำเข้าหรือสร้างจากไอเดีย`); return null; }
+  if (isCustomId(S.model.houseId)) return C;
+  if (!confirm(`"${C.name}" เป็นแบบในคลัง ต้องสร้างสำเนาเป็นแบบของคุณก่อน${what} (งานที่แก้ไว้กับแบบในคลังจะไม่ตามไป)\n\nสร้างสำเนาหรือไม่?`)) return null;
+  const brief = S.model.brief, look = S.model.look;
+  if (!createHouse(C.text.replace(/^(\s*H\s[^\n]*?name=")([^"]*)"/m, (_, a, n) => `${a}${n} (สำเนา)"`))) return null;
+  setEdit(true); if (brief) S.model.brief = brief; if (look) S.model.look = look;
+  return cat(S.model);
+}
+const autoStruct = () => { const C = cat(S.model); return !!C.text && autoParts(C.text).includes('struct'); };
+// สร้างโครงสร้าง (และหลังคา) ใหม่จากคำตอบ แล้วปรับขนาดชิ้นที่ไม่ผ่าน
+function regen(desc, change, parts = ['struct']) {
+  if (!needEdit()) return false;
+  if (parts.includes('struct') && !autoStruct()) { toast('โครงสร้างของแบบนี้อ่านมาจากแบบจริง เพิ่มหรือเอาเสา/คานออกได้เฉพาะโครงสร้างที่โปรแกรมเติมให้'); return false; }
+  const C = ownCopy('แก้โครงสร้าง'); if (!C) return false;
+  const before = state(), id = S.model.houseId, brief = { ...DEFAULTS, ...(S.model.brief || {}) }; change(brief);
+  let text = C.text; for (const k of parts) text = dropAuto(text, k);
+  try {
+    for (const k of parts) { const b = (k === 'roof' ? genRoof : genStruct)(parseHouse(text, id).model, brief); if (b) text += `\n\n${b}`; }
+    if (parts.includes('struct')) text = fitStruct(text, id, brief).text;
+    if (!parseHouse(text, id).def) throw new Error('ข้อมูลที่สร้างใหม่ไม่ถูกต้อง');
+  } catch (e) { console.error(e); toast(`ทำไม่สำเร็จ: ${e.message}`); return false; }
+  putParts(text, parts); S.model.brief = brief; commit(desc, before);
+  return true;
+}
+const P2 = (p) => `(${fmt(p[0])}, ${fmt(p[1])})`, near = (a, b, d) => Math.hypot(a[0] - b[0], a[1] - b[1]) < d;
+const snapStruct = (w) => hooks.snapPoint(w).map((v) => Math.round(v * 20) / 20);
+const structFloor = () => (plan.opts.disc === 'roofbeam' ? storeys(S.model).at(-1) : plan.opts.disc === 'found' ? 1 : S.f);
+hooks.structClick = (tool, w) => {
+  const f = structFloor(), m = S.model;
+  if (tool === 'col') {
+    const p = snapStruct(w);
+    return regen(`เพิ่มเสาที่ ${P2(p)}${m.upper?.length ? ` ชั้น ${f}` : ''}`, (b) => { b.cols = [...(b.cols || []), [...p, f]]; b.noCols = (b.noCols || []).filter((q) => !(near(q, p, 0.3) && (q[2] || 1) === f)); });
+  }
+  // ลบ: เสาที่ใกล้ที่สุดก่อน ถ้าไม่มีจึงเป็นคาน
+  const lv = levelOf(m, f), posts = m.structure.posts.map((q) => ({ q, p: pt(m, q.at) })).filter(({ q, p }) => near(p, w, 0.5) && (q.base ?? -1) < lv + 0.3 && q.top > lv + 0.3);
+  if (posts.length) {
+    const p = posts.sort((a, b) => Math.hypot(a.p[0] - w[0], a.p[1] - w[1]) - Math.hypot(b.p[0] - w[0], b.p[1] - w[1]))[0].p;
+    return regen(`เอาเสาที่ ${P2(p)} ออก`, (b) => { const mine = (b.cols || []).filter((q) => near(q, p, 0.3) && (q[2] || 1) === f); if (mine.length) b.cols = b.cols.filter((q) => !mine.includes(q)); else b.noCols = [...(b.noCols || []), [...p, f]]; });
+  }
+  const top = plan.opts.disc === 'roofbeam' ? null : lv, seg = m.structure.beams.filter((b) => (plan.opts.disc === 'roofbeam' ? b.level === 'roof' : b.level !== 'roof' && Math.abs(b.top - top) < 0.6)).map((b) => {
+    const a = pt(m, b.a), c = pt(m, b.b), L = Math.hypot(c[0] - a[0], c[1] - a[1]) || 1, t = Math.max(0, Math.min(1, ((w[0] - a[0]) * (c[0] - a[0]) + (w[1] - a[1]) * (c[1] - a[1])) / L / L)), q = [a[0] + (c[0] - a[0]) * t, a[1] + (c[1] - a[1]) * t];
+    return { b, q, d: Math.hypot(q[0] - w[0], q[1] - w[1]), t };
+  }).filter((x) => x.d < 0.4 && x.t > 0.02 && x.t < 0.98).sort((a, b) => a.d - b.d)[0];
+  if (!seg) { toast('คลิกให้ใกล้เสาหรือคานที่ต้องการเอาออก'); return false; }
+  const q = seg.q.map((v) => Math.round(v * 100) / 100);
+  return regen(`เอาคาน ${seg.b.type} ช่วงที่ ${P2(q)} ออก`, (b) => {
+    const mine = (b.beams || []).filter((l) => (l[4] || 1) === f && Math.abs((q[0] - l[0]) * (l[3] - l[1]) - (q[1] - l[1]) * (l[2] - l[0])) / (Math.hypot(l[2] - l[0], l[3] - l[1]) || 1) < 0.2);
+    if (mine.length) b.beams = b.beams.filter((l) => !mine.includes(l)); else b.noBeams = [...(b.noBeams || []), [...q, f]];
+  });
+};
+hooks.addBeam = (a, c) => {
+  const f = structFloor(), A = snapStruct(a), B = snapStruct(c);
+  if (Math.abs(B[0] - A[0]) < Math.abs(B[1] - A[1])) B[0] = A[0]; else B[1] = A[1];
+  const L = Math.hypot(B[0] - A[0], B[1] - A[1]); if (L < 0.5) { toast('คานสั้นเกินไป'); return; }
+  regen(`เพิ่มคานยาว ${fmt(L)} ม. จาก ${P2(A)} ถึง ${P2(B)}`, (b) => { b.beams = [...(b.beams || []), [...A, ...B, f]]; b.noBeams = (b.noBeams || []).filter((q) => !((q[2] || 1) === f && Math.abs((q[0] - A[0]) * (B[1] - A[1]) - (q[1] - A[1]) * (B[0] - A[0])) / L < 0.2)); });
+};
+// ระยะหลังคา: หลังคาที่โปรแกรมเติมสร้างใหม่จากคำตอบ หลังคาจากแบบแก้บรรทัด RF ทุกบรรทัด
+function roofNow() {
+  const C = cat(S.model); if (!C.text) return null;
+  const l = C.text.split('\n').find((x) => /^\s*RF\s/.test(x)); if (!l) return null;
+  const pitch = +l.trim().split(/\s+/)[2], o = (l.match(/\sover=([\d.]+)(?:,([\d.]+))?/) || []);
+  return { pitch, over: o[1] ? +o[1] : 0.8, gable: o[2] ? +o[2] : o[1] ? +o[1] : 0.8, auto: autoParts(C.text).includes('roof') };
+}
+function setRoof({ over, gable, pitch }) {
+  const r = roofNow(); if (!r || !needEdit()) return false;
+  if ([over, gable].some((v) => v !== undefined && !(v >= 0 && v <= 2.5)) || (pitch !== undefined && !(pitch >= 3 && pitch <= 45))) { toast('ชายคายื่นได้ 0–2.5 ม. ความลาด 3–45 องศา'); return false; }
+  const o = over ?? r.over, g = gable ?? r.gable, p = pitch ?? r.pitch, desc = `ปรับหลังคา: ชายคา ${fmt(o)} ม. ปลายจั่ว ${fmt(g)} ม. ลาด ${p}°`;
+  const C = ownCopy('ปรับหลังคา'); if (!C) return false;
+  const before = state(), id = S.model.houseId, n2 = (v) => String(Math.round(v * 100) / 100), RF = /^\s*RF\s/, metal = (l) => /\smetal(\s|$)/.test(l);
+  const main = metal(C.text.split('\n').find((l) => RF.test(l)) || ''); // ความลาดใช้กับหลังคาวัสดุเดียวกับหลังคาหลัก
+  let text = C.text.split('\n').map((l) => {
+    if (!RF.test(l)) return l;
+    let k = metal(l) === main ? l.replace(/^(\s*RF\s+\S+\s+)\S+/, `$1${n2(p)}`) : l;
+    k = / over=\S+/.test(k) ? k.replace(/ over=\S+/, ` over=${n2(o)},${n2(g)}`) : k.replace(/(\s*(?:"|#|$))/, ` over=${n2(o)},${n2(g)}$1`);
+    return k;
+  }).join('\n');
+  const parts = ['roof'], brief = S.model.brief || autoStruct() ? { ...DEFAULTS, ...(S.model.brief || {}), roofOver: o, roofGable: g, roofPitch: p } : null; // โครงสร้างที่โปรแกรมเติม: วิเคราะห์ด้วยคำตอบชุดเดียวกับที่ใช้สร้าง
+  try {
+    if (autoStruct()) { text = dropAuto(text, 'struct'); const A = { ...DEFAULTS, ...(brief || {}) }, b = genStruct(parseHouse(text, id).model, A); if (b) text += `\n\n${b}`; text = fitStruct(text, id, A).text; parts.push('struct'); }
+    if (!parseHouse(text, id).def) throw new Error('ข้อมูลหลังคาไม่ถูกต้อง');
+  } catch (e) { console.error(e); toast(`ปรับหลังคาไม่ได้: ${e.message}`); return false; }
+  putParts(text, parts); if (brief) S.model.brief = brief; commit(desc, before); return true;
+}
+const openStrength = setupStrength({
+  dialog: $('#strengthDlg'), model: () => S.model, roof: roofNow, auto: autoStruct, setRoof,
+  fit: () => regen('ปรับขนาดคาน เสา ฐานรากตามผลวิเคราะห์', () => {}),
+  pick(kind, id, x) {
+    if (kind === 'beam' || kind === 'footing') return pickItem(kind, id);
+    const d = 'floor'; if (plan.opts.disc !== d) { $('#disc').value = d; $('#disc').onchange({ target: $('#disc') }); }
+    if (S.model.upper?.length && x.name.includes('+')) { const lv = +x.name.match(/\+(-?[\d.]+)/)?.[1]; const f = storeys(S.model).filter((k) => levelOf(S.model, k) <= lv + 0.3).at(-1); if (f) showStorey(f); }
+    toast(x.name); refresh();
+  },
+});
+$('#strength').onclick = () => openStrength();
 // สินค้าที่ส่งมาจากปุ่มเก็บวัสดุบนหน้าเว็บร้าน: แสดงให้ตรวจก่อน ยังไม่เก็บ
 function takeProduct() {
   if (!location.hash.startsWith('#mat=')) return;
@@ -617,6 +724,14 @@ $('#exCost').onclick = setupCost({ dialog: $('#cost'), toast: (t) => toast(t), m
 $('#check').onclick = () => { for (const k of ['err', 'ask', 'rev', 'chk']) open.add(k); S.sel = null; refresh(); document.querySelector('[data-sec="err"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
 
 let toastTimer;
+// มือถือ: กดค้างที่ปุ่มสัญลักษณ์เพื่อดูชื่อปุ่ม
+{
+  let hold = null;
+  const name = (el) => (el.matches('label') ? el.textContent : el.textContent || el.title).replace(/\s+/g, ' ').trim() || el.title;
+  document.addEventListener('pointerdown', (e) => { const el = e.target.closest('[data-ic]'); clearTimeout(hold); if (el && e.pointerType !== 'mouse') hold = setTimeout(() => toast(name(el)), 450); });
+  for (const t of ['pointerup', 'pointercancel', 'pointermove']) document.addEventListener(t, (e) => { if (t !== 'pointermove' || Math.abs(e.movementX) + Math.abs(e.movementY) > 6) clearTimeout(hold); });
+  document.addEventListener('contextmenu', (e) => { if (e.target.closest('[data-ic]') && matchMedia('(pointer: coarse)').matches) e.preventDefault(); });
+}
 function toast(msg) {
   const t = $('#toast');
   t.textContent = msg;
@@ -716,6 +831,7 @@ $('#disc').onchange = (e) => {
   plan.opts.disc = d;
   setTool('select');
   $('#archTools').style.display = d === 'arch' ? '' : 'none';
+  $('#structTools').style.display = ['found', 'floor', 'roofbeam'].includes(d) ? '' : 'none';
   S.sel = null;
   if (d === 'interior') { three.opts.furn = true; $('#lyFurn').checked = true; }
   setLayers(d === 'arch' || d === 'garden' || d === 'interior' ? 'solid' : 'xray', LAYER_FOR[d] || []);
@@ -757,7 +873,7 @@ function startTour(record) {
 $('#tourGo').onclick = () => startTour(false);
 $('#tourRec').onclick = () => { if (!videoType()) { toast('เบราว์เซอร์นี้บันทึกวิดีโอไม่ได้ ลองใช้ Chrome หรือ Edge'); return; } startTour(true); };
 $('#tourStop').onclick = () => { if (!tour) return; tour.stop(); if (!recordTour.current || recordTour.current.tour !== tour) tourUI(false); };
-$('#tourPause').onclick = () => { if (tour?.pause) $('#tourPause').textContent = tour.pause() ? '▶ เล่นต่อ' : '⏸ หยุดชั่วคราว'; };
+$('#tourPause').onclick = () => { if (tour?.pause) { const on = tour.pause(); $('#tourPause').textContent = on ? '▶ เล่นต่อ' : '⏸ หยุดชั่วคราว'; $('#tourPause').dataset.ic = on ? '▶️' : '⏸️'; } };
 $('#lyArch').onchange = (e) => { three.opts.arch = e.target.value; schedule3D(); };
 document.querySelectorAll('[data-ly]').forEach((c) => (c.onchange = () => { three.opts[c.dataset.ly] = c.checked; if (c.checked && three.opts.arch === 'solid') { three.opts.arch = 'xray'; $('#lyArch').value = 'xray'; } schedule3D(); }));
 
@@ -776,8 +892,8 @@ document.querySelectorAll('[data-sun]').forEach((b) => (b.onclick = () => sun({ 
 $('#optLamps').onchange = (e) => { three.opts.lamps = e.target.checked; sun(); };
 let play = null;
 $('#sunPlay').onclick = () => {
-  if (play) { clearInterval(play); play = null; $('#sunPlay').textContent = '▶ ทั้งวัน'; return; }
-  $('#sunPlay').textContent = '■ หยุด';
+  if (play) { clearInterval(play); play = null; $('#sunPlay').textContent = '▶ ทั้งวัน'; $('#sunPlay').dataset.ic = '▶️'; return; }
+  $('#sunPlay').textContent = '■ หยุด'; $('#sunPlay').dataset.ic = '⏹️';
   let h = 6;
   play = setInterval(() => { h += 0.1; if (h > 18.5) h = 6; sun({ hour: Math.round(h * 100) / 100 }); }, 60);
 };

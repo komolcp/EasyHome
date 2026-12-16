@@ -17,6 +17,8 @@ const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 // ---------- แยกส่วนที่อ่านจากแบบกับส่วนที่โปรแกรมเติม ----------
 const blocksOf = (text) => text.split(/\n(?=\s*=)/);
 export const stripAuto = (text) => blocksOf(text).filter((b) => !b.includes('# AUTO')).join('\n').trimEnd();
+// สร้างงานเดียวใหม่ (เช่นโครงสร้างหลังเพิ่มเสา) โดยไม่แตะงานอื่นที่เติมไว้
+export const dropAuto = (text, part) => blocksOf(text).filter((b) => !(b.includes('# AUTO') && b.match(/=\s*(\w+)/)?.[1].toLowerCase() === part)).join('\n').trimEnd();
 export const autoParts = (text) => blocksOf(text).filter((b) => b.includes('# AUTO')).map((b) => b.match(/=\s*(\w+)/)?.[1].toLowerCase()).filter(Boolean);
 
 // ---------- ข้อมูลที่ใช้ร่วมกัน ----------
@@ -75,10 +77,10 @@ export function lowRoof(m) {
   return R.filter((r) => (r.x1 - r.x0) * (r.y1 - r.y0) > 1 && Math.min(r.x1 - r.x0, r.y1 - r.y0) > 0.6);
 }
 export function genRoof(m, A) {
-  const low = lowRoof(m), top = m.upper?.length ? storeyView(m, m.upper.at(-1).f) : m, c = context(top), modern = A.roofShape === 'modern', mat = modern ? 'metal' : A.roofMat, R = modern ? [c.box] : footprint(c), eave = n2(m.defaultWallTop), pitch = modern ? 8 : mat === 'metal' ? 15 : 30, flag = mat === 'metal' ? ' metal' : '';
+  const low = lowRoof(m), top = m.upper?.length ? storeyView(m, m.upper.at(-1).f) : m, c = context(top), modern = A.roofShape === 'modern', mat = modern ? 'metal' : A.roofMat, R = modern ? [c.box] : footprint(c), eave = n2(m.defaultWallTop), pitch = +A.roofPitch || (modern ? 8 : mat === 'metal' ? 15 : 30), flag = mat === 'metal' ? ' metal' : '', ov = `over=${n2(+A.roofOver || 0.8)},${n2(+(A.roofGable ?? A.roofOver) || 0.8)}`;
   const L = R.map((q, i) => {
     const ridge = q.x1 - q.x0 >= q.y1 - q.y0 ? 'x' : 'y', f = `${P(q.x0, q.y0)} ${P(q.x1, q.y1)}`;
-    return modern ? `RF shed ${pitch} ${eave} ${f} rise=${ridge === 'x' ? '+y' : '+x'} over=0.80,0.80${flag} "หลังคาโมเดิร์น"` : `RF ${A.roofShape} ${pitch} ${eave} ${f} ridge=${ridge} over=0.80,0.80${flag} "หลังคา${R.length > 1 ? ` ${i + 1}` : ''}"`;
+    return modern ? `RF shed ${pitch} ${eave} ${f} rise=${ridge === 'x' ? '+y' : '+x'} ${ov}${flag} "หลังคาโมเดิร์น"` : `RF ${A.roofShape} ${pitch} ${eave} ${f} ridge=${ridge} ${ov}${flag} "หลังคา${R.length > 1 ? ` ${i + 1}` : ''}"`;
   });
   const slab = low.length ? ['FL 2', ...low.map((r) => `SB ${n2(levelOf(m, 2) - 0.1)} ${P(r.x0, r.y0)} ${P(r.x1, r.y1)} "หลังคา ค.ส.ล. เหนือชั้นล่าง"`), 'N roof ชั้นล่างส่วนที่ไม่มีชั้นบนคลุมใช้หลังคา ค.ส.ล. ผสมน้ำยากันซึม'] : [];
   return ['=ROOF', AUTO_MARK, ...L, `N roof ${ROOF_NOTE[mat]}`, 'N roof โครงหลังคาเหล็กชุบกัลวาไนซ์', ...slab].join('\n');
@@ -89,7 +91,9 @@ export function frame(m, A = {}) {
   const c = context(m), X = m.grids.x.map((g) => g.pos), Y = m.grids.y.map((g) => g.pos), Q = [[0.4, 0.4], [-0.4, 0.4], [-0.4, -0.4], [0.4, -0.4]];
   const quad = (x, y) => Q.map(([a, b]) => (c.at(x + a, y + b) ? 1 : 0)), far = (l, p, d) => l.every((q) => dist(q, p) >= d);
   const turns = (x, y) => { const q = quad(x, y), n = q.reduce((a, b) => a + b, 0); return n === 1 || n === 3 || (n === 2 && q[0] === q[2]); };
-  const corner = [], mid = [], cols = [...(A.seed || [])];
+  const fl = A.floor || 1, own = (l) => (l || []).filter((q) => (q[2] || 1) === fl), corner = [], mid = [], cols = [...(A.seed || [])];
+  for (const q of own(A.cols)) if (far(cols, q, 0.3)) cols.push([q[0], q[1]]); // เสาที่ผู้ใช้เพิ่มเอง
+  const nix = (p) => own(A.noCols).some((q) => dist(q, p) < 0.3), nixB = (s) => own(A.noBeams).some((q) => (s.ax === 'v' ? Math.abs(q[0] - s.v) < 0.2 && q[1] > s.a && q[1] < s.b : Math.abs(q[1] - s.v) < 0.2 && q[0] > s.a && q[0] < s.b));
   for (const x of X) for (const y of Y) if (c.rooms.some((k) => !onGround(m, k.r) && inPoly(x, y, k.p, 0.2)) && (c.onWall(x, y, 0.25) || quad(x, y).includes(0))) (turns(x, y) ? corner : mid).push([x, y]);
   for (const p of corner) if (far(cols, p, 0.8)) cols.push(p);
   for (const p of mid) if (far(cols, p, 1.9)) cols.push(p);
@@ -103,6 +107,7 @@ export function frame(m, A = {}) {
   const snap = (ax, v) => (ax === 'v' ? X : Y).find((q) => Math.abs(q - v) < 0.16) ?? [...lines[ax].keys()].find((q) => Math.abs(q - v) < 0.12) ?? v;
   const put = (ax, v, a, b) => { if (b - a < 0.3) return; const q = snap(ax, v); if (!lines[ax].has(q)) lines[ax].set(q, []); lines[ax].get(q).push([a, b]); };
   for (const k of c.walls) if (!k.w.base) put(k.v ? 'v' : 'h', k.c, k.a, k.b);
+  for (const [x1, y1, x2, y2] of (A.beams || []).filter((q) => (q[4] || 1) === fl)) { if (Math.abs(x2 - x1) < Math.abs(y2 - y1)) put('v', x1, Math.min(y1, y2), Math.max(y1, y2)); else put('h', y1, Math.min(x1, x2), Math.max(x1, x2)); } // คานที่ผู้ใช้เพิ่มเอง
   for (const k of c.rooms) if (!onGround(m, k.r)) k.p.forEach((p, i) => {
     const q = k.p[(i + 1) % k.p.length];
     if (Math.abs(p[0] - q[0]) < 0.01) put('v', p[0], Math.min(p[1], q[1]), Math.max(p[1], q[1])); else if (Math.abs(p[1] - q[1]) < 0.01) put('h', p[1], Math.min(p[0], q[0]), Math.max(p[0], q[0]));
@@ -126,7 +131,7 @@ export function frame(m, A = {}) {
     const out = [];
     for (const ax of ['v', 'h']) for (const [v, l] of lines[ax]) for (const [a, b] of l) {
       const i = ax === 'v' ? 0 : 1, C = uniq([a, b, ...cols.filter((p) => Math.abs(p[i] - v) < 0.26 && p[1 - i] > a + 0.3 && p[1 - i] < b - 0.3).map((p) => p[1 - i])], 0.2);
-      for (let k = 1; k < C.length; k++) out.push({ ax, v, a: C[k - 1], b: C[k], L: C[k] - C[k - 1] });
+      for (let k = 1; k < C.length; k++) { const q = { ax, v, a: C[k - 1], b: C[k], L: C[k] - C[k - 1] }; if (!nixB(q)) out.push(q); }
     }
     return out;
   };
@@ -137,11 +142,12 @@ export function frame(m, A = {}) {
     const n = Math.ceil(s.L / 4.5), cross = [...lines[s.ax === 'v' ? 'h' : 'v']].filter(([q, l]) => q > s.a + 1 && q < s.b - 1 && l.some((t) => t[0] <= s.v + 0.2 && t[1] >= s.v - 0.2)).map(([q]) => q);
     for (let k = 1; k < n; k++) { // ไม่มีจุดที่ห่างเสาเดิมพอ: ไม่เพิ่มเสา ให้คานช่วงยาวรับแทน (เลือกขนาดคานจากแรงอยู่แล้ว)
       const ideal = s.a + (s.L * k) / n, at = (u) => (s.ax === 'v' ? [s.v, u] : [u, s.v]), ok = (u) => far(cols, at(u), 1.6), near = cross.filter((q) => Math.abs(q - ideal) < 1.2 && ok(q)).sort((x, y) => Math.abs(x - ideal) - Math.abs(y - ideal))[0];
-      const u = near ?? [0, 0.2, -0.2, 0.4, -0.4, 0.6, -0.6, 0.8, -0.8, 1, -1].map((d) => ideal + d).find((q) => q > s.a + 1.5 && q < s.b - 1.5 && ok(q)); if (u !== undefined) cols.push(at(u));
+      const u = near ?? Array.from({ length: 45 }, (_, i) => (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.1).map((d) => ideal + d).find((q) => q > s.a + 1.5 && q < s.b - 1.5 && ok(q)); if (u !== undefined) cols.push(at(u));
     }
   }
+  if (A.noCols?.length) { const n = cols.length; for (let i = cols.length - 1; i >= 0; i--) if (nix(cols[i]) && !own(A.cols).some((q) => dist(q, cols[i]) < 0.3)) cols.splice(i, 1); if (cols.length < n) wide.push(0); } // เสาที่ผู้ใช้เอาออก
   if (wide.length) spans = split();
-  return { c, cols, lines, spans, wide };
+  return { c, cols, lines, spans, wide: wide.filter(Boolean) };
 }
 
 // ---------- โครงสร้าง: คิดแรงโดยประมาณ ----------
@@ -163,13 +169,13 @@ function spreadFor(N, q) { // ฐานแผ่รับแรง N ตัน
 }
 // ผังเสาทุกชั้น: เสาชั้นบนตรงกับชั้นล่างก่อน · planted = เสาที่ลงไม่ได้เพราะจะอยู่กลางห้องชั้นล่าง
 export function frames(m, A = {}) {
-  if (!m.upper?.length) return { list: [{ ...frame(m, A), v: m, f: 1 }], planted: [] };
+  if (!m.upper?.length) return { list: [{ ...frame(m, { ...A, floor: 1 }), v: m, f: 1 }], planted: [] };
   const v1 = storeyView(m, 1), v2 = storeyView(m, 2), lv = v2.floorLevel, c1 = context(v1), c2 = context(v2);
   const roofs = lowRoof(m).map((r, i) => ({ id: `low${i}`, name: 'ระเบียงหลังคา ค.ส.ล.', level: lv - 0.1, finish: 'porch', poly: [[r.x0, r.y0], [r.x1, r.y0], [r.x1, r.y1], [r.x0, r.y1]] })), u2 = { ...v2, rooms: [...v2.rooms, ...roofs] }, far = (l, p, d) => l.every((q) => dist(q, p) >= d);
-  let F1 = frame(v1, A); const edge2 = (p) => c2.onWall(...p, 0.25) || [[0.4, 0.4], [-0.4, 0.4], [0.4, -0.4], [-0.4, -0.4]].some(([a, b]) => !c2.at(p[0] + a, p[1] + b));
-  const in2 = context(u2), seed = F1.cols.filter((p) => in2.at(...p, 0.3) && edge2(p)), F2 = frame(u2, { ...A, seed }), planted = [], down = [];
+  let F1 = frame(v1, { ...A, floor: 1 }); const edge2 = (p) => c2.onWall(...p, 0.25) || [[0.4, 0.4], [-0.4, 0.4], [0.4, -0.4], [-0.4, -0.4]].some(([a, b]) => !c2.at(p[0] + a, p[1] + b));
+  const in2 = context(u2), seed = F1.cols.filter((p) => in2.at(...p, 0.3) && edge2(p)), F2 = frame(u2, { ...A, floor: 2, seed }), planted = [], down = [];
   for (const p of F2.cols.filter((q) => far(F1.cols, q, 0.35))) { const k = c1.at(...p, 0.05), free = !k || k.out || roomIs(k.r, 'garage') || c1.onWall(...p, 0.25); (free || A.offset === 'down' ? down : planted).push(p); }
-  if (down.length) F1 = frame(v1, { ...A, seed: [...F1.cols, ...down] });
+  if (down.length) F1 = frame(v1, { ...A, floor: 1, seed: [...F1.cols, ...down] });
   return { list: [{ ...F1, v: v1, f: 1 }, { ...F2, v: u2, f: 2, real: c2 }], planted, down };
 }
 export function genStruct(m, A) {
@@ -198,9 +204,8 @@ export function genStruct(m, A) {
         for (const a of cells) { const b = cells.find((q) => q !== a && ((same(q.x0, a.x1) && same(q.y0, a.y0) && same(q.y1, a.y1) && !held('v', a.x1, (a.y0 + a.y1) / 2)) || (same(q.y0, a.y1) && same(q.x0, a.x0) && same(q.x1, a.x1) && !held('h', a.y1, (a.x0 + a.x1) / 2)))); if (b) { a.x1 = b.x1; a.y1 = b.y1; cells.splice(cells.indexOf(b), 1); go = true; break; } }
       }
       for (const q of cells) {
-        const w = q.x1 - q.x0, h = q.y1 - q.y0, mx = (q.x0 + q.x1) / 2, my = (q.y0 + q.y1) / 2, sx = held('v', q.x0, my) && held('v', q.x1, my), sy = held('h', q.y0, mx) && held('h', q.y1, mx), span = sx === sy ? (w <= h ? 'x' : 'y') : sx ? 'x' : 'y', t = type === 'SP' && !sx && !sy ? 'S1' : type; // ไม่มีคานรับครบสองปลาย ใช้พื้นหล่อในที่
-        if (t === 'SP' && (span === 'x' ? w : h) > 4.5) warn.push(`พื้นสำเร็จรูป ${k.r.name} พาดยาว ${n2(span === 'x' ? w : h)} ม. เกิน 4.50 ม. ตรวจกับผู้ผลิตหรือเพิ่มคาน`);
-        pan[t].push({ q: `${P(q.x0, q.y0)} ${P(q.x1, q.y1)}`, top: k.r.level, span, L: Math.min(w, h) });
+        const w = q.x1 - q.x0, h = q.y1 - q.y0, mx = (q.x0 + q.x1) / 2, my = (q.y0 + q.y1) / 2, sx = held('v', q.x0, my) && held('v', q.x1, my), sy = held('h', q.y0, mx) && held('h', q.y1, mx), long = type === 'SP' && (sx === sy ? Math.min(w, h) : sx ? w : h) > 4.5; const span = sx === sy ? (w <= h ? 'x' : 'y') : sx ? 'x' : 'y', t = type === 'SP' && ((!sx && !sy) || long) ? 'S1' : type; // ไม่มีคานรับครบสองปลาย หรือพาดเกิน 4.50 ม. ใช้พื้นหล่อในที่
+        pan[t].push({ q: `${P(q.x0, q.y0)} ${P(q.x1, q.y1)}`, top: k.r.level, span, L: Math.min(w, h), need: (2 * (w + h)) / 180 }); // พื้นหล่อในที่เขียนเป็นพื้นสองทาง: หนาไม่น้อยกว่าเส้นรอบรูป/180
       }
     }
   }
@@ -224,7 +229,7 @@ export function genStruct(m, A) {
     for (const f of foot) { const m = f.k.match(/^([\d.]+)x([\d.]+)x([\d.]+) (.*)$/); Object.assign(f, { w: +m[1], d: +m[2], t: m[3], rest: m[4] }); }
     for (let it = 0; it < 4; it++) for (const f of foot) for (const g of foot) {
       if (f === g) continue; const dx = Math.abs(f.p[0] - g.p[0]), dy = Math.abs(f.p[1] - g.p[1]);
-      if ((f.w + g.w) / 2 <= dx + 0.02 || (f.d + g.d) / 2 <= dy + 0.02) continue;
+      if ((f.w + g.w) / 2 < dx - 0.01 || (f.d + g.d) / 2 < dy - 0.01) continue; // ห่างกันชัดเจน (เผื่อปัดเศษ 1 ซม.)
       const ax = dx >= dy ? 'w' : 'd', o = ax === 'w' ? 'd' : 'w', gap = Math.max(dx, dy) - 0.05;
       for (const h of [f, g]) { const A = h.w * h.d, n = Math.max(0.6, Math.floor(Math.min(h[ax], gap) * 10) / 10); h[ax] = n; h[o] = Math.max(h[o], Math.ceil((A / n) * 10 - 1e-6) / 10); }
     }
@@ -232,7 +237,7 @@ export function genStruct(m, A) {
   }
   for (const f of foot) FT.set(f.k, f.size ?? f.w * f.d);
   const fo = [...FT.keys()].sort((a, b) => FT.get(a) - FT.get(b)), hiN = Math.max(...foot.map((f) => f.N)), big = hiN > 22, col = hiN > 40 ? '0.30x0.30 8DB16 RB6@0.175' : big ? '0.25x0.25 8DB12 RB6@0.175' : '0.20x0.20 4DB12 RB6@0.15', S1 = list.flatMap((F) => F.pan.S1), any = (t) => list.some((F) => F.pan[t].length);
-  const thick = Math.max(0.1, up(Math.max(0, ...S1.map((q) => q.L)) / 33, 0.01));
+  const thick = Math.max(0.1, up(Math.max(0, ...S1.map((q) => Math.max(q.L / 33, q.need || 0))), 0.01));
   L.push('=STRUCT', AUTO_MARK, S.q ? `FDN type=spread bottom=${S.bottom.toFixed(2)} lean=0.05 sand=0.05` : `FDN type=pile bottom=-1.00 lean=0.05 sand=0.05 pile=${S.d}x${S.L.toFixed(2)} cap=${S.cap}`);
   fo.forEach((k, i) => L.push(`FT F${i + 1} ${k} ref=คำนวณเบื้องต้น`));
   L.push(`CT C1 ${col} ref=คำนวณเบื้องต้น`); if (multi) L.push('CT C2 0.20x0.20 4DB12 RB6@0.15 ref=คำนวณเบื้องต้น'); order.forEach((k) => L.push(`BT ${nameOf(k)} ${k} ref=คำนวณเบื้องต้น`));
