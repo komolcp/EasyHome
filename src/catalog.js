@@ -7,6 +7,8 @@ import { mongkutText } from './houses/mongkut.js';
 import { thai10Text } from './houses/thai10.js';
 import { araya3Text } from './houses/araya3.js';
 import { modern001Text } from './houses/modern001.js';
+import { elderMText } from './houses/elderM.js';
+import { elderLText } from './houses/elderL.js';
 import { cleanProducts } from './products.js';
 import { cleanBrief } from './design.js';
 
@@ -23,6 +25,8 @@ export function registerBuiltins() {
   const t = parseHouse(thai10Text, 'thai10').def; HOUSES.thai10 = { ...t, name: t.name, label: 'บ้านไทยพอเพียง 10 (2 ชั้น 3 ห้องนอน หลังคาจั่ว)' };
   const a3 = parseHouse(araya3Text, 'araya3').def; HOUSES.araya3 = { ...a3, name: a3.name, label: 'บ้านอารยสถาปัตย์ 3 (2 ชั้น 3 ห้องนอน หลังคาปั้นหยา)' };
   const m1 = parseHouse(modern001Text, 'modern001').def; HOUSES.modern001 = { ...m1, name: m1.name, generated: true, label: 'Modern001 บ้านโมเดิร์น (2 ชั้น 3 ห้องนอน หลังคาเพิง)' };
+  const em = parseHouse(elderMText, 'elderM').def; HOUSES.elderM = { ...em, name: em.name, label: 'บ้านผู้สูงวัย ขนาดกลาง (ชั้นเดียว 1 ห้องนอน ทางลาด)' };
+  const el = parseHouse(elderLText, 'elderL').def; HOUSES.elderL = { ...el, name: el.name, label: 'บ้านผู้สูงวัย ขนาดใหญ่ (ชั้นเดียว 1 ห้องนอน 1 ห้องอเนกประสงค์ ทางลาด)' };
 }
 export function registerCustom(id, text) {
   if (!isCustomId(id)) throw new Error('รหัสบ้านนำเข้าไม่ถูกต้อง');
