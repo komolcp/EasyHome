@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="build" content="29b289c02b">
+  <meta name="build" content="55970a0869">
   <title>ถอดแบบบ้าน 3 มิติ</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet">
@@ -16,6 +16,8 @@
         "./src/aiprompts.js": "./src/aiprompts.js?v=8b4702b3cd",
         "./src/airead.js": "./src/airead.js?v=1901f25c2d",
         "./src/autogen.js": "./src/autogen.js?v=d4884b000b",
+        "./src/bim/model.js": "./src/bim/model.js?v=d000b845c9",
+        "./src/bim/view.js": "./src/bim/view.js?v=420c1ff710",
         "./src/catalog.js": "./src/catalog.js?v=8aaa48fea1",
         "./src/cost.js": "./src/cost.js?v=1986b9cbd6",
         "./src/costdata.js": "./src/costdata.js?v=332bd18bd7",
@@ -82,6 +84,7 @@
       <button id="redo" data-ic="↷" title="Ctrl+Y">↷ ทำซ้ำ</button>
       <span class="sep"></span>
       <button id="ideaNew" data-ic="💡" class="primary" title="ตอบคำถามแบบมีตัวเลือก แล้วให้โปรแกรมจัดผังและเติมงานทุกหมวดตั้งแต่ฐานรากถึงหลังคา">เริ่มจากไอเดีย</button>
+      <button id="bimOpen" data-ic="🧊" class="primary" title="ออกแบบเองแบบ Revit อย่างง่าย: วาดผนัง เสา ประตู หน้าต่าง ดู 2D/3D ถอดปริมาณอัตโนมัติ ตกแต่งสี ลาย คิ้ว บัว" onclick="location.href='bim.html'">Mini BIM</button>
       <button id="aiImport" data-ic="📥" class="primary" title="เปิดไฟล์ PDF หรือภาพแปลนบ้าน แล้วให้ AI ถอดแบบ">นำเข้าแบบบ้าน (PDF/ภาพ)</button>
       <button id="aiEdit" data-ic="📝" hidden>แก้ข้อมูลนำเข้า</button>
       <button id="openJson" data-ic="📂">เปิดไฟล์งาน</button>

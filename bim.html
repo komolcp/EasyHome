@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="build" content="55970a0869">
+  <title>Mini BIM ออกแบบบ้านแบบง่าย</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css?v=ff2aa5a43f">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+        "./src/aiprompts.js": "./src/aiprompts.js?v=8b4702b3cd",
+        "./src/airead.js": "./src/airead.js?v=1901f25c2d",
+        "./src/autogen.js": "./src/autogen.js?v=d4884b000b",
+        "./src/bim/model.js": "./src/bim/model.js?v=d000b845c9",
+        "./src/bim/view.js": "./src/bim/view.js?v=420c1ff710",
+        "./src/catalog.js": "./src/catalog.js?v=8aaa48fea1",
+        "./src/cost.js": "./src/cost.js?v=1986b9cbd6",
+        "./src/costdata.js": "./src/costdata.js?v=332bd18bd7",
+        "./src/costui.js": "./src/costui.js?v=cc6d2cf2b3",
+        "./src/deleteui.js": "./src/deleteui.js?v=a85f213e48",
+        "./src/design.js": "./src/design.js?v=f010d11c87",
+        "./src/designui.js": "./src/designui.js?v=89418486b9",
+        "./src/engineering.js": "./src/engineering.js?v=2099fa1dad",
+        "./src/export.js": "./src/export.js?v=03a71eeab9",
+        "./src/garden.js": "./src/garden.js?v=7a167486a4",
+        "./src/garden3d.js": "./src/garden3d.js?v=c2e784f9e8",
+        "./src/geometry2d.js": "./src/geometry2d.js?v=d9446b1410",
+        "./src/houses/araya1.js": "./src/houses/araya1.js?v=4abe46fc61",
+        "./src/houses/araya3.js": "./src/houses/araya3.js?v=b47e70fca7",
+        "./src/houses/elderL.js": "./src/houses/elderL.js?v=8bec29ca68",
+        "./src/houses/elderM.js": "./src/houses/elderM.js?v=a42ad6bb62",
+        "./src/houses/family5.js": "./src/houses/family5.js?v=dab805f57b",
+        "./src/houses/modern001.js": "./src/houses/modern001.js?v=d600e4324a",
+        "./src/houses/mongkut.js": "./src/houses/mongkut.js?v=d0484cff46",
+        "./src/houses/thai1.js": "./src/houses/thai1.js?v=bd44f1bc16",
+        "./src/houses/thai10.js": "./src/houses/thai10.js?v=936afe1e9f",
+        "./src/houses/thai2.js": "./src/houses/thai2.js?v=a3c547c1af",
+        "./src/houses/thai3.js": "./src/houses/thai3.js?v=9dc4a0bb62",
+        "./src/houses/thai4.js": "./src/houses/thai4.js?v=4412772aac",
+        "./src/houses/thai5.js": "./src/houses/thai5.js?v=39e7992420",
+        "./src/idea.js": "./src/idea.js?v=7ce2090571",
+        "./src/ideaui.js": "./src/ideaui.js?v=ec445c84f0",
+        "./src/importer.js": "./src/importer.js?v=91f7891546",
+        "./src/importui.js": "./src/importui.js?v=f131d86670",
+        "./src/interior.js": "./src/interior.js?v=d936b7f401",
+        "./src/interior3d.js": "./src/interior3d.js?v=a39662e631",
+        "./src/knowledge.js": "./src/knowledge.js?v=46052c88a5",
+        "./src/matui.js": "./src/matui.js?v=f75ca48345",
+        "./src/model.js": "./src/model.js?v=329e78763a",
+        "./src/pdfimport.js": "./src/pdfimport.js?v=141cddf103",
+        "./src/plan2d.js": "./src/plan2d.js?v=60eceae69c",
+        "./src/products.js": "./src/products.js?v=8eb897fee3",
+        "./src/realism.js": "./src/realism.js?v=c248299c86",
+        "./src/review.js": "./src/review.js?v=d978da52b8",
+        "./src/scene3d.js": "./src/scene3d.js?v=724cf286c1",
+        "./src/sheets.js": "./src/sheets.js?v=d9a5c04004",
+        "./src/shopdata.js": "./src/shopdata.js?v=eafa7cbbb3",
+        "./src/strength.js": "./src/strength.js?v=9b6a43f933",
+        "./src/structui.js": "./src/structui.js?v=c1ab9c50a2",
+        "./src/sun.js": "./src/sun.js?v=e3ea81df29",
+        "./src/systems2d.js": "./src/systems2d.js?v=6b5ce80fab",
+        "./src/systems3d.js": "./src/systems3d.js?v=f192e0ffb7",
+        "./src/tour.js": "./src/tour.js?v=30e06f0d81",
+        "./src/xls.js": "./src/xls.js?v=51f30d9b8e"
+      }
+    }
+  </script>
+  <style>
+    body.bim { overflow: hidden; }
+    .bim button.on:hover { background: #2f6fed; color: #fff; }
+    .bim header { gap: 8px; padding: 6px 10px; }
+    .bim header .brand { white-space: nowrap; }
+    #pname { font: inherit; font-weight: 600; border: 0; border-radius: 6px; padding: 3px 8px; width: min(320px, 40vw); }
+    #saved { opacity: .75; font-size: 12px; }
+    .ribbon { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 10px; background: #fff; border-bottom: 1px solid #d5dce3; }
+    .ribbon .grp { display: flex; align-items: center; gap: 4px; padding-right: 8px; border-right: 1px solid #e1e6eb; }
+    .ribbon .grp:last-child { border-right: 0; }
+    #tools button { display: inline-flex; flex-direction: column; align-items: center; min-width: 58px; padding: 3px 6px; font-size: 12px; line-height: 1.2; }
+    #tools .ic { font-size: 18px; }
+    #params { display: flex; align-items: center; gap: 4px; font-size: 13px; }
+    #params input { width: 62px; }
+    #params b { opacity: .5; }
+    .seg button { border-radius: 0; margin: 0 -1px 0 0; }
+    .seg button:first-child { border-radius: 6px 0 0 6px; }
+    .seg button:last-child { border-radius: 0 6px 6px 0; }
+    #decor { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 10px; background: #fbf8f2; border-bottom: 1px solid #e6dccb; font-size: 13px; }
+    #decor[hidden] { display: none; }
+    #swatches { display: flex; flex-wrap: wrap; gap: 3px; max-width: 330px; }
+    .swb { width: 20px; height: 20px; padding: 0; border-radius: 4px; border: 1px solid #0003; }
+    .swb.on { outline: 2px solid #2f6fed; outline-offset: 1px; }
+    #pPrev { padding: 2px 8px; border-radius: 6px; border: 1px solid #0002; min-width: 120px; text-align: center; text-shadow: 0 0 3px #fff, 0 0 3px #fff; }
+    #themes button { font-size: 12px; }
+    .bmain { flex: 1; display: flex; min-height: 0; }
+    #vpWrap { position: relative; flex: 1; min-width: 0; }
+    #vp { position: absolute; inset: 0; }
+    #labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+    .lbl3 { position: absolute; left: 0; top: 0; white-space: nowrap; font-size: 12px; line-height: 1.25; text-align: center; }
+    .lbl3.room { color: #1d3a4a; text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff; }
+    .lbl3.dim { background: #1d3a4a; color: #fff; padding: 1px 6px; border-radius: 10px; }
+    .lbl3.live { background: #2f6fed; }
+    .vstat { position: absolute; left: 8px; bottom: 6px; right: 8px; display: flex; justify-content: space-between; gap: 10px; font-size: 12px; color: #33414e; pointer-events: none; text-shadow: 0 0 3px #fff, 0 0 3px #fff; }
+    .bside { width: 330px; flex: none; overflow: auto; background: #fff; border-left: 1px solid #d5dce3; padding: 8px 12px 16px; }
+    body.noside .bside { display: none; }
+    .bside h3 { margin: 6px 0 8px; font-size: 15px; }
+    .bside h3 code { font-size: 12px; background: #eef1f4; padding: 1px 5px; border-radius: 4px; }
+    .fld { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0; }
+    .fld input:not([type=color]), .fld select { width: 120px; }
+    .sub { margin: 10px 0 4px; font-weight: 600; font-size: 13px; color: #1f6f5c; }
+    .chk { display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+    .row { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+    .muted { color: #6b7785; font-size: 13px; margin: 4px 0; }
+    .sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; border: 1px solid #0003; margin-right: 5px; vertical-align: -1px; }
+    table.boq { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .boq td, .boq th { padding: 3px 4px; border-bottom: 1px solid #edf0f3; text-align: left; }
+    .boq .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .boq tr.h th { background: #1d3a4a; color: #fff; font-weight: 600; }
+    .boq tr.key td { font-weight: 700; background: #eef7f3; }
+    .note { font-size: 12px; color: #6b7785; }
+    #toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #1d3a4a; color: #fff; padding: 8px 16px; border-radius: 8px; z-index: 50; box-shadow: 0 4px 16px #0004; }
+    dialog#start { border: 0; border-radius: 12px; padding: 0; width: min(1000px, 96vw); max-height: 92vh; box-shadow: 0 10px 40px #0005; }
+    .dlg { padding: 16px 20px; }
+    .dlg h2 { margin: 0 0 10px; }
+    .cards { display: grid; grid-template-columns: 1fr 1.4fr 1.3fr; gap: 14px; }
+    .cards section { background: #f5f7f9; border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+    .cards h3 { margin: 0; font-size: 15px; }
+    .cards .list { display: flex; flex-direction: column; gap: 4px; max-height: 52vh; overflow: auto; }
+    .cards .list button { text-align: left; }
+    .pj { display: flex; gap: 4px; }
+    .pj button:first-child { flex: 1; min-width: 0; }
+    .pj small { display: block; color: #6b7785; font-size: 11px; }
+    @media (max-width: 860px) {
+      .bmain { flex-direction: column; }
+      .bside { width: auto; height: 38vh; border-left: 0; border-top: 1px solid #d5dce3; }
+      .cards { grid-template-columns: 1fr; }
+      #tools button { min-width: 44px; font-size: 11px; }
+      .bim header .hide-s { display: none; }
+    }
+  </style>
+</head>
+<body class="bim">
+  <header>
+    <div class="brand">🧊 Mini BIM</div>
+    <input id="pname" title="ชื่อโครงการ">
+    <span id="saved"></span>
+    <div class="actions">
+      <button id="startBtn" class="primary" title="เริ่มใหม่ เปิดแบบสำเร็จรูป หรือโครงการของฉัน">📁 เริ่ม / เปิดงาน</button>
+      <button id="saveAs" title="คัดลอกงานนี้เป็นโครงการใหม่">💾 บันทึกเป็น…</button>
+      <button id="exportJson" title="ส่งออกไฟล์โครงการ เก็บไว้หรือส่งต่อ">⬇ ไฟล์ .json</button>
+      <button id="exportPng" class="hide-s" title="บันทึกภาพมุมมองปัจจุบัน">🖼 ภาพ PNG</button>
+      <input type="file" id="fileIn" accept=".json,application/json" hidden>
+      <a href="index.html"><button title="กลับไปหน้าถอดแบบบ้านหลัก">← หน้าหลัก</button></a>
+    </div>
+  </header>
+
+  <div class="ribbon">
+    <div class="grp seg">
+      <button data-mode="design" class="on">📐 ออกแบบ</button><button data-mode="decor">🎨 ตกแต่ง</button>
+    </div>
+    <div class="grp seg">
+      <button data-view="2d">แปลน 2D</button><button data-view="3d" class="on">3D</button>
+    </div>
+    <div class="grp">
+      <select id="level" title="ชั้นที่กำลังแก้"></select><button id="addLevel" title="เพิ่มชั้น">+ ชั้น</button>
+    </div>
+    <div class="grp" id="tools"></div>
+    <div class="grp" id="params"></div>
+    <div class="grp">
+      <button id="undo" title="Ctrl+Z">↶</button><button id="redo" title="Ctrl+Y">↷</button><button id="fit" title="พอดีจอ">⛶</button><button id="sideToggle" title="ซ่อน/แสดงแผงด้านขวา">▤</button>
+    </div>
+  </div>
+
+  <div id="decor" hidden>
+    <b>สี</b><div id="swatches"></div><input type="color" id="pColor" title="เลือกสีเอง">
+    <label>ลาย <select id="pPattern"></select></label>
+    <label>ขนาดลาย <select id="pSize"></select></label>
+    <label>สียาแนว <input type="color" id="pGrout"></label>
+    <label>ทาที่ <select id="pScope"><option value="side">ด้านที่คลิก</option><option value="both">ทั้งสองด้านของผนัง</option><option value="room">ผนังรอบห้องที่คลิก</option></select></label>
+    <span id="pPrev"></span>
+    <span class="sep"></span>
+    <b>คิ้ว/บัว</b>
+    <label><input type="checkbox" id="t_base" checked> บัวเชิงผนัง</label>
+    <label><input type="checkbox" id="t_top" checked> บัวฝ้า</label>
+    <label><input type="checkbox" id="t_rail"> คิ้วคาดผนัง</label>
+    <label><input type="checkbox" id="t_frame"> คิ้วรอบประตูหน้าต่าง</label>
+    <input type="color" id="trimColor" value="#ffffff" title="สีคิ้ว/บัว">
+    <select id="trimScope"><option value="all">ทุกผนังในชั้นนี้</option><option value="sel">เฉพาะผนังที่เลือก</option></select>
+    <button id="trimApply" class="primary">ใส่คิ้ว/บัว</button>
+    <span class="sep"></span>
+    <b>ชุดสำเร็จ</b><span id="themes"></span>
+  </div>
+
+  <div class="bmain">
+    <div id="vpWrap">
+      <div id="vp"></div>
+      <div id="labels"></div>
+      <div class="vstat"><span id="hint"></span><span id="coords"></span></div>
+    </div>
+    <aside class="bside">
+      <div id="props"></div>
+      <h3>📊 ถอดปริมาณ (BOQ) อัตโนมัติ</h3>
+      <div id="boq"></div>
+    </aside>
+  </div>
+  <dialog id="start"></dialog>
+  <div id="toast" hidden></div>
+  <script type="module" src="src/bim/app.js?v=8a24406363"></script>
+</body>
+</html>
