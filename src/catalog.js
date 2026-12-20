@@ -14,6 +14,7 @@ import { thai2Text } from './houses/thai2.js';
 import { thai3Text } from './houses/thai3.js';
 import { thai4Text } from './houses/thai4.js';
 import { thai6Text } from './houses/thai6.js';
+import { thai7Text } from './houses/thai7.js';
 import { cleanProducts } from './products.js';
 import { cleanBrief } from './design.js';
 
@@ -38,6 +39,7 @@ export function registerBuiltins() {
     ['thai3', thai3Text, 'บ้านไทยพอเพียง 3 (ยกพื้นสูง 2 เรือน 1 ห้องนอน 2 ห้องน้ำ ชานกลาง)'],
     ['thai4', thai4Text, 'บ้านไทยพอเพียง 4 (ยกพื้นสูง 2 เรือน 2 ห้องนอน 2 ห้องน้ำ ชานกลาง)'],
     ['thai6', thai6Text, 'บ้านไทยพอเพียง 6 (2 ชั้น 1 ห้องนอน ใต้ถุนโล่ง ระเบียง)'],
+    ['thai7', thai7Text, 'บ้านไทยพอเพียง 7 (2 ชั้น 2 ห้องนอน ใต้ถุนโล่ง ระเบียงกลาง)'],
   ]) { const h = parseHouse(text, id).def; HOUSES[id] = { ...h, name: h.name, label }; }
 }
 export function registerCustom(id, text) {
