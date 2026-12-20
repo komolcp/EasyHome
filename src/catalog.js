@@ -17,6 +17,7 @@ import { thai6Text } from './houses/thai6.js';
 import { thai7Text } from './houses/thai7.js';
 import { thai8Text } from './houses/thai8.js';
 import { thai9Text } from './houses/thai9.js';
+import { elderSText } from './houses/elderS.js';
 import { cleanProducts } from './products.js';
 import { cleanBrief } from './design.js';
 
@@ -44,6 +45,7 @@ export function registerBuiltins() {
     ['thai7', thai7Text, 'บ้านไทยพอเพียง 7 (2 ชั้น 2 ห้องนอน ใต้ถุนโล่ง ระเบียงกลาง)'],
     ['thai8', thai8Text, 'บ้านไทยพอเพียง 8 (2 ชั้น 2 ห้องนอน 2 ห้องน้ำ ครัวชั้นล่าง)'],
     ['thai9', thai9Text, 'บ้านไทยพอเพียง 9 (2 ชั้น 3 ห้องนอน 2 ห้องน้ำ ครัวชั้นล่าง)'],
+    ['elderS', elderSText, 'บ้านผู้สูงวัย ขนาดเล็ก (ชั้นเดียว 1 ห้องนอน ทางลาด)'],
   ]) { const h = parseHouse(text, id).def; HOUSES[id] = { ...h, name: h.name, label }; }
 }
 export function registerCustom(id, text) {
