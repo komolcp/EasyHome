@@ -10,6 +10,7 @@ import { modern001Text } from './houses/modern001.js';
 import { elderMText } from './houses/elderM.js';
 import { elderLText } from './houses/elderL.js';
 import { thai1Text } from './houses/thai1.js';
+import { thai2Text } from './houses/thai2.js';
 import { cleanProducts } from './products.js';
 import { cleanBrief } from './design.js';
 
@@ -30,6 +31,7 @@ export function registerBuiltins() {
   const el = parseHouse(elderLText, 'elderL').def; HOUSES.elderL = { ...el, name: el.name, label: 'บ้านผู้สูงวัย ขนาดใหญ่ (ชั้นเดียว 1 ห้องนอน 1 ห้องอเนกประสงค์ ทางลาด)' };
   for (const [id, text, label] of [
     ['thai1', thai1Text, 'บ้านไทยพอเพียง 1 (ยกพื้นสูง 1 ห้องนอน ชานระเบียง)'],
+    ['thai2', thai2Text, 'บ้านไทยพอเพียง 2 (ยกพื้นสูง 1 ห้องนอน ส่วนพักผ่อน ชานระเบียง)'],
   ]) { const h = parseHouse(text, id).def; HOUSES[id] = { ...h, name: h.name, label }; }
 }
 export function registerCustom(id, text) {
