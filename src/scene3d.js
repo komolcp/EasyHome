@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
-import { pt, wallInfo, wallTop, wallBase, roofUnderside, roofPolys, rectOf, rectPts, groundAt, inPoly, onWall as onWallPt, rampHeight, stairTreads, levelOf, OUTDOOR } from './model.js';
+import { pt, wallInfo, wallTop, wallBase, roofUnderside, roofPolys, rectOf, rectPts, groundAt, inPoly, onWall as onWallPt, rampHeight, stairTreads, levelOf, OUTDOOR, freePosts } from './model.js';
 import { cat } from './catalog.js';
 import { SLOT_MAT } from './products.js';
 import { sunVector } from './sun.js';
@@ -233,6 +233,8 @@ export class House3D {
         const n = [(-(q[1] - p[1]) / d) * (B.b / 2 - 0.001), ((q[0] - p[0]) / d) * (B.b / 2 - 0.001)], t = b.top - 0.004;
         add(new THREE.Mesh(prism([[p[0] - n[0], p[1] - n[1]], [q[0] - n[0], q[1] - n[1]], [q[0] + n[0], q[1] + n[1]], [p[0] + n[0], p[1] + n[1]]], Array(4).fill(t - B.h), Array(4).fill(t)), M.wallExt));
       }
+    } else if (!this.opts.struct && m.structure?.posts?.length) { // บ้านชั้นเดียว: เสาลอยที่ไม่อยู่ในผนัง เช่น เสาเฉลียง ให้เห็นในภาพสถาปัตย์ตามแบบโครงสร้าง
+      for (const p of freePosts(m, cat(m).COLUMNS)) add(new THREE.Mesh(new THREE.BoxGeometry(p.b, p.top - p.base, p.h), M.wallExt)).position.copy(V(p.x, (p.top + p.base) / 2, p.y));
     }
     for (const rp of m.ramps) {
       const c = rectPts(rectOf(m, rp));

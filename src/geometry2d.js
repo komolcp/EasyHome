@@ -1,5 +1,6 @@
 // คำนวณรูปทรง 2 มิติของแปลน (ใช้ร่วมกันทั้งหน้าจอ SVG และไฟล์ DXF)
-import { pt, rx, ry, wallInfo, onWall, polyArea, polyCenter, rectOf, rectPts, fmt, roofPolys, roofEdges, stairTreads } from './model.js';
+import { pt, rx, ry, wallInfo, onWall, polyArea, polyCenter, rectOf, rectPts, fmt, roofPolys, roofEdges, stairTreads, freePosts } from './model.js';
+import { cat } from './catalog.js';
 
 // ช่วงผนังทึบ (ตัดช่องเปิดออก) ตามแนวผนัง
 function solidIntervals(L, ea, eb, opens) {
@@ -90,6 +91,7 @@ export function planGeometry(m) {
     const [x, y] = pt(m, c.at), h = c.size / 2;
     G.columns.push({ id: c.id, pts: rectPts({ x0: x - h, x1: x + h, y0: y - h, y1: y + h }) });
   }
+  if (m.structure) for (const p of freePosts(m, cat(m)?.COLUMNS)) G.columns.push({ id: p.id, pts: rectPts({ x0: p.x - p.b / 2, x1: p.x + p.b / 2, y0: p.y - p.h / 2, y1: p.y + p.h / 2 }) });
   for (const r of m.railings) G.railings.push({ id: r.id, pts: r.pts.map((p) => pt(m, p)) });
   const edges = m.roofs.some((r) => r.split) ? roofEdges(m) : [];
   for (const r of m.roofs) for (const [i, p] of roofPolys(m, r).entries()) G.roofs.push({ id: r.id, pts: p, ...(r.split ? { edges: i ? [] : edges.filter((e) => e.r === r.id).map((e) => [e.a, e.b]) } : {}) });

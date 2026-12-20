@@ -51,6 +51,18 @@ export function wallInfo(m, w) {
   const L = Math.hypot(dx, dy) || 1e-9;
   return { ax, ay, bx, by, L, ux: dx / L, uy: dy / L, nx: -dy / L, ny: dx / L };
 }
+// เสาโครงสร้างที่ตั้งลอยนอกผนัง (เช่น เสาเฉลียง) และสูงพ้นพื้น ให้แสดงในแบบสถาปัตย์ด้วย
+export function freePosts(m, COLUMNS) {
+  const W = m.walls.map((w) => ({ I: wallInfo(m, w), t: w.t || 0.1 }));
+  const out = [];
+  for (const p of m.structure?.posts || []) {
+    const C = COLUMNS?.[p.type]; if (!C || p.top < (m.floorLevel || 0) + 1.2) continue; // ตอม่อใต้พื้นไม่ต้องเห็น
+    const [x, y] = pt(m, p.at), s = Math.max(C.b, C.h);
+    if (W.some(({ I, t }) => { const u = (x - I.ax) * I.ux + (y - I.ay) * I.uy, n = Math.abs((x - I.ax) * I.nx + (y - I.ay) * I.ny); return u > -(t + s) / 2 && u < I.L + (t + s) / 2 && n < (t + s) / 2 - 0.02; })) continue;
+    out.push({ id: p.id, x, y, b: C.b, h: C.h, top: p.top, base: p.base ?? 0 });
+  }
+  return out;
+}
 // จุดบนผนัง: u = ระยะตามแนวผนังจากจุดเริ่ม, n = ระยะตั้งฉาก (ไปทางซ้ายของทิศผนัง)
 export const onWall = (I, u, n = 0) => [I.ax + I.ux * u + I.nx * n, I.ay + I.uy * u + I.ny * n];
 
