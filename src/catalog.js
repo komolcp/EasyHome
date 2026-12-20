@@ -9,6 +9,7 @@ import { araya3Text } from './houses/araya3.js';
 import { modern001Text } from './houses/modern001.js';
 import { elderMText } from './houses/elderM.js';
 import { elderLText } from './houses/elderL.js';
+import { thai1Text } from './houses/thai1.js';
 import { cleanProducts } from './products.js';
 import { cleanBrief } from './design.js';
 
@@ -27,6 +28,9 @@ export function registerBuiltins() {
   const m1 = parseHouse(modern001Text, 'modern001').def; HOUSES.modern001 = { ...m1, name: m1.name, generated: true, label: 'Modern001 บ้านโมเดิร์น (2 ชั้น 3 ห้องนอน หลังคาเพิง)' };
   const em = parseHouse(elderMText, 'elderM').def; HOUSES.elderM = { ...em, name: em.name, label: 'บ้านผู้สูงวัย ขนาดกลาง (ชั้นเดียว 1 ห้องนอน ทางลาด)' };
   const el = parseHouse(elderLText, 'elderL').def; HOUSES.elderL = { ...el, name: el.name, label: 'บ้านผู้สูงวัย ขนาดใหญ่ (ชั้นเดียว 1 ห้องนอน 1 ห้องอเนกประสงค์ ทางลาด)' };
+  for (const [id, text, label] of [
+    ['thai1', thai1Text, 'บ้านไทยพอเพียง 1 (ยกพื้นสูง 1 ห้องนอน ชานระเบียง)'],
+  ]) { const h = parseHouse(text, id).def; HOUSES[id] = { ...h, name: h.name, label }; }
 }
 export function registerCustom(id, text) {
   if (!isCustomId(id)) throw new Error('รหัสบ้านนำเข้าไม่ถูกต้อง');
