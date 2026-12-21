@@ -19,6 +19,7 @@ import { thai8Text } from './houses/thai8.js';
 import { thai9Text } from './houses/thai9.js';
 import { elderSText } from './houses/elderS.js';
 import { araya2Text } from './houses/araya2.js';
+import { nordic1Text } from './houses/nordic1.js';
 import { cleanProducts } from './products.js';
 import { cleanBrief } from './design.js';
 
@@ -48,6 +49,7 @@ export function registerBuiltins() {
     ['thai9', thai9Text, 'บ้านไทยพอเพียง 9 (2 ชั้น 3 ห้องนอน 2 ห้องน้ำ ครัวชั้นล่าง)'],
     ['elderS', elderSText, 'บ้านผู้สูงวัย ขนาดเล็ก (ชั้นเดียว 1 ห้องนอน ทางลาด)'],
     ['araya2', araya2Text, 'บ้านอารยสถาปัตย์ 2 (ชั้นเดียว 2 ห้องนอน ทางลาด โรงจอดรถ)'],
+    ['nordic1', nordic1Text, 'บ้านมูจิ นอร์ดิก (ชั้นเดียว 3 ห้องนอน มุกกระจก โรงจอดรถ)'],
   ]) { const h = parseHouse(text, id).def; HOUSES[id] = { ...h, name: h.name, label }; }
 }
 export function registerCustom(id, text) {
