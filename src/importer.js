@@ -136,6 +136,8 @@ export function parseHouse(text, id = 'custom') {
     if (w > 6 || h > 4) say(r.n, 'warn', `${tag}: ขนาด ${w}×${h} ม. ใหญ่ผิดปกติ ตรวจหน่วย (ต้องเป็นเมตร)`);
     if (num(r.kv.fixtop)) T.fixTop = +r.kv.fixtop; if (num(r.kv.fixbot)) T.fix = +r.kv.fixbot; if (num(r.kv.peak)) T.peak = +r.kv.peak;
     for (const k of ['wood', 'pvc', 'louver']) if (f.includes(k)) T[k] = true;
+    if (f.includes('round')) { if (kind !== 'window') bad(`${tag}: ช่องกลม (round) ใช้ได้กับ window เท่านั้น`); if (Math.abs(w - h) > 0.005) say(r.n, 'warn', `${tag}: ช่องกลมควรกว้างเท่าสูง (${w}×${h}) ใช้ ${Math.min(w, h)}`); T.w = T.h = Math.min(w, h); T.shape = 'round'; }
+    else if (f.includes('arch')) { if (kind === 'vent' || kind === 'slide') bad(`${tag}: ยอดโค้ง (arch) ใช้ได้กับ door และ window`); if (h < w / 2 + 0.1) bad(`${tag}: ยอดโค้งต้องสูงกว่าครึ่งความกว้าง (${w}×${h})`); T.shape = 'arch'; }
     if (r.txt[0]) T.spec = r.txt[0];
     if (OPENING_TYPES[tag]) say(r.n, 'warn', `${tag} ประกาศซ้ำ ใช้บรรทัดหลัง`);
     OPENING_TYPES[tag] = T;

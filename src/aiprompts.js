@@ -33,6 +33,7 @@ GY D=0 C=4 B=8          # horizontal grid lines, bottom to top, name=y
 SITE -2.1,-3.1 14.1,14.1 [north=0]   # land corners; north = compass bearing of the +y direction
 T D1 door 0.90x2.00 ["spec"]          # opening types: door | window | slide | vent, WxH
 T W1 window 1.10x1.55 sill=0.90 n=2 [fixtop=0.40] [wood] ["spec"]   # sill above room floor, n = panels
+T W9 window 0.60x0.60 sill=1.80 round ["spec"]   # round window: WxH = diameter. arch = door or window with a semicircular top (H includes the arch)
 W w1 ext 0,0 4,0 [t=0.10] [siding] ["name"]   # wall centreline, ext | int, one straight wall per line
 O w1 W1@1.45 D1@3.00:l+    # openings in wall w1: type@coordinate of the opening's left edge (its x) on a horizontal wall, or bottom edge (its y) on a vertical wall
                            # doors add :l or :h (hinge at lower/higher coordinate) then + or - (leaf swings toward +/- perpendicular axis)

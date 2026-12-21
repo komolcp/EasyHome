@@ -64,6 +64,8 @@ export function freePosts(m, COLUMNS) {
   return out;
 }
 // จุดบนผนัง: u = ระยะตามแนวผนังจากจุดเริ่ม, n = ระยะตั้งฉาก (ไปทางซ้ายของทิศผนัง)
+// พื้นที่ช่องเปิด (ตร.ม.): ช่องกลม = วงกลม, ยอดโค้ง = สี่เหลี่ยม + ครึ่งวงกลมกว้างเท่าช่อง
+export const opArea = (o) => (o.shape === 'round' ? (Math.PI / 4) * o.w * o.w : o.shape === 'arch' ? o.w * (o.h - o.w / 2) + (Math.PI / 8) * o.w * o.w : o.w * o.h);
 export const onWall = (I, u, n = 0) => [I.ax + I.ux * u + I.nx * n, I.ay + I.uy * u + I.ny * n];
 
 export function polyArea(pts) {

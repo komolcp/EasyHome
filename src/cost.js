@@ -1,5 +1,5 @@
 // ประมาณราคาค่าก่อสร้างจากโมเดล: ปริมาณถอดจากแบบ × ราคาต่อหน่วย แล้วส่งออกเป็น .xls แบบ ปร.4 / ปร.5
-import { pt, rectOf, polyArea, inPoly, wallInfo, wallTop, wallBase, roofEdges, levelOf, KIND_LABEL, OUTDOOR } from './model.js';
+import { pt, rectOf, polyArea, inPoly, wallInfo, wallTop, wallBase, roofEdges, levelOf, KIND_LABEL, OUTDOOR, opArea } from './model.js';
 import { cat } from './catalog.js';
 import { quantities, deviceHeight } from './engineering.js';
 import { PRICES, pipePrice, factorF, FACTOR_F, SOURCES, LINKS, PRICE_DATE } from './costdata.js';
@@ -67,7 +67,7 @@ export function estimate(m, user = {}) {
   for (const w of m.walls) {
     const I = wallInfo(m, w), N = 8, sd = w.fin === 'siding', ext = w.kind === 'ext'; let h = 0;
     for (let i = 0; i < N; i++) { const u = (I.L * (i + 0.5)) / N; const top = wallTop(m, w, I.ax + I.ux * u, I.ay + I.uy * u), lv = levelOf(m, w.f); h += m.upper ? Math.max(0, top - lv - (top > lv + 2.4 ? 0.3 : 0)) : Math.max(0, top - wallBase(m, w)); } // บ้านหลายชั้นหักความลึกคาน
-    const a = Math.max(0, (I.L * h) / N - m.openings.filter((o) => o.wall === w.id).reduce((s, o) => s + o.w * o.h, 0));
+    const a = Math.max(0, (I.L * h) / N - m.openings.filter((o) => o.wall === w.id).reduce((s, o) => s + opArea(o), 0));
     W[sd ? 'siding' : w.t > 0.17 ? 'brick2' : 'brick'] += a; W.in += ext ? a : 2 * a; W.out += ext ? a : 0;
     if (!sd) { W.plastIn += ext ? a : 2 * a; W.plastOut += ext ? a : 0; }
   }

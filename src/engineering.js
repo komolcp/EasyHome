@@ -1,6 +1,6 @@
 // โครงสร้าง งานระบบ และการตรวจสอบ
 // ค่าทั้งหมดอ่านจากแบบต้นฉบับ (ระบุเลขแผ่นไว้) จุดที่ต้นฉบับไม่ระบุค่าจะมีคำว่า "อ่านจากรูป" หรือ "สมมติ"
-import { rx, ry, pt, rectOf, rectPts, wallInfo, polyArea, inPoly, fmt, roofCovers, roofArea as planeArea, wallTop, levelOf, storeys, OUTDOOR } from './model.js';
+import { rx, ry, pt, rectOf, rectPts, wallInfo, polyArea, inPoly, fmt, roofCovers, roofArea as planeArea, wallTop, levelOf, storeys, OUTDOOR, opArea } from './model.js';
 import { cat, defaultHouse } from './catalog.js';
 
 // พิกัดของโครงสร้างและงานระบบที่ต้องเลื่อนตามกริด
@@ -204,7 +204,7 @@ export function permitChecks(m) {
       const hit = [0.3, -0.3].some((n) => inPoly(I.ax + I.ux * u + I.nx * n, I.ay + I.uy * u + I.ny * n, p, 0));
       // ช่องบล็อก/เกล็ดระบายอากาศนับครึ่งหนึ่งของพื้นที่ และไม่นับช่องที่อยู่เหนือฝ้า
       if (o.kind === 'vent') { if (hit && o.sill < (r.ceiling ?? 2.7)) a += (o.w * o.h) / 2; continue; }
-      if (hit && (o.kind === 'window' || o.glass || o.sill === 0)) a += o.w * o.h;
+      if (hit && o.sill < (r.ceiling ?? 2.7) && (o.kind === 'window' || o.glass || o.sill === 0)) a += opArea(o); // ไม่นับช่องเหนือฝ้า เช่น หน้าต่างกลมในจั่ว
     }
     add(`${r.name}: ช่องแสง/ช่องเปิดสู่ภายนอก`, '≥ 10% ของพื้นที่ห้อง', `${a.toFixed(2)} ตร.ม. (${((100 * a) / A).toFixed(0)}%)`, a >= 0.1 * A, 'กฎกระทรวง ฉบับที่ 39 (แสงและอากาศธรรมชาติ)');
   }

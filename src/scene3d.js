@@ -279,10 +279,12 @@ export class House3D {
         const v0 = fl + o.sill + k * 4e-4, /* เลี่ยงสามเหลี่ยมแบนเมื่อขอบล่างตรงกัน */ v1 = Math.min(fl + o.sill + o.h - k * 4e-4, Math.min(topAt(u0), topAt(u1)) - 0.08);
         if (u1 - u0 < 0.05 || v1 - v0 < 0.05) continue;
         const hole = new THREE.Path();
+        if (o.shape === 'round') { const r = o.w / 2; hole.absarc(u0 + r, fl + o.sill + r, r, 0, Math.PI * 2, false); shape.holes.push(hole); continue; }
+        if (o.shape === 'arch') { const r = (u1 - u0) / 2, s = fl + o.sill + o.h - r; hole.moveTo(u0, v0); hole.lineTo(u1, v0); hole.lineTo(u1, s); hole.absarc(u0 + r, s, r, 0, Math.PI, false); hole.closePath(); shape.holes.push(hole); continue; }
         hole.moveTo(u0, v0); hole.lineTo(u1, v0); hole.lineTo(u1, v1); if (o.peak) hole.lineTo((u0 + u1) / 2, v1 + o.peak); hole.lineTo(u0, v1); hole.closePath();
         shape.holes.push(hole);
       }
-      const geo = new THREE.ExtrudeGeometry(shape, { depth: w.t, bevelEnabled: false, curveSegments: 1 });
+      const geo = new THREE.ExtrudeGeometry(shape, { depth: w.t, bevelEnabled: false, curveSegments: 1 + (shape.holes.some((h) => h.curves.some((c) => c.isEllipseCurve)) ? 31 : 0) });
       geo.translate(0, 0, -w.t / 2);
       geo.applyMatrix4(wallMatrix(I));
       const base = w.fin === 'siding' ? M.siding : w.kind === 'ext' ? M.wallExt : M.wallInt;
@@ -311,6 +313,31 @@ export class House3D {
         mesh.castShadow = shadow;
         grp.add(mesh);
       };
+      if (o.shape) { // หน้าต่างกลม / ประตูหน้าต่างยอดโค้ง: วงกบโค้งตามช่อง
+        const r = ww / 2, add2 = (geo, mat, x, y, shadow = true) => { const mesh = new THREE.Mesh(geo, mat); mesh.position.set(x, y, 0); mesh.castShadow = shadow; grp.add(mesh); return mesh; };
+        const glassy = o.kind === 'window' || o.glass;
+        if (o.shape === 'round') {
+          const H = o.h; // ช่องกลมไม่ถูกตัดตามแนวหลังคา
+          add2(new THREE.TorusGeometry(r - F / 2, F / 2, 8, 48), fm, 0, 0);
+          add2(new THREE.CircleGeometry(r - F / 2, 40), M.glass, 0, 0, false);
+          box(0.03, ww - F, D * 0.8, 0, 0, 0, fm); box(ww - F, 0.03, D * 0.8, 0, 0, 0, fm);
+          grp.position.set(u0 + r, v0 + H / 2, 0);
+        } else {
+          const H = o.h, sp = H - r; // ช่วงตรงใต้โค้ง
+          box(F, sp, D, -r + F / 2, -H / 2 + sp / 2, 0, fm); box(F, sp, D, r - F / 2, -H / 2 + sp / 2, 0, fm);
+          add2(new THREE.TorusGeometry(r - F / 2, F / 2, 8, 32, Math.PI), fm, 0, H / 2 - r);
+          if (o.kind === 'window') box(ww, F, D, 0, -H / 2 + F / 2, 0, fm);
+          const ir = r - F, lm = glassy ? M.glass : leaf, z = glassy ? 0 : 0;
+          const panel = add2(new THREE.PlaneGeometry(2 * ir, sp - (o.kind === 'window' ? F : 0)), lm, 0, -H / 2 + (o.kind === 'window' ? F : 0) / 2 + sp / 2, !glassy); panel.position.z = z;
+          const top = add2(new THREE.CircleGeometry(ir, 32, 0, Math.PI), lm, 0, H / 2 - r, !glassy); top.position.z = z;
+          if (!glassy) { panel.material = leaf; panel.geometry = new THREE.BoxGeometry(2 * ir, sp, 0.04); top.geometry = new THREE.CylinderGeometry(ir, ir, 0.04, 32, 1, false, -Math.PI / 2, Math.PI); top.rotation.x = Math.PI / 2; }
+          box(F * 0.8, H - F, D * 0.8, 0, -F / 2, 0, fm); // ไม้แบ่งกลาง
+          box(ww - F, 0.03, D * 0.8, 0, H / 2 - r, 0, fm); // คานใต้โค้ง
+          grp.position.set(u0 + r, v0 + H / 2, 0);
+        }
+        grp.updateMatrix(); grp.applyMatrix4(wallMatrix(I)); g.add(grp);
+        continue;
+      }
       if (o.kind === 'vent') {
         if (o.louver) { // เกล็ดไม้ติดตายใต้จั่ว
           const pk = o.peak || 0, top = (x) => hh / 2 + pk * (1 - Math.abs(x) / (ww / 2));

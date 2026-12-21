@@ -266,6 +266,21 @@ function ventFig(o) { // ช่องบล็อกระบายอากา�
 function openingFig(o) {
   const p = [], w = o.w, h = o.h, f = 0.05, y = o.sill, fix = o.fix || 0, fx = o.fixTop || 0;
   if (o.kind === 'vent') return ventFig(o);
+  if (o.shape) { // ช่องกลม / ยอดโค้ง
+    const r = w / 2, D = { h: 0.13, tick: 0.05 }, arc = (cx, cy, rr, a0, a1, n = 24) => Array.from({ length: n + 1 }, (_, i) => { const a = a0 + ((a1 - a0) * i) / n; return [cx + rr * Math.cos(a), cy + rr * Math.sin(a)]; });
+    const glass = o.kind === 'window' || o.glass;
+    p.push(pl('', [[-0.3, 0], [w + 0.3, 0]], { w: 1.6 }));
+    if (o.shape === 'round') {
+      p.push(ci('', [r, y + r], r, { fill: '#fff', w: 1.6 }), ci('', [r, y + r], r - f, { fill: '#e6f2f7' }), pl('', [[r, y + f], [r, y + h - f]], { w: 0.8 }), pl('', [[f, y + r], [w - f, y + r]], { w: 0.8 }));
+    } else {
+      const s = y + h - r;
+      p.push(pl('', [[0, y], [w, y], ...arc(r, s, r, 0, Math.PI)], { close: true, w: 1.6, fill: '#fff' }), pl('', [[f, y + (o.kind === 'window' ? f : 0)], [w - f, y + (o.kind === 'window' ? f : 0)], ...arc(r, s, r - f, 0, Math.PI)], { close: true, fill: glass ? '#e6f2f7' : '#f3e7d8' }), pl('', [[r, y], [r, y + h - f]], { w: 0.8 }), pl('', [[f, s], [w - f, s]], { w: 0.8 }));
+    }
+    p.push(...dim([0, y + h + 0.2], [w, y + h + 0.2], undefined, D), ...dim([-0.45, 0], [-0.45, y + h], undefined, D));
+    if (y) p.push(...dim([-0.2, 0], [-0.2, y], undefined, D));
+    p.push(tx('', [r, y + h + 0.42], o.shape === 'round' ? `กลม Ø${fmt(w)}` : `ยอดโค้ง R${fmt(r)}`, 0.12));
+    return svg(primsToSVG(p), { x0: -0.65, x1: w + 0.35, y0: -0.06, y1: Math.max(2.5, y + h + 0.55) }, 50);
+  }
   p.push(pl('', [[-0.3, 0], [w + 0.3, 0]], { w: 1.6 }), pl('', [[0, y], [w, y], [w, y + h], [0, y + h]], { close: true, w: 1.6, fill: '#fff' }), pl('', [[-0.1, y + h], [w + 0.1, y + h], [w + 0.1, y + h + 0.1], [-0.1, y + h + 0.1]], { close: true, w: 1 }));
   const n = Math.max(1, o.panels || 1), glass = o.kind === 'window' || o.glass, b = y + fix;
   for (let i = 0; i < n; i++) p.push(pl('', [[(w * i) / n + f, b + f], [(w * (i + 1)) / n - f, b + f], [(w * (i + 1)) / n - f, y + h - fx - f], [(w * i) / n + f, y + h - fx - f]], { close: true, fill: glass ? '#e6f2f7' : '#f3e7d8' }));
