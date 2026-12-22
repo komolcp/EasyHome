@@ -1,9 +1,11 @@
 // Mini BIM: หน้าออกแบบสไตล์ Revit อย่างง่าย · โหมดออกแบบ (ผนัง เสา ประตู หน้าต่าง พื้น) และโหมดตกแต่ง (สี ลาย คิ้ว บัว)
+import { icon, paintIcons } from '../icons.js';
 import { BimView } from './view.js';
 import * as B from './model.js';
 import { HOUSES, registerBuiltins, registerCustom, normalize } from '../catalog.js';
 
 const $ = (id) => document.getElementById(id);
+paintIcons();
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const f2 = (v) => (+v).toFixed(2);
 const STORE = 'easyhome.bim.projects', CUR = 'easyhome.bim.current';
@@ -158,8 +160,8 @@ $('props').addEventListener('click', (ev) => {
 
 // ---------- แถบเครื่องมือ ----------
 const TOOLS = {
-  design: [['select', '👆', 'เลือก/ลาก', 'V'], ['wall', '🧱', 'ผนัง', 'W'], ['column', '▣', 'เสา', 'C'], ['door', '🚪', 'ประตู', 'D'], ['window', '🪟', 'หน้าต่าง', 'N'], ['floor', '⬚', 'พื้นห้อง', 'F'], ['erase', '✂️', 'ลบ', 'X']],
-  decor: [['paint', '🖌️', 'ทาสี/ปูลาย', 'P'], ['eyedrop', '💧', 'ดูดผิว', 'I'], ['select', '👆', 'เลือก', 'V']],
+  design: [['select', 'select', 'เลือก/ลาก', 'V'], ['wall', 'wall', 'ผนัง', 'W'], ['column', 'column', 'เสา', 'C'], ['door', 'door', 'ประตู', 'D'], ['window', 'window', 'หน้าต่าง', 'N'], ['floor', 'floor', 'พื้นห้อง', 'F'], ['erase', 'cut', 'ลบ', 'X']],
+  decor: [['paint', 'brush', 'ทาสี/ปูลาย', 'P'], ['eyedrop', 'dropper', 'ดูดผิว', 'I'], ['select', 'select', 'เลือก', 'V']],
 };
 const HINT = {
   select: 'คลิกชิ้นงานเพื่อเลือก ลากเพื่อย้าย · จุดส้มที่ปลายผนังลากเพื่อยืด · ลากพื้นที่ว่างเพื่อหมุน/เลื่อนมุมมอง',
@@ -178,17 +180,21 @@ const PARAMS = {
   window: [['w', 'กว้าง'], ['h', 'สูง'], ['sill', 'ธรณี']],
 };
 function renderTools() {
-  $('tools').innerHTML = TOOLS[S.mode].map(([k, ic, l, key]) => `<button data-tool="${k}" class="${S.tool === k ? 'on' : ''}" title="${l} (${key})"><span class="ic">${ic}</span>${l}</button>`).join('');
+  $('tools').innerHTML = TOOLS[S.mode].map(([k, ic, l, key]) => `<button data-tool="${k}" class="${S.tool === k ? 'on' : ''}" title="${l} (${key})">${icon(ic)}${l}</button>`).join('');
   const P = PARAMS[S.tool];
-  $('params').innerHTML = S.mode === 'design' && P ? `<span class="muted">ขนาด (ม.)</span>` + P.map(([k, l]) => `<label>${l} <input type="number" step="0.05" min="0" data-p="${k}" value="${f2(S.p[S.tool][k])}"></label>`).join('<b>×</b>') : '';
+  $('params').innerHTML = S.mode === 'design' && P ? P.map(([k, l]) => `<label>${l} <input type="number" step="0.05" min="0" data-p="${k}" value="${f2(S.p[S.tool][k])}"></label>`).join('<b>×</b>') : '';
+  $('paramGrp').hidden = !$('params').innerHTML; $('toolsCap').textContent = S.mode === 'design' ? 'สร้าง' : 'ตกแต่ง';
   $('decor').hidden = S.mode !== 'decor';
   $('hint').textContent = HINT[S.tool] || '';
   view.dom.style.cursor = S.tool === 'select' ? 'default' : 'crosshair';
 }
 $('tools').onclick = (e) => { const b = e.target.closest('[data-tool]'); if (b) setTool(b.dataset.tool); };
 $('params').oninput = (e) => { const k = e.target.dataset.p, v = parseFloat(e.target.value); if (k && Number.isFinite(v)) S.p[S.tool][k] = v; };
+function fileTab(on) { $('filePanel').hidden = !on; $('toolPanel').hidden = on; $('tabFile').setAttribute('aria-expanded', on); }
+$('tabFile').onclick = () => fileTab($('filePanel').hidden);
 function setTool(t) { S.tool = t; S.draw = null; view.clearGhost(); renderTools(); }
 for (const b of document.querySelectorAll('[data-mode]')) b.onclick = () => {
+  fileTab(false); if (S.mode === b.dataset.mode) return;
   S.mode = b.dataset.mode; document.querySelectorAll('[data-mode]').forEach((q) => q.classList.toggle('on', q === b));
   setTool(S.mode === 'decor' ? 'paint' : 'select'); refresh(true);
 };

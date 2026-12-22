@@ -20,6 +20,15 @@ import { thai9Text } from './houses/thai9.js';
 import { elderSText } from './houses/elderS.js';
 import { araya2Text } from './houses/araya2.js';
 import { nordic1Text } from './houses/nordic1.js';
+import { family1Text } from './houses/family1.js';
+import { family2Text } from './houses/family2.js';
+import { family3Text } from './houses/family3.js';
+import { family8Text } from './houses/family8.js';
+import { family9Text } from './houses/family9.js';
+import { family10Text } from './houses/family10.js';
+import { family4Text } from './houses/family4.js';
+import { family6Text } from './houses/family6.js';
+import { family7Text } from './houses/family7.js';
 import { cleanProducts } from './products.js';
 import { cleanBrief } from './design.js';
 
@@ -50,6 +59,15 @@ export function registerBuiltins() {
     ['elderS', elderSText, 'บ้านผู้สูงวัย ขนาดเล็ก (ชั้นเดียว 1 ห้องนอน ทางลาด)'],
     ['araya2', araya2Text, 'บ้านอารยสถาปัตย์ 2 (ชั้นเดียว 2 ห้องนอน ทางลาด โรงจอดรถ)'],
     ['nordic1', nordic1Text, 'บ้านมูจิ นอร์ดิก (ชั้นเดียว 3 ห้องนอน มุกกระจก โรงจอดรถ)'],
+    ['family1', family1Text, 'บ้านครอบครัวไทยร่วมสมัย 1 (ชั้นเดียว 2 ห้องนอน ที่จอดรถ)'],
+    ['family2', family2Text, 'บ้านครอบครัวไทยร่วมสมัย 2 (ชั้นเดียว 3 ห้องนอน 2 ห้องน้ำ ที่จอดรถ)'],
+    ['family3', family3Text, 'บ้านครอบครัวไทยร่วมสมัย 3 (2 ชั้น 3 ห้องนอน 2 ห้องน้ำ ที่จอดรถ)'],
+    ['family4', family4Text, 'บ้านครอบครัวไทยร่วมสมัย 4 (2 ชั้น 3 ห้องนอน 3 ห้องน้ำ ที่จอดรถ)'],
+    ['family6', family6Text, 'บ้านครอบครัวไทยร่วมสมัย 6 (ชั้นเดียว 2 ห้องนอน หลังคาปั้นหยา ที่จอดรถ)'],
+    ['family7', family7Text, 'บ้านครอบครัวไทยร่วมสมัย 7 (ชั้นเดียว 3 ห้องนอน 2 ห้องน้ำ หลังคาปั้นหยา ที่จอดรถ)'],
+    ['family8', family8Text, 'บ้านครอบครัวไทยร่วมสมัย 8 (2 ชั้น 3 ห้องนอน 2 ห้องน้ำ หลังคาปั้นหยา ที่จอดรถ)'],
+    ['family9', family9Text, 'บ้านครอบครัวไทยร่วมสมัย 9 (2 ชั้น 3 ห้องนอน 3 ห้องน้ำ หลังคาปั้นหยา ที่จอดรถ)'],
+    ['family10', family10Text, 'บ้านครอบครัวไทยร่วมสมัย 10 (2 ชั้น 4 ห้องนอน 3 ห้องน้ำ หลังคาปั้นหยา ที่จอดรถ)'],
   ]) { const h = parseHouse(text, id).def; HOUSES[id] = { ...h, name: h.name, label }; }
 }
 export function registerCustom(id, text) {

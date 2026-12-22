@@ -27,6 +27,7 @@ import { structuralReview, permitChecks, quantities, deviceHeight } from './engi
 import { DISCIPLINES } from './systems2d.js';
 import { hhmm } from './sun.js';
 import { openSheetSet } from './sheets.js';
+import { setupRibbon } from './ribbon.js';
 
 // งานที่แก้ไว้เก็บแยกตามบ้าน (บ้านอารยสถาปัตย์ 1 ใช้ชื่อเดิมเพื่อเปิดงานเก่าได้)
 const keyOf = (id) => (id === 'araya1' ? 'home_project.v1' : `home_project.v1.${id}`), CURRENT = 'home_project.current';
@@ -67,7 +68,7 @@ const state = () => ({ model: clone(S.model), log: [...S.log], text: textOf(S.mo
 const save = () => { localStorage.setItem(keyOf(S.model.houseId), JSON.stringify({ model: S.model, log: S.log })); localStorage.setItem(CURRENT, S.model.houseId); };
 
 // ---------------- โหมดแก้ไข: ทุกการเปลี่ยนแบบผ่าน commit จึงล็อกที่นี่จุดเดียว ----------------
-function needEdit() { if (S.edit) return true; toast('อยู่ในโหมดดู กด "แก้ไขแบบ" ก่อนแก้'); $('#editOn').classList.add('nudge'); setTimeout(() => $('#editOn').classList.remove('nudge'), 1500); return false; }
+function needEdit() { if (S.edit) return true; toast('อยู่ในโหมดดู กด "แก้ไขแบบ" มุมขวาบนก่อนแก้'); $('#editOn').classList.add('nudge'); setTimeout(() => $('#editOn').classList.remove('nudge'), 1500); return false; }
 function setEdit(on) {
   if (on === S.edit) return;
   if (!on) { setTool('select'); const n = S.log.length - (S.round?.log.length || 0); S.round = null; toast(n > 0 ? `จบการแก้ไข บันทึกแล้ว ${n} รายการ` : 'จบการแก้ไข'); } else { S.round = state(); toast('เปิดโหมดแก้ไขแล้ว'); }
@@ -479,6 +480,7 @@ function renderLog() {
     : '<li class="note">ยังไม่มีการแก้ไขจากแบบเดิม</li>';
 }
 
+let syncRibbon = null; // แถบเครื่องมือและรายการมุมมอง
 function refresh() {
   plan.render(vw(), S.sel);
   schedule3D();
@@ -498,6 +500,7 @@ function refresh() {
   $('#redo').disabled = !S.edit || !S.redo.length;
   $('#reset').disabled = $('#aiEdit').disabled = !S.edit;
   document.querySelectorAll('[data-tool]:not([data-tool=select])').forEach((b) => { b.disabled = !S.edit; });
+  syncRibbon?.();
 }
 
 $('#disc').innerHTML = Object.entries(DISCIPLINES).map(([k, l]) => `<option value="${k}">${l}</option>`).join('');
@@ -728,9 +731,9 @@ let toastTimer;
 {
   let hold = null;
   const name = (el) => (el.matches('label') ? el.textContent : el.textContent || el.title).replace(/\s+/g, ' ').trim() || el.title;
-  document.addEventListener('pointerdown', (e) => { const el = e.target.closest('[data-ic]'); clearTimeout(hold); if (el && e.pointerType !== 'mouse') hold = setTimeout(() => toast(name(el)), 450); });
+  document.addEventListener('pointerdown', (e) => { const el = e.target.closest('[data-i]'); clearTimeout(hold); if (el && e.pointerType !== 'mouse') hold = setTimeout(() => toast(name(el)), 450); });
   for (const t of ['pointerup', 'pointercancel', 'pointermove']) document.addEventListener(t, (e) => { if (t !== 'pointermove' || Math.abs(e.movementX) + Math.abs(e.movementY) > 6) clearTimeout(hold); });
-  document.addEventListener('contextmenu', (e) => { if (e.target.closest('[data-ic]') && matchMedia('(pointer: coarse)').matches) e.preventDefault(); });
+  document.addEventListener('contextmenu', (e) => { if (e.target.closest('[data-i]') && matchMedia('(pointer: coarse)').matches) e.preventDefault(); });
 }
 function toast(msg) {
   const t = $('#toast');
@@ -873,7 +876,7 @@ function startTour(record) {
 $('#tourGo').onclick = () => startTour(false);
 $('#tourRec').onclick = () => { if (!videoType()) { toast('เบราว์เซอร์นี้บันทึกวิดีโอไม่ได้ ลองใช้ Chrome หรือ Edge'); return; } startTour(true); };
 $('#tourStop').onclick = () => { if (!tour) return; tour.stop(); if (!recordTour.current || recordTour.current.tour !== tour) tourUI(false); };
-$('#tourPause').onclick = () => { if (tour?.pause) { const on = tour.pause(); $('#tourPause').textContent = on ? '▶ เล่นต่อ' : '⏸ หยุดชั่วคราว'; $('#tourPause').dataset.ic = on ? '▶️' : '⏸️'; } };
+$('#tourPause').onclick = () => { if (tour?.pause) { const on = tour.pause(); $('#tourPause').textContent = on ? '▶ เล่นต่อ' : '⏸ หยุดชั่วคราว'; } };
 $('#lyArch').onchange = (e) => { three.opts.arch = e.target.value; schedule3D(); };
 document.querySelectorAll('[data-ly]').forEach((c) => (c.onchange = () => { three.opts[c.dataset.ly] = c.checked; if (c.checked && three.opts.arch === 'solid') { three.opts.arch = 'xray'; $('#lyArch').value = 'xray'; } schedule3D(); }));
 
@@ -892,8 +895,8 @@ document.querySelectorAll('[data-sun]').forEach((b) => (b.onclick = () => sun({ 
 $('#optLamps').onchange = (e) => { three.opts.lamps = e.target.checked; sun(); };
 let play = null;
 $('#sunPlay').onclick = () => {
-  if (play) { clearInterval(play); play = null; $('#sunPlay').textContent = '▶ ทั้งวัน'; $('#sunPlay').dataset.ic = '▶️'; return; }
-  $('#sunPlay').textContent = '■ หยุด'; $('#sunPlay').dataset.ic = '⏹️';
+  if (play) { clearInterval(play); play = null; $('#sunPlay').textContent = '▶ ทั้งวัน'; return; }
+  $('#sunPlay').textContent = '■ หยุด';
   let h = 6;
   play = setInterval(() => { h += 0.1; if (h > 18.5) h = 6; sun({ hour: Math.round(h * 100) / 100 }); }, 60);
 };
@@ -916,6 +919,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && Da
 
 setTool('select');
 refresh();
+syncRibbon = setupRibbon();
 takeProduct();
 checked = Date.now();
 checkBuild();

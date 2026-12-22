@@ -3,11 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="build" content="c2d45ff1e8">
+  <meta name="build" content="e8c8bd183f">
   <title>ถอดแบบบ้าน 3 มิติ</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=ff2aa5a43f">
+  <link rel="stylesheet" href="style.css?v=6b24edd5ac">
   <script type="importmap">
     {
       "imports": {
@@ -18,7 +18,7 @@
         "./src/autogen.js": "./src/autogen.js?v=d4884b000b",
         "./src/bim/model.js": "./src/bim/model.js?v=d000b845c9",
         "./src/bim/view.js": "./src/bim/view.js?v=420c1ff710",
-        "./src/catalog.js": "./src/catalog.js?v=eecf3a4c30",
+        "./src/catalog.js": "./src/catalog.js?v=e4ae82196b",
         "./src/cost.js": "./src/cost.js?v=f0b5b172f6",
         "./src/costdata.js": "./src/costdata.js?v=332bd18bd7",
         "./src/costui.js": "./src/costui.js?v=cc6d2cf2b3",
@@ -36,7 +36,16 @@
         "./src/houses/elderL.js": "./src/houses/elderL.js?v=8bec29ca68",
         "./src/houses/elderM.js": "./src/houses/elderM.js?v=a42ad6bb62",
         "./src/houses/elderS.js": "./src/houses/elderS.js?v=80880b2c95",
+        "./src/houses/family1.js": "./src/houses/family1.js?v=958abc8cff",
+        "./src/houses/family10.js": "./src/houses/family10.js?v=686190a2c4",
+        "./src/houses/family2.js": "./src/houses/family2.js?v=2af7b5e4e2",
+        "./src/houses/family3.js": "./src/houses/family3.js?v=c662ae5655",
+        "./src/houses/family4.js": "./src/houses/family4.js?v=99523862d3",
         "./src/houses/family5.js": "./src/houses/family5.js?v=dab805f57b",
+        "./src/houses/family6.js": "./src/houses/family6.js?v=50a739fac4",
+        "./src/houses/family7.js": "./src/houses/family7.js?v=e425c61636",
+        "./src/houses/family8.js": "./src/houses/family8.js?v=97c9130f9c",
+        "./src/houses/family9.js": "./src/houses/family9.js?v=aca8edf0c6",
         "./src/houses/modern001.js": "./src/houses/modern001.js?v=d600e4324a",
         "./src/houses/mongkut.js": "./src/houses/mongkut.js?v=d0484cff46",
         "./src/houses/nordic1.js": "./src/houses/nordic1.js?v=3468b36b24",
@@ -50,6 +59,7 @@
         "./src/houses/thai7.js": "./src/houses/thai7.js?v=3fc3195f2c",
         "./src/houses/thai8.js": "./src/houses/thai8.js?v=f6599d9ab6",
         "./src/houses/thai9.js": "./src/houses/thai9.js?v=ac3fac3e3a",
+        "./src/icons.js": "./src/icons.js?v=642222ede1",
         "./src/idea.js": "./src/idea.js?v=7ce2090571",
         "./src/ideaui.js": "./src/ideaui.js?v=ec445c84f0",
         "./src/importer.js": "./src/importer.js?v=f112c39d89",
@@ -64,6 +74,7 @@
         "./src/products.js": "./src/products.js?v=8eb897fee3",
         "./src/realism.js": "./src/realism.js?v=c248299c86",
         "./src/review.js": "./src/review.js?v=d978da52b8",
+        "./src/ribbon.js": "./src/ribbon.js?v=b2803a2426",
         "./src/scene3d.js": "./src/scene3d.js?v=8107731ca9",
         "./src/sheets.js": "./src/sheets.js?v=f0fdd24939",
         "./src/shopdata.js": "./src/shopdata.js?v=eafa7cbbb3",
@@ -79,113 +90,181 @@
   </script>
 </head>
 <body>
-  <header>
-    <div class="brand"><span class="bname">ถอดแบบบ้าน 3 มิติ</span><span class="bicon" aria-hidden="true">🏠</span> <select id="house" title="เลือกแบบบ้าน งานที่แก้ของแต่ละหลังเก็บแยกกัน"></select><button id="delHouse" data-ic="🗑️" title="ลบแบบที่นำเข้า ต้องพิมพ์ยืนยันก่อน">ลบแบบ</button><span id="docName"></span></div>
-    <div class="actions">
-      <span id="modeText" role="status"></span>
-      <button id="editOn" data-ic="✏️" title="การแก้แบบทำได้เฉพาะในโหมดนี้">✎ แก้ไขแบบ</button>
-      <button id="editDone" data-ic="✅" class="primary" hidden>✓ เสร็จ</button>
-      <button id="editCancel" data-ic="✖️" hidden title="ทิ้งการแก้ไขของรอบนี้">ยกเลิกรอบนี้</button>
-      <span class="sep"></span>
-      <button id="undo" data-ic="↶" title="Ctrl+Z">↶ เลิกทำ</button>
-      <button id="redo" data-ic="↷" title="Ctrl+Y">↷ ทำซ้ำ</button>
-      <span class="sep"></span>
-      <button id="ideaNew" data-ic="💡" class="primary" title="ตอบคำถามแบบมีตัวเลือก แล้วให้โปรแกรมจัดผังและเติมงานทุกหมวดตั้งแต่ฐานรากถึงหลังคา">เริ่มจากไอเดีย</button>
-      <button id="bimOpen" data-ic="🧊" class="primary" title="ออกแบบเองแบบ Revit อย่างง่าย: วาดผนัง เสา ประตู หน้าต่าง ดู 2D/3D ถอดปริมาณอัตโนมัติ ตกแต่งสี ลาย คิ้ว บัว" onclick="location.href='bim.html'">Mini BIM</button>
-      <button id="aiImport" data-ic="📥" class="primary" title="เปิดไฟล์ PDF หรือภาพแปลนบ้าน แล้วให้ AI ถอดแบบ">นำเข้าแบบบ้าน (PDF/ภาพ)</button>
-      <button id="aiEdit" data-ic="📝" hidden>แก้ข้อมูลนำเข้า</button>
-      <button id="openJson" data-ic="📂">เปิดไฟล์งาน</button>
-      <button id="saveJson" data-ic="💾">บันทึกไฟล์งาน</button>
+  <header class="tbar">
+    <span class="bmark" data-i="home" aria-hidden="true"></span>
+    <div class="qat" role="group" aria-label="ปุ่มด่วน">
+      <button id="openJson" data-i="open" title="เปิดไฟล์งาน"><span class="vh">เปิดไฟล์งาน</span></button>
+      <button id="saveJson" data-i="save" title="บันทึกไฟล์งาน"><span class="vh">บันทึกไฟล์งาน</span></button>
+      <button id="undo" data-i="undo" title="เลิกทำ (Ctrl+Z)"><span class="vh">เลิกทำ</span></button>
+      <button id="redo" data-i="redo" title="ทำซ้ำ (Ctrl+Y)"><span class="vh">ทำซ้ำ</span></button>
       <input type="file" id="fileIn" accept=".json,application/json" hidden>
-      <span class="sep"></span>
-      <button id="check" data-ic="🔍" title="ตรวจความผิดพลาดของแบบ">ตรวจแบบ <span id="checkN" class="badge"></span></button>
-      <button id="pickMat" data-ic="🧱" class="primary" title="เลือกสินค้าจริงจากร้าน ให้ภาพ 3 มิติและราคาตรงกับของที่ใช้">เลือกวัสดุจริง</button>
-      <button id="strength" data-ic="🏗️" title="ตรวจความแข็งแรงของคาน เสา ฐานราก ปรับขนาดให้ผ่าน และปรับระยะหลังคา">โครงสร้าง/หลังคา</button>
-      <button id="design13" data-ic="🧩" class="primary" title="ตอบคำถามสั้น ๆ แล้วให้โปรแกรมเติมส่วนที่แบบไม่มี พร้อมสเปกและราคา 13 หมวด">ออกแบบ 13 หมวด</button>
-      <span class="lbl">ส่งแบบกลับ:</span><span class="sep ic-sep"></span>
-      <button id="exSet" data-ic="🖨️" class="primary" title="พิมพ์หรือบันทึกเป็น PDF ขนาด A3">ชุดแบบก่อสร้าง A3</button>
-      <button id="exPDF" data-ic="📄">แปลนแผ่นเดียว</button>
-      <button id="exDXF" data-ic="📐" class="primary">DXF (AutoCAD)</button>
-      <button id="exSVG" data-ic="🖼️">SVG</button>
-      <button id="exGLB" data-ic="🧊">3D (.glb)</button>
-      <button id="exCost" data-ic="💰" class="primary" title="ถอดปริมาณ ประมาณราคา และส่งออก .xls">ประมาณราคา (.xls)</button>
-      <span class="sep"></span>
-      <button id="reset" data-ic="⟲">กลับเป็นแบบเดิม</button>
+    </div>
+    <div class="tname"><select id="house" aria-label="เลือกแบบบ้าน" title="เลือกแบบบ้าน งานที่แก้ของแต่ละหลังเก็บแยกกัน"></select><span id="docName"></span></div>
+    <div class="tmode">
+      <span id="modeText" role="status"></span>
+      <button id="editOn" data-i="edit" title="การแก้แบบทำได้เฉพาะในโหมดนี้">แก้ไขแบบ</button>
+      <button id="editCancel" hidden title="ทิ้งการแก้ไขของรอบนี้">ยกเลิกรอบนี้</button>
+      <button id="editDone" class="primary" hidden>เสร็จ</button>
     </div>
   </header>
+
+  <div id="tabs" role="tablist" aria-label="แถบเครื่องมือ">
+    <button role="tab" data-tab="file" class="tfile">ไฟล์</button>
+    <button role="tab" data-tab="arch">สถาปัตย์</button>
+    <button role="tab" data-tab="struct">โครงสร้าง</button>
+    <button role="tab" data-tab="mep">งานระบบ</button>
+    <button role="tab" data-tab="view">นำเสนอ</button>
+    <button role="tab" data-tab="out">ราคาและส่งออก</button>
+  </div>
+  <div id="ribbon">
+    <div class="rpanel" role="tabpanel" data-panel="file" hidden>
+      <div class="rg"><div class="rb">
+        <button id="ideaNew" data-i="idea" title="ตอบคำถามแบบมีตัวเลือก แล้วให้โปรแกรมจัดผังและเติมงานทุกหมวดตั้งแต่ฐานรากถึงหลังคา">เริ่มจากไอเดีย</button>
+        <button id="aiImport" data-i="import" title="เปิดไฟล์ PDF หรือภาพแปลนบ้าน แล้วให้ AI ถอดแบบ">นำเข้า PDF/ภาพ</button>
+        <button id="bimOpen" data-i="cube" title="ออกแบบเองอย่างง่าย: วาดผนัง เสา ประตู หน้าต่าง ดู 2D/3D ถอดปริมาณอัตโนมัติ ตกแต่งสี ลาย คิ้ว บัว" onclick="location.href='bim.html'">Mini BIM</button>
+      </div><i>เริ่มแบบใหม่</i></div>
+      <div class="rg"><div class="rb">
+        <button id="aiEdit" data-i="form" hidden>แก้ข้อมูลนำเข้า</button>
+        <button id="reset" data-i="reset" title="ทิ้งการแก้ไขทั้งหมดของบ้านหลังนี้ (ต้องอยู่ในโหมดแก้ไข)">กลับเป็นแบบเดิม</button>
+        <button id="delHouse" data-i="trash" title="ลบแบบที่นำเข้า ต้องพิมพ์ยืนยันก่อน">ลบแบบ</button>
+      </div><i>จัดการแบบ</i></div>
+    </div>
+
+    <div class="rpanel" role="tabpanel" data-panel="arch">
+      <div class="rg" id="archTools"><div class="rb">
+        <button data-tool="select" data-i="select">เลือก/ลาก</button>
+        <button data-tool="wall" data-i="wall" title="วาดผนัง">ผนัง</button>
+        <button data-tool="door" data-i="door" title="เพิ่มประตูบานเปิด">ประตู</button>
+        <button data-tool="slide" data-i="slide" title="เพิ่มประตูบานเลื่อน">ประตูเลื่อน</button>
+        <button data-tool="window" data-i="window" title="เพิ่มหน้าต่าง">หน้าต่าง</button>
+      </div><i>สร้าง</i></div>
+      <div class="rg"><div class="rb">
+        <button data-go="arch" data-i="blueprint">แปลนพื้น</button>
+        <button data-go="interior" data-i="sofa">ตกแต่งภายใน</button>
+        <button data-go="garden" data-i="tree">จัดสวน</button>
+      </div><i>แปลน</i></div>
+      <div class="rg"><div class="rb">
+        <button id="pickMat" data-i="material" title="เลือกสินค้าจริงจากร้าน ให้ภาพ 3 มิติและราคาตรงกับของที่ใช้">วัสดุจริง</button>
+        <button id="design13" data-i="design" title="ตอบคำถามสั้น ๆ แล้วให้โปรแกรมเติมส่วนที่แบบไม่มี พร้อมสเปกและราคา 13 หมวด">ออกแบบ 13 หมวด</button>
+      </div><i>ออกแบบ</i></div>
+      <div class="rg"><div class="rb">
+        <button id="check" data-i="check" title="ตรวจความผิดพลาดของแบบ">ตรวจแบบ <span id="checkN" class="badge"></span></button>
+      </div><i>ตรวจสอบ</i></div>
+    </div>
+
+    <div class="rpanel" role="tabpanel" data-panel="struct" hidden>
+      <div class="rg"><div class="rb">
+        <button data-go="found" data-i="footing">ฐานราก</button>
+        <button data-go="floor" data-i="beam">เสา คาน พื้น</button>
+        <button data-go="roofbeam" data-i="frame">คานหลังคา</button>
+        <button data-go="rafter" data-i="truss">โครงหลังคา</button>
+      </div><i>แปลน</i></div>
+      <div class="rg" id="structTools" style="display:none"><div class="rb">
+        <button data-tool="select" data-i="select">เลือก/ลาก</button>
+        <button data-tool="col" data-i="column" title="เพิ่มเสา: คลิกตำแหน่งที่ต้องการลงเสา">เสา</button>
+        <button data-tool="beam" data-i="beam" title="เพิ่มคาน: คลิกจุดเริ่มและจุดปลายของคาน">คาน</button>
+        <button data-tool="cut" data-i="cut" title="คลิกที่เสาหรือคานที่ต้องการเอาออก">ลบเสา/คาน</button>
+      </div><i>สร้าง</i></div>
+      <div class="rg"><div class="rb">
+        <button id="strength" data-i="strength" title="ตรวจความแข็งแรงของคาน เสา ฐานราก ปรับขนาดให้ผ่าน และปรับระยะหลังคา">ความแข็งแรง/หลังคา</button>
+      </div><i>วิเคราะห์</i></div>
+    </div>
+
+    <div class="rpanel" role="tabpanel" data-panel="mep" hidden>
+      <div class="rg"><div class="rb">
+        <button data-go="light" data-i="lamp">แสงสว่าง</button>
+        <button data-go="power" data-i="plug">เต้ารับ/LAN</button>
+      </div><i>ไฟฟ้า</i></div>
+      <div class="rg"><div class="rb"><button data-go="san" data-i="pipe">สุขาภิบาล</button></div><i>น้ำ</i></div>
+      <div class="rg"><div class="rb"><button data-go="hvac" data-i="air">ปรับอากาศ</button></div><i>อากาศ</i></div>
+    </div>
+
+    <div class="rpanel" role="tabpanel" data-panel="view" hidden>
+      <div class="rg"><div class="rb">
+        <button id="tourGo" data-i="walk" title="เดินชมทุกห้องจากหน้าบ้าน">ทัวร์ชมบ้าน</button>
+        <button id="tourRec" data-i="film" title="บันทึกทัวร์เป็นคลิปวิดีโอ 1280x720">บันทึกคลิป</button>
+        <label class="rf">ความเร็ว <select id="tourSpeed" title="ความเร็วทัวร์"><option value="1">ปกติ</option><option value="1.6">เร็ว</option></select></label>
+      </div><i>ทัวร์</i></div>
+      <div class="rg"><div class="rb sunrow">
+        <button id="sunPlay" title="เล่นแสงแดดทั้งวัน">▶ ทั้งวัน</button>
+        <div class="rstack">
+          <div><input type="date" id="sunDate" aria-label="วันที่"><span class="seg"><button data-sun="03-21" title="วันกลางคืนเท่ากลางวัน">มี.ค.</button><button data-sun="06-21" title="ครีษมายัน">มิ.ย.</button><button data-sun="12-22" title="เหมายัน">ธ.ค.</button></span></div>
+          <div><input type="range" id="sunHour" min="0" max="24" step="0.25" aria-label="เวลา"><span id="sunText"></span></div>
+        </div>
+      </div><i>แสงแดด</i></div>
+      <div class="rg"><div class="rb">
+        <label class="rf" title="ต้นไม้ไหวตามลม">ลม <select id="optWind"><option value="0">สงบ</option><option value="0.5" selected>เบา</option><option value="1.2">แรง</option></select></label>
+      </div><i>บรรยากาศ</i></div>
+    </div>
+
+    <div class="rpanel" role="tabpanel" data-panel="out" hidden>
+      <div class="rg"><div class="rb">
+        <button id="exCost" data-i="money" title="ถอดปริมาณ ประมาณราคา และส่งออก .xls">ประมาณราคา</button>
+      </div><i>ราคา</i></div>
+      <div class="rg"><div class="rb">
+        <button id="exSet" data-i="sheets" title="พิมพ์หรือบันทึกเป็น PDF ขนาด A3">ชุดแบบ A3</button>
+        <button id="exPDF" data-i="sheet">แปลนแผ่นเดียว</button>
+      </div><i>พิมพ์แบบ</i></div>
+      <div class="rg"><div class="rb">
+        <button id="exDXF" data-i="dxf" title="เปิดใน AutoCAD">DXF</button>
+        <button id="exSVG" data-i="image">SVG</button>
+        <button id="exGLB" data-i="cube">3D (.glb)</button>
+      </div><i>ส่งออกไฟล์</i></div>
+    </div>
+  </div>
 
   <div id="newBuild" role="status" hidden>มีโปรแกรมรุ่นใหม่ งานที่บันทึกไว้ไม่หาย <button id="reloadNow" class="primary">โหลดรุ่นใหม่</button></div>
 
   <main>
-    <section class="pane">
-      <div class="bar">
-        <b data-ic="2D">แบบ 2 มิติ</b>
-        <select id="storey" title="เลือกชั้นที่จะแสดงและแก้ไข" hidden></select>
-        <select id="disc" title="เลือกงานที่จะแสดงและแก้ไข"></select>
-        <span id="archTools">
-        <button data-tool="select" data-ic="👆">เลือก/ลาก</button>
-        <button data-tool="wall" data-ic="✏️">วาดผนัง</button>
-        <button data-tool="window" data-ic="🪟">+ หน้าต่าง</button>
-        <button data-tool="door" data-ic="🚪">+ ประตู</button>
-        <button data-tool="slide" data-ic="⇆">+ ประตูเลื่อน</button>
-        </span>
-        <span id="structTools" style="display:none">
-        <button data-tool="select" data-ic="👆">เลือก/ลาก</button>
-        <button data-tool="col" data-ic="➕" title="คลิกตำแหน่งที่ต้องการลงเสา">+ เสา</button>
-        <button data-tool="beam" data-ic="➖" title="คลิกจุดเริ่มและจุดปลายของคาน">+ คาน</button>
-        <button data-tool="cut" data-ic="✂️" title="คลิกที่เสาหรือคานที่ต้องการเอาออก">ลบเสา/คาน</button>
-        </span>
-        <span class="sep"></span>
-        <label data-ic="🗂️"><input type="checkbox" id="optUnderlay"> ซ้อนแบบเดิม</label>
-        <input type="range" id="optOpacity" min="0.1" max="1" step="0.05" value="0.45" title="ความเข้มภาพแบบเดิม">
-        <label data-ic="⌂"><input type="checkbox" id="optRoofLine" checked> แนวหลังคา</label>
-        <label data-ic="↔"><input type="checkbox" id="optDims" checked> ระยะ</label>
-        <button id="fit" data-ic="⛶">พอดีจอ</button>
-      </div>
-      <svg id="plan" xmlns="http://www.w3.org/2000/svg"></svg>
-      <div class="status"><span id="hint"></span><span id="coords"></span></div>
-    </section>
-
-    <section class="pane">
-      <div class="bar">
-        <b data-ic="3D">บ้าน 3 มิติ</b>
-        <label data-ic="🏛️" title="ผนังสถาปัตย์">สถาปัตย์ <select id="lyArch"><option value="solid">ปกติ</option><option value="xray">โปร่งใส</option><option value="hide">ซ่อน</option></select></label>
-        <label data-ic="🏗️"><input type="checkbox" data-ly="struct"> โครงสร้าง คสล.</label>
-        <label data-ic="🔺"><input type="checkbox" data-ly="steel"> โครงหลังคา</label>
-        <label data-ic="⚡"><input type="checkbox" data-ly="elec"> ไฟฟ้า</label>
-        <label data-ic="🚿"><input type="checkbox" data-ly="san"> สุขาภิบาล</label>
-        <label data-ic="❄️"><input type="checkbox" data-ly="hvac"> แอร์</label>
-        <span class="sep"></span>
-        <label data-ic="🙈"><input type="checkbox" id="optRoof"> ซ่อนหลังคา</label>
-        <label data-ic="✂️"><input type="checkbox" id="optCut"> ตัดผนังดูภายใน</label>
-        <label data-ic="🌳"><input type="checkbox" id="lyGarden" checked> สวน</label>
-        <label data-ic="🛋️"><input type="checkbox" id="lyFurn" checked> เฟอร์นิเจอร์</label>
-        <label data-ic="✨" title="ลายกระเบื้อง ผิวปูน ลอนหลังคา ฝ้า มือจับ ดวงโคม"><input type="checkbox" id="optReal"> สมจริง</label>
-        <label data-ic="🍃" title="ต้นไม้ไหวตามลม">ลม <select id="optWind"><option value="0">สงบ</option><option value="0.5" selected>เบา</option><option value="1.2">แรง</option></select></label>
-        <button id="view3dReset" data-ic="🎯">มุมมองเริ่มต้น</button>
-        <span class="sep"></span>
-        <button id="tourGo" data-ic="🚶" class="primary" title="เดินชมทุกห้องจากหน้าบ้าน">▶ ทัวร์ชมบ้าน</button>
-        <select id="tourSpeed" title="ความเร็วทัวร์"><option value="1">ปกติ</option><option value="1.6">เร็ว</option></select>
-        <button id="tourRec" data-ic="⏺️" title="บันทึกทัวร์เป็นคลิปวิดีโอ 1280x720">● บันทึกคลิป</button>
-      </div>
-      <div class="bar sunbar">
-        <b data-ic="☀️">แสงแดด</b>
-        <input type="date" id="sunDate">
-        <button data-sun="03-21" title="วันกลางคืนเท่ากลางวัน">มี.ค.</button><button data-sun="06-21" title="ครีษมายัน">มิ.ย.</button><button data-sun="12-22" title="เหมายัน">ธ.ค.</button>
-        <input type="range" id="sunHour" min="0" max="24" step="0.25"><span id="sunText"></span>
-        <button id="sunPlay" data-ic="▶️">▶ ทั้งวัน</button>
-        <label data-ic="🌙"><input type="checkbox" id="optLamps" checked> เปิดไฟกลางคืน</label>
-      </div>
-      <div id="view3d"><div id="tourBox" hidden><div class="tour-label"><b id="tourRoom"></b><span id="tourInfo"></span></div><div class="tour-ctl"><span id="tourRecOn" hidden>● กำลังบันทึก อย่าสลับแท็บ</span><span id="tourTime"></span><button id="tourPause" data-ic="⏸️">⏸ หยุดชั่วคราว</button><button id="tourStop" data-ic="⏹️">■ จบทัวร์</button></div><div class="tour-bar"><i id="tourBar"></i></div></div></div>
-    </section>
-
     <aside class="pane side">
+      <div class="ptitle">คุณสมบัติ</div>
       <div id="props" class="scroll"></div>
-      <details open class="logbox">
+      <div class="ptitle">มุมมองของโครงการ</div>
+      <nav id="views" aria-label="มุมมองของโครงการ"></nav>
+      <details class="logbox">
         <summary>ประวัติการแก้ไข (<span id="logCount">0</span>)</summary>
         <ol id="log"></ol>
       </details>
     </aside>
+
+    <section class="pane">
+      <div class="vtab"><b data-i="blueprint">แปลน 2 มิติ</b>
+        <select id="disc" aria-label="งานที่แสดง" title="เลือกงานที่จะแสดงและแก้ไข"></select>
+        <select id="storey" aria-label="ชั้นที่แสดง" title="เลือกชั้นที่จะแสดงและแก้ไข" hidden></select>
+      </div>
+      <svg id="plan" xmlns="http://www.w3.org/2000/svg"></svg>
+      <div class="status"><span id="hint"></span><span id="coords"></span></div>
+      <div class="vbar">
+        <button id="fit" data-i="fit" title="พอดีจอ"><span class="vh">พอดีจอ</span></button>
+        <label data-i="dims" title="แสดงระยะ"><input type="checkbox" id="optDims" checked><span class="vh">แสดงระยะ</span></label>
+        <label data-i="roof" title="แสดงแนวหลังคา"><input type="checkbox" id="optRoofLine" checked><span class="vh">แสดงแนวหลังคา</span></label>
+        <label data-i="layers" title="ซ้อนภาพแบบเดิม"><input type="checkbox" id="optUnderlay"><span class="vh">ซ้อนภาพแบบเดิม</span></label>
+        <input type="range" id="optOpacity" min="0.1" max="1" step="0.05" value="0.45" title="ความเข้มภาพแบบเดิม" aria-label="ความเข้มภาพแบบเดิม">
+      </div>
+    </section>
+
+    <section class="pane">
+      <div class="vtab"><b data-i="cube">ภาพ 3 มิติ</b>
+        <label title="ผนังสถาปัตย์">ผนัง <select id="lyArch"><option value="solid">ปกติ</option><option value="xray">โปร่งใส</option><option value="hide">ซ่อน</option></select></label>
+      </div>
+      <div id="view3d"><div id="tourBox" hidden><div class="tour-label"><b id="tourRoom"></b><span id="tourInfo"></span></div><div class="tour-ctl"><span id="tourRecOn" hidden>● กำลังบันทึก อย่าสลับแท็บ</span><span id="tourTime"></span><button id="tourPause">⏸ หยุดชั่วคราว</button><button id="tourStop">■ จบทัวร์</button></div><div class="tour-bar"><i id="tourBar"></i></div></div></div>
+      <div class="vbar">
+        <button id="view3dReset" data-i="target" title="มุมมองเริ่มต้น"><span class="vh">มุมมองเริ่มต้น</span></button>
+        <label data-i="spark" title="สมจริง: ลายกระเบื้อง ผิวปูน ลอนหลังคา ฝ้า มือจับ ดวงโคม"><input type="checkbox" id="optReal"><span class="vh">สมจริง</span></label>
+        <label data-i="night" title="เปิดไฟกลางคืน"><input type="checkbox" id="optLamps" checked><span class="vh">เปิดไฟกลางคืน</span></label>
+        <span class="vsep"></span>
+        <label data-i="hideroof" title="ซ่อนหลังคา"><input type="checkbox" id="optRoof"><span class="vh">ซ่อนหลังคา</span></label>
+        <label data-i="section" title="ตัดผนังดูภายใน"><input type="checkbox" id="optCut"><span class="vh">ตัดผนังดูภายใน</span></label>
+        <label data-i="tree" title="สวน"><input type="checkbox" id="lyGarden" checked><span class="vh">สวน</span></label>
+        <label data-i="sofa" title="เฟอร์นิเจอร์"><input type="checkbox" id="lyFurn" checked><span class="vh">เฟอร์นิเจอร์</span></label>
+        <span class="vsep"></span>
+        <label data-i="frame" title="โครงสร้าง คสล."><input type="checkbox" data-ly="struct"><span class="vh">โครงสร้าง คสล.</span></label>
+        <label data-i="truss" title="โครงหลังคา"><input type="checkbox" data-ly="steel"><span class="vh">โครงหลังคา</span></label>
+        <label data-i="bolt" title="ไฟฟ้า"><input type="checkbox" data-ly="elec"><span class="vh">ไฟฟ้า</span></label>
+        <label data-i="pipe" title="สุขาภิบาล"><input type="checkbox" data-ly="san"><span class="vh">สุขาภิบาล</span></label>
+        <label data-i="air" title="แอร์"><input type="checkbox" data-ly="hvac"><span class="vh">แอร์</span></label>
+      </div>
+    </section>
   </main>
   <dialog id="imp"></dialog>
   <dialog id="cost"></dialog>
@@ -195,6 +274,6 @@
   <dialog id="idea"></dialog>
   <dialog id="strengthDlg"></dialog>
   <div id="toast" popover="manual"></div>
-  <script type="module" src="src/app.js?v=46dd0f1797"></script>
+  <script type="module" src="src/app.js?v=b7f64ed4a6"></script>
 </body>
 </html>

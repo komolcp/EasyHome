@@ -3,11 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="build" content="c2d45ff1e8">
+  <meta name="build" content="e8c8bd183f">
   <title>Mini BIM ออกแบบบ้านแบบง่าย</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=ff2aa5a43f">
+  <link rel="stylesheet" href="style.css?v=6b24edd5ac">
   <script type="importmap">
     {
       "imports": {
@@ -18,7 +18,7 @@
         "./src/autogen.js": "./src/autogen.js?v=d4884b000b",
         "./src/bim/model.js": "./src/bim/model.js?v=d000b845c9",
         "./src/bim/view.js": "./src/bim/view.js?v=420c1ff710",
-        "./src/catalog.js": "./src/catalog.js?v=eecf3a4c30",
+        "./src/catalog.js": "./src/catalog.js?v=e4ae82196b",
         "./src/cost.js": "./src/cost.js?v=f0b5b172f6",
         "./src/costdata.js": "./src/costdata.js?v=332bd18bd7",
         "./src/costui.js": "./src/costui.js?v=cc6d2cf2b3",
@@ -36,7 +36,16 @@
         "./src/houses/elderL.js": "./src/houses/elderL.js?v=8bec29ca68",
         "./src/houses/elderM.js": "./src/houses/elderM.js?v=a42ad6bb62",
         "./src/houses/elderS.js": "./src/houses/elderS.js?v=80880b2c95",
+        "./src/houses/family1.js": "./src/houses/family1.js?v=958abc8cff",
+        "./src/houses/family10.js": "./src/houses/family10.js?v=686190a2c4",
+        "./src/houses/family2.js": "./src/houses/family2.js?v=2af7b5e4e2",
+        "./src/houses/family3.js": "./src/houses/family3.js?v=c662ae5655",
+        "./src/houses/family4.js": "./src/houses/family4.js?v=99523862d3",
         "./src/houses/family5.js": "./src/houses/family5.js?v=dab805f57b",
+        "./src/houses/family6.js": "./src/houses/family6.js?v=50a739fac4",
+        "./src/houses/family7.js": "./src/houses/family7.js?v=e425c61636",
+        "./src/houses/family8.js": "./src/houses/family8.js?v=97c9130f9c",
+        "./src/houses/family9.js": "./src/houses/family9.js?v=aca8edf0c6",
         "./src/houses/modern001.js": "./src/houses/modern001.js?v=d600e4324a",
         "./src/houses/mongkut.js": "./src/houses/mongkut.js?v=d0484cff46",
         "./src/houses/nordic1.js": "./src/houses/nordic1.js?v=3468b36b24",
@@ -50,6 +59,7 @@
         "./src/houses/thai7.js": "./src/houses/thai7.js?v=3fc3195f2c",
         "./src/houses/thai8.js": "./src/houses/thai8.js?v=f6599d9ab6",
         "./src/houses/thai9.js": "./src/houses/thai9.js?v=ac3fac3e3a",
+        "./src/icons.js": "./src/icons.js?v=642222ede1",
         "./src/idea.js": "./src/idea.js?v=7ce2090571",
         "./src/ideaui.js": "./src/ideaui.js?v=ec445c84f0",
         "./src/importer.js": "./src/importer.js?v=f112c39d89",
@@ -64,6 +74,7 @@
         "./src/products.js": "./src/products.js?v=8eb897fee3",
         "./src/realism.js": "./src/realism.js?v=c248299c86",
         "./src/review.js": "./src/review.js?v=d978da52b8",
+        "./src/ribbon.js": "./src/ribbon.js?v=b2803a2426",
         "./src/scene3d.js": "./src/scene3d.js?v=8107731ca9",
         "./src/sheets.js": "./src/sheets.js?v=f0fdd24939",
         "./src/shopdata.js": "./src/shopdata.js?v=eafa7cbbb3",
@@ -79,23 +90,14 @@
   </script>
   <style>
     body.bim { overflow: hidden; }
-    .bim button.on:hover { background: #2f6fed; color: #fff; }
-    .bim header { gap: 8px; padding: 6px 10px; }
-    .bim header .brand { white-space: nowrap; }
-    #pname { font: inherit; font-weight: 600; border: 0; border-radius: 6px; padding: 3px 8px; width: min(320px, 40vw); }
-    #saved { opacity: .75; font-size: 12px; }
-    .ribbon { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 10px; background: #fff; border-bottom: 1px solid #d5dce3; }
-    .ribbon .grp { display: flex; align-items: center; gap: 4px; padding-right: 8px; border-right: 1px solid #e1e6eb; }
-    .ribbon .grp:last-child { border-right: 0; }
-    #tools button { display: inline-flex; flex-direction: column; align-items: center; min-width: 58px; padding: 3px 6px; font-size: 12px; line-height: 1.2; }
-    #tools .ic { font-size: 18px; }
-    #params { display: flex; align-items: center; gap: 4px; font-size: 13px; }
-    #params input { width: 62px; }
-    #params b { opacity: .5; }
-    .seg button { border-radius: 0; margin: 0 -1px 0 0; }
-    .seg button:first-child { border-radius: 6px 0 0 6px; }
-    .seg button:last-child { border-radius: 0 6px 6px 0; }
-    #decor { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 10px; background: #fbf8f2; border-bottom: 1px solid #e6dccb; font-size: 13px; }
+    header.tbar #pname { font: inherit; font-weight: 600; text-align: center; border: 1px solid transparent; background: transparent; color: inherit; border-radius: 5px; padding: 3px 8px; width: min(420px, 100%); }
+    #pname:hover, #pname:focus { background: #fff; border-color: var(--line); }
+    #saved { font-size: 12px; color: #5a6872; }
+    #tabs button.on, #tabs .tfile[aria-expanded=true] { background: var(--panel); border-color: var(--line); color: var(--acc); font-weight: 600; margin-bottom: -1px; position: relative; z-index: 1; }
+    #tabs:has(.tfile[aria-expanded=true]) button.on { background: none; border-color: transparent; color: inherit; font-weight: 400; }
+    #params { align-items: center; gap: 10px; font-size: 13px; } #params label { display: flex; flex-direction: column; font-size: 12px; gap: 2px; } #params b { opacity: .4; align-self: center; }
+    #params input { width: 74px; border: 1px solid var(--line); border-radius: 4px; padding: 2px 5px; }
+    #decor { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 10px; background: var(--chrome); border-bottom: 1px solid var(--line); font-size: 13px; }
     #decor[hidden] { display: none; }
     #swatches { display: flex; flex-wrap: wrap; gap: 3px; max-width: 330px; }
     .swb { width: 20px; height: 20px; padding: 0; border-radius: 4px; border: 1px solid #0003; }
@@ -104,6 +106,7 @@
     #themes button { font-size: 12px; }
     .bmain { flex: 1; display: flex; min-height: 0; }
     #vpWrap { position: relative; flex: 1; min-width: 0; }
+    #vpWrap .vbar { position: absolute; right: 8px; top: 8px; border: 1px solid var(--line); border-radius: 5px; background: #fffd; }
     #vp { position: absolute; inset: 0; }
     #labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
     .lbl3 { position: absolute; left: 0; top: 0; white-space: nowrap; font-size: 12px; line-height: 1.25; text-align: center; }
@@ -125,7 +128,7 @@
     table.boq { width: 100%; border-collapse: collapse; font-size: 13px; }
     .boq td, .boq th { padding: 3px 4px; border-bottom: 1px solid #edf0f3; text-align: left; }
     .boq .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-    .boq tr.h th { background: #1d3a4a; color: #fff; font-weight: 600; }
+    .boq tr.h th { background: var(--chrome); color: var(--ink); font-weight: 600; }
     .boq tr.key td { font-weight: 700; background: #eef7f3; }
     .note { font-size: 12px; color: #6b7785; }
     #toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #1d3a4a; color: #fff; padding: 8px 16px; border-radius: 8px; z-index: 50; box-shadow: 0 4px 16px #0004; }
@@ -144,40 +147,48 @@
       .bmain { flex-direction: column; }
       .bside { width: auto; height: 38vh; border-left: 0; border-top: 1px solid #d5dce3; }
       .cards { grid-template-columns: 1fr; }
-      #tools button { min-width: 44px; font-size: 11px; }
-      .bim header .hide-s { display: none; }
     }
   </style>
 </head>
 <body class="bim">
-  <header>
-    <div class="brand">🧊 Mini BIM</div>
-    <input id="pname" title="ชื่อโครงการ">
-    <span id="saved"></span>
-    <div class="actions">
-      <button id="startBtn" class="primary" title="เริ่มใหม่ เปิดแบบสำเร็จรูป หรือโครงการของฉัน">📁 เริ่ม / เปิดงาน</button>
-      <button id="saveAs" title="คัดลอกงานนี้เป็นโครงการใหม่">💾 บันทึกเป็น…</button>
-      <button id="exportJson" title="ส่งออกไฟล์โครงการ เก็บไว้หรือส่งต่อ">⬇ ไฟล์ .json</button>
-      <button id="exportPng" class="hide-s" title="บันทึกภาพมุมมองปัจจุบัน">🖼 ภาพ PNG</button>
+  <header class="tbar">
+    <a class="bmark" href="index.html" data-i="home" title="กลับไปหน้าหลัก" aria-label="กลับไปหน้าหลัก"></a>
+    <div class="qat" role="group" aria-label="ปุ่มด่วน">
+      <button id="undo" data-i="undo" title="เลิกทำ (Ctrl+Z)"><span class="vh">เลิกทำ</span></button>
+      <button id="redo" data-i="redo" title="ทำซ้ำ (Ctrl+Y)"><span class="vh">ทำซ้ำ</span></button>
       <input type="file" id="fileIn" accept=".json,application/json" hidden>
-      <a href="index.html"><button title="กลับไปหน้าถอดแบบบ้านหลัก">← หน้าหลัก</button></a>
     </div>
+    <div class="tname"><input id="pname" title="ชื่อโครงการ" aria-label="ชื่อโครงการ"></div>
+    <div class="tmode"><span id="saved" role="status"></span></div>
   </header>
 
-  <div class="ribbon">
-    <div class="grp seg">
-      <button data-mode="design" class="on">📐 ออกแบบ</button><button data-mode="decor">🎨 ตกแต่ง</button>
+  <div id="tabs" role="group" aria-label="แถบเครื่องมือ">
+    <button class="tfile" id="tabFile" aria-expanded="false">ไฟล์</button>
+    <button data-mode="design" class="on">ออกแบบ</button>
+    <button data-mode="decor">ตกแต่ง</button>
+  </div>
+  <div id="ribbon">
+    <div class="rpanel" id="filePanel" hidden>
+      <div class="rg"><div class="rb">
+        <button id="startBtn" data-i="open" title="เริ่มใหม่ เปิดแบบสำเร็จรูป หรือโครงการของฉัน">เริ่ม/เปิดงาน</button>
+        <button id="saveAs" data-i="save" title="คัดลอกงานนี้เป็นโครงการใหม่">บันทึกเป็น…</button>
+      </div><i>โครงการ</i></div>
+      <div class="rg"><div class="rb">
+        <button id="exportJson" data-i="download" title="ส่งออกไฟล์โครงการ เก็บไว้หรือส่งต่อ">ไฟล์ .json</button>
+        <button id="exportPng" data-i="image" title="บันทึกภาพมุมมองปัจจุบัน">ภาพ PNG</button>
+      </div><i>ส่งออก</i></div>
     </div>
-    <div class="grp seg">
-      <button data-view="2d">แปลน 2D</button><button data-view="3d" class="on">3D</button>
-    </div>
-    <div class="grp">
-      <select id="level" title="ชั้นที่กำลังแก้"></select><button id="addLevel" title="เพิ่มชั้น">+ ชั้น</button>
-    </div>
-    <div class="grp" id="tools"></div>
-    <div class="grp" id="params"></div>
-    <div class="grp">
-      <button id="undo" title="Ctrl+Z">↶</button><button id="redo" title="Ctrl+Y">↷</button><button id="fit" title="พอดีจอ">⛶</button><button id="sideToggle" title="ซ่อน/แสดงแผงด้านขวา">▤</button>
+    <div class="rpanel" id="toolPanel">
+      <div class="rg"><div class="rb" id="tools"></div><i id="toolsCap">สร้าง</i></div>
+      <div class="rg" id="paramGrp"><div class="rb" id="params"></div><i>ขนาด (ม.)</i></div>
+      <div class="rg"><div class="rb">
+        <button data-view="2d" data-i="blueprint">แปลน 2D</button>
+        <button data-view="3d" data-i="cube" class="on">3D</button>
+      </div><i>มุมมอง</i></div>
+      <div class="rg"><div class="rb">
+        <label class="rf">ชั้นที่แก้ <select id="level" title="ชั้นที่กำลังแก้"></select></label>
+        <button id="addLevel" data-i="plus" title="เพิ่มชั้นบนของบ้าน">เพิ่มชั้น</button>
+      </div><i>ระดับชั้น</i></div>
     </div>
   </div>
 
@@ -206,15 +217,19 @@
       <div id="vp"></div>
       <div id="labels"></div>
       <div class="vstat"><span id="hint"></span><span id="coords"></span></div>
+      <div class="vbar">
+        <button id="fit" data-i="fit" title="พอดีจอ"><span class="vh">พอดีจอ</span></button>
+        <button id="sideToggle" data-i="props" title="ซ่อนหรือแสดงแผงคุณสมบัติและปริมาณ"><span class="vh">ซ่อนหรือแสดงแผงคุณสมบัติ</span></button>
+      </div>
     </div>
     <aside class="bside">
       <div id="props"></div>
-      <h3>📊 ถอดปริมาณ (BOQ) อัตโนมัติ</h3>
+      <h3>ถอดปริมาณ (BOQ) อัตโนมัติ</h3>
       <div id="boq"></div>
     </aside>
   </div>
   <dialog id="start"></dialog>
   <div id="toast" hidden></div>
-  <script type="module" src="src/bim/app.js?v=8a24406363"></script>
+  <script type="module" src="src/bim/app.js?v=2906fa675c"></script>
 </body>
 </html>
