@@ -62,10 +62,11 @@ export function makeGarden(m, style = m.brief?.garden || 'lawn') {
   const cand = []; for (let j = 0; j < Z.ny; j += 2) for (let i = 0; i < Z.nx; i += 2) { const k = Z.cell[j * Z.nx + i]; if (k === 'lawn' || k === 'gravel') { const [x, y] = Z.at(i, j), e = Math.min(x - S.x0, S.x1 - x, y - S.y0, S.y1 - y); if (e >= 0.7) cand.push([x, y, clearance(Z, x, y, 5, false)]); } }
   cand.sort((a, b) => b[2] - a[2] || a[1] - b[1] || a[0] - b[0]);
   const list = STYLE[style] || STYLE.lawn, maxTrees = Math.max(1, Math.min(10, Math.round(free / 16)));
+  const front = ([x, y]) => y < Z.c.box.y0; let nf = 0; // หน้าบ้านปลูกไม้ยืนต้นได้ต้นเดียวริมที่ดิน ไม่ให้บังตัวบ้าน
   for (let n = 0, miss = 0; n < maxTrees && miss < list.length; ) {
     const t = list[(n + miss) % list.length], P = PLANTS[t], need = Math.max(1.2, P.d * 0.3);
-    const q = cand.find(([x, y, cl]) => cl >= need && far(x, y, P.gap));
-    if (q) { add(t, q[0], q[1]); n++; miss = 0; } else miss++;
+    const q = cand.find(([x, y, cl]) => cl >= need && far(x, y, P.gap) && (!front([x, y]) || (!nf && Math.min(x - S.x0, S.x1 - x) < 2)));
+    if (q) { if (front(q)) nf++; add(t, q[0], q[1]); n++; miss = 0; } else miss++;
   }
   // รั้วต้นไม้: ด้านหน้าเตี้ย ด้านข้างและหลังสูง เว้นช่องทางเข้า
   const line = (t, a, b) => { const P = PLANTS[t], L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.floor(L / P.gap); for (let k = 0; k <= n; k++) { const x = a[0] + ((b[0] - a[0]) * k) / Math.max(1, n), y = a[1] + ((b[1] - a[1]) * k) / Math.max(1, n); if (Z.kind(x, y) === 'bed' && clearance(Z, x, y, 1) > 0.2 && far(x, y, P.gap * 0.9)) add(t, x, y); } };

@@ -29,6 +29,14 @@ import { family10Text } from './houses/family10.js';
 import { family4Text } from './houses/family4.js';
 import { family6Text } from './houses/family6.js';
 import { family7Text } from './houses/family7.js';
+import { happy1Text } from './houses/happy1.js';
+import { happy2Text } from './houses/happy2.js';
+import { happy3Text } from './houses/happy3.js';
+import { happy4Text } from './houses/happy4.js';
+import { happy5Text } from './houses/happy5.js';
+import { happy6Text } from './houses/happy6.js';
+import { happy7Text } from './houses/happy7.js';
+import { happy8Text } from './houses/happy8.js';
 import { cleanProducts } from './products.js';
 import { cleanBrief } from './design.js';
 
@@ -68,6 +76,14 @@ export function registerBuiltins() {
     ['family8', family8Text, 'บ้านครอบครัวไทยร่วมสมัย 8 (2 ชั้น 3 ห้องนอน 2 ห้องน้ำ หลังคาปั้นหยา ที่จอดรถ)'],
     ['family9', family9Text, 'บ้านครอบครัวไทยร่วมสมัย 9 (2 ชั้น 3 ห้องนอน 3 ห้องน้ำ หลังคาปั้นหยา ที่จอดรถ)'],
     ['family10', family10Text, 'บ้านครอบครัวไทยร่วมสมัย 10 (2 ชั้น 4 ห้องนอน 3 ห้องน้ำ หลังคาปั้นหยา ที่จอดรถ)'],
+    ['happy1', happy1Text, 'บ้านครอบครัวไทยเป็นสุข 1 (ชั้นเดียว 2 ห้องนอน หลังคาปั้นหยา ที่จอดรถ)'],
+    ['happy2', happy2Text, 'บ้านครอบครัวไทยเป็นสุข 2 (ชั้นเดียว 3 ห้องนอน 2 ห้องน้ำ ที่จอดรถ)'],
+    ['happy3', happy3Text, 'บ้านครอบครัวไทยเป็นสุข 3 (2 ชั้น 3 ห้องนอน 2 ห้องน้ำ ที่จอดรถ)'],
+    ['happy4', happy4Text, 'บ้านครอบครัวไทยเป็นสุข 4 (2 ชั้น 3 ห้องนอน 4 ห้องน้ำ ที่จอดรถ 2 คัน)'],
+    ['happy5', happy5Text, 'บ้านครอบครัวไทยเป็นสุข 5 (2 ชั้น 3 ห้องนอน 3 ห้องน้ำ มุขหน้าต่าง ที่จอดรถ)'],
+    ['happy6', happy6Text, 'บ้านครอบครัวไทยเป็นสุข 6 (2 ชั้น 3 ห้องนอน 3 ห้องน้ำ เฉลียงข้าง ที่จอดรถ)'],
+    ['happy7', happy7Text, 'บ้านครอบครัวไทยเป็นสุข 7 (2 ชั้น 3 ห้องนอน 5 ห้องน้ำ ห้องทำงาน ที่จอดรถ 2 คัน)'],
+    ['happy8', happy8Text, 'บ้านครอบครัวไทยเป็นสุข 8 (2 ชั้น 3 ห้องนอน 5 ห้องน้ำ ห้องพระ ดาดฟ้าเหนือที่จอดรถ)'],
   ]) { const h = parseHouse(text, id).def; HOUSES[id] = { ...h, name: h.name, label }; }
 }
 export function registerCustom(id, text) {

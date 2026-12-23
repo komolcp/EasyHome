@@ -753,8 +753,8 @@ $('#optOpacity').oninput = (e) => { plan.opts.underlayOpacity = +e.target.value;
 $('#optRoofLine').onchange = (e) => { plan.opts.roof = e.target.checked; plan.render(vw(), S.sel); };
 $('#optDims').onchange = (e) => { plan.opts.dims = e.target.checked; plan.render(vw(), S.sel); };
 $('#fit').onclick = () => plan.fit(vw());
-$('#optRoof').onchange = (e) => { three.opts.showRoof = !e.target.checked; schedule3D(); };
-$('#optCut').onchange = (e) => { three.opts.cut = e.target.checked; schedule3D(); };
+$('#optRoof').onchange = (e) => { three.opts.showRoof = !e.target.checked; if (e.target.checked) three.lift(); schedule3D(); };
+$('#optCut').onchange = (e) => { three.opts.cut = e.target.checked; if (e.target.checked) three.lift(); schedule3D(); };
 $('#view3dReset').onclick = () => { three.framed = false; three.frame(); };
 
 $('#saveJson').onclick = () => EX.exportJSON(S.model, S.log);
@@ -844,6 +844,7 @@ $('#disc').onchange = (e) => {
 $('#lyGarden').onchange = (e) => { three.opts.garden = e.target.checked; schedule3D(); };
 $('#lyFurn').onchange = (e) => { three.opts.furn = e.target.checked; schedule3D(); };
 $('#optReal').onchange = (e) => { three.opts.real = e.target.checked; schedule3D(); };
+$('#optScene').onchange = (e) => { three.opts.nature = e.target.value === 'nature'; three.framed = false; schedule3D(); };
 $('#optWind').onchange = (e) => setWind(+e.target.value);
 
 // ---------------- ทัวร์ชมบ้าน ----------------

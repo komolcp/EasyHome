@@ -10,7 +10,8 @@ import { sunVector } from './sun.js';
 import { buildSystems, buildLamps } from './systems3d.js';
 import { buildGarden } from './garden3d.js';
 import { buildInterior } from './interior3d.js';
-import { applyReal, roofUV, ridgeCaps, roomFinish, fixtures, lever, realMats } from './realism.js';
+import { applyReal, roofUV, ridgeCaps, roomFinish, fixtures, lever, realMats, REAL } from './realism.js';
+import { Scenery, LITE } from './scenery.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 export const V = (x, h, y) => new THREE.Vector3(x, h, -y);
@@ -82,7 +83,7 @@ export class House3D {
   constructor(el) {
     this.el = el;
     const r = (this.renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }));
-    r.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    r.setPixelRatio(Math.min(window.devicePixelRatio, LITE ? 1.6 : 2));
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFSoftShadowMap;
     r.localClippingEnabled = true;
@@ -90,7 +91,7 @@ export class House3D {
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0xdfe9f1);
-    this.camera = new THREE.PerspectiveCamera(40, 1, 0.1, 500);
+    this.camera = new THREE.PerspectiveCamera(40, 1, 0.1, 2800);
     this.controls = new OrbitControls(this.camera, r.domElement);
     this.controls.enableDamping = true;
     this.controls.maxPolarAngle = Math.PI * 0.495;
@@ -100,7 +101,7 @@ export class House3D {
     this.scene.add(this.sky);
     const sun = (this.sun = new THREE.DirectionalLight(0xffffff, 2.2));
     sun.castShadow = true;
-    sun.shadow.mapSize.set(4096, 4096);
+    sun.shadow.mapSize.setScalar(LITE ? 2048 : 4096);
     Object.assign(sun.shadow.camera, { left: -17, right: 17, top: 17, bottom: -17, near: 1, far: 120 });
     sun.shadow.bias = -0.0003;
     sun.shadow.normalBias = 0.02;
@@ -112,19 +113,25 @@ export class House3D {
     ground.receiveShadow = true;
     this.scene.add(ground);
 
+    this.scenery = new Scenery(this.scene, r); // ฉากธรรมชาติของโหมดสมจริง
     this.group = new THREE.Group();
     this.scene.add(this.group);
     this.mats = makeMaterials();
     this.tmpMats = [];
     this.casterMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide });
     this.cutPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 2);
-    this.opts = { showRoof: true, cut: false, arch: 'solid', struct: false, steel: false, elec: false, san: false, hvac: false, lamps: true, garden: true, openDoors: false, real: false, furn: true };
+    this.opts = { showRoof: true, cut: false, arch: 'solid', struct: false, steel: false, elec: false, san: false, hvac: false, lamps: true, garden: true, openDoors: false, real: true, nature: true, furn: true };
     this.framed = false;
 
     new ResizeObserver(() => this.resize()).observe(el);
     this.resize();
-    const loop = () => {
-      if (this.drive) this.drive(); else this.controls.update();
+    let fr = 0, last = 0, slow = 0, n0 = 0;
+    const loop = (now = 0) => {
+      // เครื่องช้า: ลดความละเอียดลงทีละขั้น · เงาไม้ไหวคำนวณใหม่ทุก 4 เฟรม
+      const dt = now - last; last = now; if (dt > 0 && dt < 180) { slow += dt; if (++n0 === 45) { const pr = r.getPixelRatio(); if (slow / 45 > 42 && pr > 1 && !this.drive) r.setPixelRatio(Math.max(1, pr * 0.8)); slow = n0 = 0; } }
+      if (this.nature) { r.shadowMap.autoUpdate = false; if (fr++ % 4 === 0) r.shadowMap.needsUpdate = true; } else r.shadowMap.autoUpdate = true;
+      if (this.drive) this.drive(); else { this.controls.update(); const n = THREE.MathUtils.clamp(this.camera.position.distanceTo(this.controls.target) * 0.02, 0.08, 0.6); if (Math.abs(n - this.camera.near) > n * 0.1) { this.camera.near = n; this.camera.updateProjectionMatrix(); } }
+      if (this.nature) this.scenery.tick(performance.now() / 1000);
       this.garden?.userData.tick?.(performance.now() / 1000);
       r.render(this.scene, this.camera);
       if (this.afterRender) this.afterRender();
@@ -170,21 +177,26 @@ export class House3D {
     const real = this.opts.real && !xray, R = (this.R ||= realMats());
     applyReal(M, real);
     this.renderer.toneMapping = real ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
-    this.renderer.toneMappingExposure = 1.1;
-    this.scene.environment = real ? this.env() : null;
+    this.renderer.toneMappingExposure = 1.2;
+    this.nature = real && this.opts.nature && !this.opts.struct && !this.opts.san && !!full.site;
+    this.scene.environment = real && !this.nature ? this.env() : null; // มีฉากธรรมชาติ: updateSun ใส่แสงสะท้อนจากท้องฟ้า
     this.scene.environmentIntensity = 0.35;
+    this.scenery.root.visible = this.nature; this.ground.visible = !this.nature; this.scene.fog = this.nature ? this.scenery.fog : null;
+    if (this.nature) this.scenery.build(full, false);
+    { const c = this.sun.shadow.camera, s = this.nature ? 23 : 17; if (c.right !== s) { Object.assign(c, { left: -s, right: s, top: s, bottom: -s }); c.updateProjectionMatrix(); } }
     const clip = this.opts.cut ? [this.cutPlane] : null;
     this.cutPlane.constant = (only ? levelOf(m, only) : fl) + 1.5;
-    for (const mt of [M.wallExt, M.wallInt, M.siding, M.pvc, M.block, M.frame, M.wood, M.woodLight, M.glass, M.frameBeige, R.wallTile, R.skirt, R.white, R.dark, R.bulb, R.chrome]) {
+    for (const mt of [M.wallExt, M.wallInt, M.siding, M.pvc, M.block, M.frame, M.wood, M.woodLight, M.glass, M.frameBeige, R.curtain, R.wallTile, R.skirt, R.white, R.dark, R.bulb, R.chrome]) {
       mt.clippingPlanes = clip;
       mt.needsUpdate = true;
     }
     // สีของสินค้าจริงที่เลือก (ไม่ได้เลือก = สีตั้งต้น)
-    const paint = (mt, p) => { mt.userData.base ??= mt.color.getHex(); p?.color ? mt.color.set(p.color) : mt.color.setHex(mt.userData.base); };
+    const paint = (mt, p, k) => { mt.userData.base ??= mt.color.getHex(); p?.color ? mt.color.set(p.color) : mt.color.setHex((real && REAL[k]) || mt.userData.base); };
     const P = m.products || {}, byMat = {}; for (const [s, k] of Object.entries(SLOT_MAT)) if (P[s]) byMat[k] = P[s];
     const look = m.look || {}, L = { wallExt: look.wallExt, wallInt: look.wallInt, roofTile: look.roof, roof: look.roof }; // สีที่เลือกเอง (สินค้าจริงมาก่อน)
-    for (const k of new Set([...Object.values(SLOT_MAT), 'wallExt', 'wallInt', 'roofTile', 'roof'])) paint(M[k], byMat[k] || (L[k] ? { color: L[k] } : null));
-    for (const [k, mt] of Object.entries(M.floor)) paint(mt, P[`fl_${k}`]);
+    for (const k of new Set([...Object.values(SLOT_MAT), 'wallExt', 'wallInt', 'roofTile', 'roof', ...Object.keys(REAL)])) if (M[k]?.isMaterial) paint(M[k], byMat[k] || (L[k] ? { color: L[k] } : null), k);
+    for (const [k, mt] of Object.entries(M.floor)) paint(mt, P[`fl_${k}`], k);
+    M.glass.color.setHex(real ? 0x6f8f98 : 0x9ec9e8); M.glass.envMapIntensity = real ? 2.4 : 1; if (real) M.glass.opacity = 0.42;
     const shopMat = {}, opMat = (o, base) => { // ประตูหน้าต่างแยกสีตามรหัส
       const c = P[`op_${o.tag}`]?.color; if (!c) return base;
       return (shopMat[`${o.tag}|${base.uuid}`] ||= (() => { const x = base.clone(); x.color.set(c); x.clippingPlanes = clip; this.tmpMats.push(x); return x; })());
@@ -386,6 +398,11 @@ export class House3D {
           if (real) { const e = x + (x < 0 ? 1 : -1) * (pw / 2 - 0.05); for (const s of [-1, 1]) box(0.02, Math.min(0.4, ih * 0.3), 0.02, e, -hh / 2 + 1.0, z + s * 0.035, R.chrome, false); }
         }
       }
+      // ผ้าม่านโปร่งด้านในของหน้าต่างและบานเลื่อนกระจก
+      if (real && w.kind === 'ext' && (o.kind === 'window' || o.glass) && ww >= 0.9 && hh >= 0.9) {
+        const q = onWallPt(I, u0 + ww / 2, 0.6), inn = m.rooms.some((r) => (r.f || 1) === (w.f || 1) && r.level >= fl - 0.021 && !OUTDOOR.test(r.name) && inPoly(q[0], q[1], r.poly.map((p) => pt(m, p)), 0)) ? -1 : 1, cw = ww * 0.27;
+        for (const s of [-1, 1]) { const geo = new THREE.PlaneGeometry(cw, hh, 40, 1), a = geo.attributes.position; for (let k = 0; k < a.count; k++) a.setZ(k, 0.028 * Math.sin(a.getX(k) * 62)); geo.computeVertexNormals(); const c = new THREE.Mesh(geo, R.curtain); c.position.set(s * (ww - cw) / 2, 0, inn * (w.t / 2 + 0.05)); c.receiveShadow = true; grp.add(c); }
+      }
       // บัวปูนปั้นเหนือช่องเปิดภายนอก 10×10 ซม. ยื่นข้างละ 10 ซม. (A-17, A-18)
       if (w.kind === 'ext' && !m.raised) {
         const mid = onWallPt(I, u0 + ww / 2, 0.6), inside = m.rooms.some((r) => (r.f || 1) === (w.f || 1) && r.level >= fl - 0.021 && !OUTDOOR.test(r.name) && inPoly(mid[0], mid[1], r.poly.map((p) => pt(m, p)), 0));
@@ -456,7 +473,9 @@ export class House3D {
       for (const c of roofPolys(m, r)) {
         const bot = c.map(([x, y]) => roofUnderside(m, r, x, y)), top = bot.map((h) => h + (r.thick || 0.15)), mt = r.fin === 'tile' ? M.roofTile : M.roof, geo = prism(c, bot, top);
         roofUV(geo, c, bot);
-        add(new THREE.Mesh(geo, hideRoof ? this.casterMat : isSel('roof', r.id) ? hi(mt) : mt));
+        const top1 = isSel('roof', r.id) ? hi(mt) : mt, nt = (c.length - 2) * 3;
+        if (real && !hideRoof) { geo.addGroup(0, nt, 0); geo.addGroup(nt, nt, 1); geo.addGroup(nt * 2, c.length * 6, 2); } // ผิวบน · ฝ้าชายคาไม้ · เชิงชาย
+        add(new THREE.Mesh(geo, hideRoof ? this.casterMat : real ? [top1, R.soffit, R.fascia] : top1)).userData.roof = true;
       }
     }
     if (real && !hideRoof) g.add(ridgeCaps(m, (r) => (r.fin === 'tile' ? M.roofTile : M.roof)));
@@ -467,7 +486,7 @@ export class House3D {
 
     root.add(buildSystems(full, this.opts, sel));
     this.garden = null;
-    if (this.opts.garden && full.site) { const gd = buildGarden(full, sel); gd.visible = this.opts.arch === 'solid'; root.add(gd); this.garden = gd; }
+    if (this.opts.garden && full.site) { const gd = buildGarden(full, sel, this.nature); gd.visible = this.opts.arch === 'solid'; root.add(gd); this.garden = gd; }
     if (this.opts.furn && this.opts.arch === 'solid') { const fu = buildInterior(full, sel, { only, sanitary: !this.opts.san }); fu.traverse((o) => { if (o.isMesh && o.material.clippingPlanes !== clip) { o.material.clippingPlanes = clip; o.material.needsUpdate = true; } }); root.add(fu); }
     const under = this.opts.struct || this.opts.san;
     this.ground.material.transparent = under;
@@ -493,6 +512,13 @@ export class House3D {
     this.sun.intensity = up ? 0.6 + 3.1 * Math.pow(k, 0.35) : 0;
     this.sun.color.setHSL(0.1, 0.75 * (1 - Math.min(1, k * 2)), 0.6 + 0.4 * Math.min(1, k * 2));
     this.sky.intensity = up ? 0.35 + 0.75 * Math.min(1, k * 2.5) : 0.13;
+    const k0 = Math.min(1, k * 2);
+    this.sky.color.set(this.nature ? 0xffeeda : 0xffffff);
+    if (this.nature) { // แดดอุ่น ฟ้าสว่าง เงานุ่ม
+      const d = V(s.v[0], s.v[2], s.v[1]).normalize(); this.scene.environment = this.scenery.light(d, up, k); this.scene.environmentIntensity = up ? 0.75 : 0.5;
+      this.scenery.lampOn(!up && this.opts.lamps);
+      this.sun.color.setRGB(1, 0.80 + 0.14 * k0, 0.56 + 0.30 * k0); this.sun.intensity = up ? 1.2 + 3.4 * Math.pow(k, 0.4) : 0; this.sky.intensity = up ? 0.45 + 0.45 * k0 : 0.12;
+    }
     if (this.R) this.R.bulb.emissiveIntensity = !up && this.opts.lamps ? 2.4 : 0.25; // หลอดไฟสว่างตอนกลางคืน
     this.scene.background.set(up ? (k < 0.17 ? 0xf3d9c0 : 0xdfe9f1) : 0x1c2740);
     if (this.lamps) { this.lamps.traverse((o) => o.dispose?.()); this.scene.remove(this.lamps); this.lamps = null; }
@@ -511,9 +537,20 @@ export class House3D {
     if (box.isEmpty()) return;
     const c = (this.center = box.getCenter(new THREE.Vector3())), size = box.getSize(new THREE.Vector3()).length();
     this.controls.target.copy(c);
-    this.camera.position.copy(c).add(new THREE.Vector3(-0.6, 0.55, 0.85).normalize().multiplyScalar(size * 1.7));
+    if (this.nature) { // ระดับสายตาจากหน้าบ้าน แบบภาพถ่ายบ้าน (จอแนวตั้งถอยออกให้เห็นทั้งหลัง)
+      this.controls.target.y = Math.max(1.2, c.y * 0.95);
+      const D = size * 1.1 * Math.max(1, 1.25 / this.camera.aspect), trees = (this.garden?.children || []).filter((o) => o.userData.sway?.tree).map((o) => o.position); let best = null; // เลือกมุมที่ต้นไม้บังบ้านน้อยที่สุด
+      for (const a of [-0.52, 0.52, -0.36, 0.36, -0.68, 0.68, -0.2, 0.2]) { const e = new THREE.Vector3(Math.sin(a), 0, Math.cos(a)); let b = Math.abs(Math.abs(a) - 0.52) * 0.5; for (const t of trees) { const q = t.clone().sub(c), z = q.dot(e), side = Math.abs(q.x * e.z - q.z * e.x); if (z > 0) b += Math.max(0, 1 - side / (size * 0.3)) * (1 + z / D); } if (!best || b < best.b - 1e-6) best = { a, b }; }
+      this.camera.position.copy(c).add(new THREE.Vector3(Math.sin(best.a), 0.1, Math.cos(best.a)).multiplyScalar(D));
+    } else this.camera.position.copy(c).add(new THREE.Vector3(-0.6, 0.55, 0.85).normalize().multiplyScalar(size * 1.7));
     this.updateSun();
     this.framed = true;
+  }
+
+  // ยกกล้องขึ้นมองลงในบ้าน เมื่อซ่อนหลังคาหรือตัดผนังขณะกล้องอยู่ระดับสายตา
+  lift() {
+    const t = this.controls.target, d = this.camera.position.clone().sub(t), L = d.length(); if (d.y / L > 0.55) return;
+    const f = Math.hypot(d.x, d.z) || 1; this.camera.position.set(t.x + (d.x / f) * L * 0.72, t.y + L * 0.7, t.z + (d.z / f) * L * 0.72);
   }
 
   // เรนเดอร์ภาพขนาดที่กำหนดโดยไม่รบกวนจอ
@@ -521,6 +558,7 @@ export class House3D {
     const r = this.renderer, pr = r.getPixelRatio();
     r.setPixelRatio(1);
     r.setSize(w, h, false);
+    r.shadowMap.needsUpdate = true;
     r.render(this.scene, cam);
     const url = r.domElement.toDataURL(type, 0.88);
     r.setPixelRatio(pr);
@@ -536,7 +574,7 @@ export class House3D {
       const a = o.geometry.attributes.position, st = Math.max(1, Math.floor(a.count / 60));
       for (let i = 0; i < a.count; i += st) { v.fromBufferAttribute(a, i).applyMatrix4(o.matrixWorld); if (v.y > -2.4) P.push(v.clone()); }
     });
-    const box = new THREE.Box3().setFromPoints(P), d = new THREE.Vector3(...dir).normalize(), cam = new THREE.PerspectiveCamera(30, w / h, 0.1, 500);
+    const box = new THREE.Box3().setFromPoints(P), d = new THREE.Vector3(...dir).normalize(), cam = new THREE.PerspectiveCamera(30, w / h, 0.3, 2800);
     const c = box.getCenter(new THREE.Vector3()), T = Math.tan((15 * Math.PI) / 180);
     cam.position.copy(d); cam.lookAt(0, 0, 0); cam.updateMatrixWorld();
     const X = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0), Y = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 1);
@@ -571,7 +609,7 @@ export class House3D {
     const tmp = [];
     this.arch.traverse((o) => {
       if (!o.isMesh) return;
-      const mesh = new THREE.Mesh(o.geometry, o.material === this.mats.glass ? glass : o.material === this.mats.roof || o.material === this.mats.roofTile || o.material === this.casterMat ? roof : o.material === this.mats.siding ? side : white);
+      const mesh = new THREE.Mesh(o.geometry, o.material === this.mats.glass ? glass : o.userData.roof || o.material === this.mats.roof || o.material === this.mats.roofTile || o.material === this.casterMat ? roof : o.material === this.mats.siding ? side : white);
       mesh.matrixAutoUpdate = false; mesh.matrix.copy(o.matrixWorld);
       const e = new THREE.EdgesGeometry(o.geometry, 25), ln = new THREE.LineSegments(e, lm);
       ln.matrixAutoUpdate = false; ln.matrix.copy(o.matrixWorld);
@@ -581,10 +619,10 @@ export class House3D {
     const ch = (b.h0 + b.h1) / 2, cu = (b.u0 + b.u1) / 2, at = (d) => (ax === 'y' ? V(cu, ch, d) : V(d, ch, cu));
     cam.position.copy(at(sgn * 80)); cam.lookAt(at(sgn * 80 - sgn));
     if (cut !== undefined) this.renderer.clippingPlanes = [ax === 'y' ? new THREE.Plane(new THREE.Vector3(0, 0, sgn), sgn * cut) : new THREE.Plane(new THREE.Vector3(-sgn, 0, 0), sgn * cut)];
-    const keep = this.scene;
-    this.scene = scene;
+    const keep = this.scene, tm = this.renderer.toneMapping;
+    this.scene = scene; this.renderer.toneMapping = THREE.NoToneMapping;
     const url = this.capture(Math.round(2 * hw * ppm), Math.round(2 * hh * ppm), cam);
-    this.scene = keep;
+    this.scene = keep; this.renderer.toneMapping = tm;
     this.renderer.clippingPlanes = [];
     tmp.forEach((e) => e.dispose());
     side.map.dispose();

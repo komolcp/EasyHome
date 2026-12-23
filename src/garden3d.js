@@ -27,7 +27,13 @@ function flutter(m) {
       #endif
       float tip = clamp(position.y + 0.5, 0.0, 1.0);
       transformed.z += sin(uTime * (4.0 + mod(ph, 3.0)) + ph) * 0.18 * uWind * tip;
-      transformed.x += cos(uTime * 3.1 + ph * 0.7) * 0.07 * uWind * tip;`);
+      transformed.x += cos(uTime * 3.1 + ph * 0.7) * 0.07 * uWind * tip;`)
+      // แสงตกบนพุ่มทั้งก้อนแทนใบทีละแผ่น พุ่มจึงดูนุ่มและมีด้านสว่างด้านมืด
+      .replace('#include <defaultnormal_vertex>', `#include <defaultnormal_vertex>
+      #ifdef USE_INSTANCING
+      transformedNormal = normalMatrix * normalize(instanceMatrix[3].xyz + vec3(0.0, 0.35, 0.0));
+      #endif`);
+    s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);');
   };
   m.customProgramCacheKey = () => 'flutter';
   return m;
@@ -97,6 +103,8 @@ const barkTex = (palm) => canvasTex(`bark:${palm}`, 64, 128, (g, w, h) => {
   else for (let i = 0; i < 70; i++) { g.fillStyle = r() < 0.5 ? '#a89e8e' : '#efe9df'; g.fillRect(r() * w, r() * h, 1 + r() * 2, 8 + r() * 30); }
 });
 const leafMat = new Map();
+// เขียวอมเหลืองแบบใบไม้กลางแดด (ท้องฟ้าสีฟ้าทำให้เขียวล้วนดูอมฟ้าเกินจริง)
+const sunny = (c, k = 1) => new THREE.Color(c).multiply(new THREE.Color(1.3 * k, 1.02 * k, 0.55 * k)).getHex();
 function leafMaterial(map, color, sel) {
   const k = `${map.uuid}|${color}|${sel}`; if (leafMat.has(k)) return leafMat.get(k);
   const m = flutter(new THREE.MeshStandardMaterial({ map, color: sel ? 0x6f9cff : color, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.75, emissive: sel ? 0x2f6fed : 0, emissiveIntensity: sel ? 0.35 : 0 }));
@@ -128,7 +136,8 @@ function leafM(p, dir, w, l, roll, zs = 1) {
 function instanced(geo, material, mats, r, vary = 0.18) {
   if (!mats.length) return null;
   const o = new THREE.InstancedMesh(geo, material, mats.length), c = new THREE.Color();
-  mats.forEach((x, i) => { o.setMatrixAt(i, x); const k = 1 - vary / 2 + r() * vary; o.setColorAt(i, c.setRGB(k, k * (0.97 + r() * 0.06), k)); });
+  let y0 = Infinity, y1 = -Infinity; for (const x of mats) { y0 = Math.min(y0, x.elements[13]); y1 = Math.max(y1, x.elements[13]); }
+  mats.forEach((x, i) => { o.setMatrixAt(i, x); const k = (1 - vary / 2 + r() * vary) * (vary > 0.15 ? 0.62 + 0.5 * ((x.elements[13] - y0) / (y1 - y0 || 1)) : 1); /* ใต้พุ่มมืดกว่ายอด */ o.setColorAt(i, c.setRGB(k, k * (0.97 + r() * 0.06), k)); });
   o.castShadow = true; o.receiveShadow = true; if (material.userData.depth) o.customDepthMaterial = material.userData.depth; return o;
 }
 // กระจุกใบรอบจุด c ขนาด R (รี: ry ต่อ R) · n แผ่น · out = ทิศหลักของใบ
@@ -228,9 +237,9 @@ function plant(p, P, sel) {
   if (crownWood.length) add(tgt, new THREE.Mesh(mergeGeometries(crownWood), barkMat(P.trunk || 0x6b4f37, false)));
   if (cores.length) { // แกนทรงพุ่มสีเข้ม ปิดช่องโหว่ระหว่างใบ
     const parts = cores.map(([c, R, ry, box]) => (box ? new THREE.BoxGeometry(box.x * 2, box.y * 2, box.z * 2).translate(c.x, c.y, c.z) : new THREE.IcosahedronGeometry(1, 1).scale(R, R * ry, R).translate(c.x, c.y, c.z)));
-    add(tgt, new THREE.Mesh(mergeGeometries(parts), M(new THREE.Color(P.leaf).multiplyScalar(0.55).getHex(), { roughness: 1 })));
+    add(tgt, new THREE.Mesh(mergeGeometries(parts), M(sunny(P.leaf, 0.3), { roughness: 1 })));
   }
-  const lm = leafMaterial(twig, P.leaf, sel), leafGeo = P.kind === 'palm' || P.kind === 'clump' ? FROND : QUAD;
+  const lm = leafMaterial(twig, sunny(P.leaf), sel), leafGeo = P.kind === 'palm' || P.kind === 'clump' ? FROND : QUAD;
   add(tgt, instanced(leafGeo, lm, leaves, r));
   if (flowers.length && P.flower) add(tgt, instanced(CROSS, leafMaterial(flowerTex(fl, P.flower), 0xffffff, false), flowers, r, 0.1));
   if (fruits.length) add(tgt, instanced(new THREE.SphereGeometry(1, 8, 6), M(P.fruit, { roughness: 0.6 }), fruits, r, 0.2));
@@ -240,7 +249,7 @@ function plant(p, P, sel) {
 }
 
 // พื้นแต่ละชนิดรวมเป็นแผ่นเดียว (ต่อช่องที่อยู่ติดกันในแถวเดียวกันเป็นสี่เหลี่ยม)
-function surfaces(Z) {
+function surfaces(Z, real) {
   const g = new THREE.Group(), by = {};
   for (let j = 0; j < Z.ny; j++) for (let i = 0; i < Z.nx; ) {
     const k = Z.cell[j * Z.nx + i]; let e = i; while (e + 1 < Z.nx && Z.cell[j * Z.nx + e + 1] === k) e++;
@@ -249,6 +258,7 @@ function surfaces(Z) {
   }
   const lift = { lawn: 0.012, gravel: 0.014, bed: 0.016, walk: 0.03, drive: 0.035 };
   for (const [k, R] of Object.entries(by)) {
+    if (real && k === 'lawn') continue; // โหมดสมจริงใช้พื้นหญ้าของฉาก
     const pos = [], uv = [], h = lift[k];
     for (const [x0, x1, y0, y1] of R) { const a = V(x0, h, y0), b = V(x1, h, y0), c = V(x1, h, y1), d = V(x0, h, y1); pos.push(...a.toArray(), ...b.toArray(), ...c.toArray(), ...a.toArray(), ...c.toArray(), ...d.toArray()); uv.push(x0, y0, x1, y0, x1, y1, x0, y0, x1, y1, x0, y1); }
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.computeVertexNormals();
@@ -267,12 +277,12 @@ function groundTex(k) {
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(0.5, 0.5); return t;
 }
 
-export function buildGarden(m, sel) {
+export function buildGarden(m, sel, real = false) {
   const g = new THREE.Group(), G0 = gardenOf(m), Z = zones(m, G0.style), S = Z.S, sway = [];
-  g.add(surfaces(Z));
+  g.add(surfaces(Z, real));
   // รั้วโปร่งรอบที่ดิน เว้นช่องทางรถเข้าและทางเดิน
-  const gate = (x, y) => Z.lanes.some((r) => x > r.x0 - 0.1 && x < r.x1 + 0.1 && y < S.y0 + 0.3), fence = M(0x8e9399, { metalness: 0.3, roughness: 0.5 });
-  const run = (a, b) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(L / 2.5)); for (let k = 0; k < n; k++) { const p = [a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n], q = [a[0] + ((b[0] - a[0]) * (k + 1)) / n, a[1] + ((b[1] - a[1]) * (k + 1)) / n], mid = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]; if (gate(...mid)) continue; for (const h of [0.35, 1.35]) { const rail = new THREE.Mesh(GEO.box, fence); rail.position.copy(V(mid[0], h, mid[1])); rail.scale.set(Math.abs(q[0] - p[0]) || 0.05, 0.05, Math.abs(q[1] - p[1]) || 0.05); g.add(rail); } const post = new THREE.Mesh(GEO.post, fence); post.position.copy(V(p[0], 0.75, p[1])); post.castShadow = true; g.add(post); } };
+  const gate = (x, y) => Z.lanes.some((r) => x > r.x0 - 0.1 && x < r.x1 + 0.1 && y < S.y0 + 0.3), fence = real ? M(0x7a5c42) : M(0x8e9399, { metalness: 0.3, roughness: 0.5 }), rails = real ? [0.4, 0.75, 1.1] : [0.35, 1.35], rt = real ? 0.09 : 0.05; // สมจริง: รั้วไม้ระแนงนอน
+  const run = (a, b) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(L / 2.5)); for (let k = 0; k < n; k++) { const p = [a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n], q = [a[0] + ((b[0] - a[0]) * (k + 1)) / n, a[1] + ((b[1] - a[1]) * (k + 1)) / n], mid = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]; if (gate(...mid)) continue; for (const h of rails) { const rail = new THREE.Mesh(GEO.box, fence); rail.position.copy(V(mid[0], h, mid[1])); rail.scale.set(Math.abs(q[0] - p[0]) || 0.05, rt, Math.abs(q[1] - p[1]) || 0.05); rail.castShadow = real; g.add(rail); } const post = new THREE.Mesh(GEO.post, fence); post.position.copy(V(p[0], real ? 0.62 : 0.75, p[1])); if (real) post.scale.set(1.15, 0.83, 1.15); post.castShadow = true; g.add(post); } };
   run([S.x0, S.y0], [S.x1, S.y0]); run([S.x1, S.y0], [S.x1, S.y1]); run([S.x1, S.y1], [S.x0, S.y1]); run([S.x0, S.y1], [S.x0, S.y0]);
   for (const p of G0.plants) { const P = PLANTS[p.t]; if (P) { const o = plant(p, P, sel?.kind === 'plant' && sel.id === p.id); o.userData.kind = 'plant'; o.userData.id = p.id; sway.push(o.userData.sway); g.add(o); } }
   // ลม: ทั้งต้นเอนเล็กน้อยตามทิศลม ทรงพุ่มไหวมากกว่าและมีลมกระโชกเป็นระยะ

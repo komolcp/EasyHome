@@ -217,7 +217,7 @@ export function parseHouse(text, id = 'custom') {
     const q = boxOf(a, b), o = (r.kv.over || '').split(',').map(num), o1 = Number.isFinite(o[0]) ? o[0] : 0.8, o2 = Number.isFinite(o[1]) ? o[1] : o1;
     if (!r.kv.over) say(r.n, 'warn', 'ไม่ระบุ over (ระยะชายคา, ระยะยื่นปลายจั่ว) ใช้ 0.80');
     const B = { i, r, type, pitch, eaveH, q, o1, o2, name: r.txt[0] || `หลังคา ${i + 1}`, fin: r.a.includes('metal') ? undefined : 'tile', thick: num(r.kv.thick) || (r.a.includes('metal') ? 0.15 : 0.3), hip: new Set((r.kv.hip || '').split(',').filter(Boolean)) };
-    if (type === 'shed') { B.rise = r.kv.rise; if (!['+x', '-x', '+y', '-y'].includes(B.rise)) bad('เพิงต้องระบุ rise=+x, -x, +y หรือ -y (ทิศที่หลังคาสูงขึ้น)'); }
+    if (type === 'shed') { B.rise = r.kv.rise; if (!['+x', '-x', '+y', '-y'].includes(B.rise)) bad('เพิงต้องระบุ rise=+x, -x, +y หรือ -y (ทิศที่หลังคาสูงขึ้น)'); const s = B.rise[1] === 'x' ? 'y' : 'x'; for (const e of B.hip) if (e[0] !== s || !'01'.includes(e[1])) bad(`hip=${e} ของเพิงต้องเป็นปลายด้านข้าง (${s}0 หรือ ${s}1)`); }
     else { B.ridge = r.kv.ridge || (q.x1 - q.x0 >= q.y1 - q.y0 ? 'x' : 'y'); if (!['x', 'y'].includes(B.ridge)) bad('ridge ต้องเป็น x หรือ y (แนวที่สันหลังคาวิ่งไป)'); if (type === 'hip') B.hip = new Set([B.ridge + '0', B.ridge + '1']); for (const e of B.hip) if (e[0] !== B.ridge || !'01'.includes(e[1])) bad(`hip=${e} ต้องเป็นปลายของแนวสัน (${B.ridge}0 หรือ ${B.ridge}1)`); }
     blocks.push(B);
   });
@@ -235,13 +235,13 @@ export function parseHouse(text, id = 'custom') {
   for (const B of blocks) {
     const { q, ov } = B, rect = { x0: near('x', q.x0 - ov.x0), x1: near('x', q.x1 + ov.x1), y0: near('y', q.y0 - ov.y0), y1: near('y', q.y1 + ov.y1) };
     const D = { '+x': ['x0', 'ด้านซ้าย'], '-x': ['x1', 'ด้านขวา'], '+y': ['y0', 'ด้านหน้า'], '-y': ['y1', 'ด้านหลัง'] };
-    const c = B.ridge === 'x' ? 'y' : 'x', rises = B.type === 'shed' ? [B.rise] : ['+' + c, '-' + c, ...[...B.hip].map((e) => (e[1] === '0' ? '+' : '-') + e[0])];
+    const c = B.ridge === 'x' ? 'y' : 'x', rises = B.type === 'shed' ? [B.rise, ...[...B.hip].map((e) => (e[1] === '0' ? '+' : '-') + e[0])] : ['+' + c, '-' + c, ...[...B.hip].map((e) => (e[1] === '0' ? '+' : '-') + e[0])];
     B.p = rises.map((rise, j) => ({ id: `rf${B.i + 1}${rises.length > 1 ? 'abcd'[j] : ''}`, name: rises.length > 1 ? `${B.name} ${D[rise][1]}` : B.name, ...clone(rect), pitch: B.pitch, eaveH: B.eaveH, thick: B.thick, ...(B.fin ? { fin: B.fin } : {}), rise, eaveRef: near(rise[1], q[D[rise][0]]) }));
     B.b = { x0: q.x0 - ov.x0, x1: q.x1 + ov.x1, y0: q.y0 - ov.y0, y1: q.y1 + ov.y1 };
     const t = Math.tan((B.pitch * Math.PI) / 180); B.low = B.eaveH - B.o1 * t;
   }
   for (const B of blocks) {
-    const other = blocks.filter((t) => t !== B && B.b.x0 < t.b.x1 - 0.01 && B.b.x1 > t.b.x0 + 0.01 && B.b.y0 < t.b.y1 - 0.01 && B.b.y1 > t.b.y0 + 0.01);
+    const other = blocks.filter((t) => t !== B && Math.abs(t.eaveH - B.eaveH) < 1.5 /* กันสาดชั้นล่างกับหลังคาชั้นบนไม่ต่อกัน */ && B.b.x0 < t.b.x1 - 0.01 && B.b.x1 > t.b.x0 + 0.01 && B.b.y0 < t.b.y1 - 0.01 && B.b.y1 > t.b.y0 + 0.01);
     for (const P of B.p) {
       let pcs = [B.p.filter((x) => x !== P).map((x) => [P.id, x.id])];
       for (const T of other) {

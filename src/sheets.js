@@ -239,7 +239,7 @@ function rcSection(name, B) {
   const o = [], w = B.b / 2, h = B.h, c = 0.025, bar = (l, dirn, y0) => l.forEach(([n, d], k) => { const y = y0 + dirn * k * 0.035; for (let i = 0; i < n; i++) o.push(ci('', [n === 1 ? 0 : -w + c + 0.014 + ((2 * w - 2 * c - 0.028) * i) / (n - 1), y], Math.max(0.006, d / 2000), { fill: '#b91c1c', c: '#b91c1c' })); });
   o.push(pl('', [[-w, 0], [w, 0], [w, h], [-w, h]], { close: true, w: 1.8, fill: 'rgba(200,200,200,.25)' }), pl('', [[-w + c, c], [w - c, c], [w - c, h - c], [-w + c, h - c]], { close: true, c: '#1d4ed8', w: 1.2 }));
   if (B.bars) bar([[2, B.bars[1]], [0, 0]], 1, c + 0.014), bar([[2, B.bars[1]]], -1, h - c - 0.014);
-  else if (name === 'B8') { bar([B.bot[0], B.bot[1]], 1, c + 0.014); bar([B.top[0]], -1, h - c - 0.014); bar([B.top[1]], -1, 0.38); } else { const merge = (l) => (l.length > 1 && l[0][0] === 2 && l[1][0] === 1 ? l : l); // เหล็กกลางอยู่ชั้นเดียวกับเหล็กมุม
+  else if (name === 'B8' && B.top[1]) { bar([B.bot[0], B.bot[1]], 1, c + 0.014); bar([B.top[0]], -1, h - c - 0.014); bar([B.top[1]], -1, 0.38); } else { const merge = (l) => (l.length > 1 && l[0][0] === 2 && l[1][0] === 1 ? l : l); // เหล็กกลางอยู่ชั้นเดียวกับเหล็กมุม
     const row = (l, y) => { l = merge(l); l.forEach(([n, d], k) => bar([[k ? 1 : n, d]], 1, y)); }; row(B.top, h - c - 0.014); row(B.bot, c + 0.014); if (B.mid) bar([[B.mid[0], B.mid[1]]], 1, c + (B.mid[0] === 1 ? 0.014 : 0.05)); }
   o.push(...dim([-w, h + 0.03], [w, h + 0.03], fmt(B.b), { h: 0.036, tick: 0.012 }), ...dim([-w - 0.035, 0], [-w - 0.035, h], fmt(h), { h: 0.036, tick: 0.012 }));
   const body = svg(primsToSVG(o), { x0: -w - 0.09, x1: w + 0.03, y0: -0.02, y1: h + 0.09 }, 15);
@@ -336,7 +336,7 @@ export function buildSheetSet(m, log, three) {
   const keepO = { ...three.opts }, keepT = { ...three.sunTime }, P = m.project, Q = quantities(m), rev = structuralReview(m), chk = permitChecks(m), pile = m.structure.foundation === 'pile';
   const C = cat(m), { FOOTINGS, FOOTING_BOTTOM, PILE, BEAMS, COLUMNS, SLABS, STEEL, DEVICES, CIRCUITS, PIPES, ORIGINAL_BOQ, OPENING_TYPES, FINISHES, notes } = C;
   const V = eachStorey(m), many = V.length > 1, low = V[0][0], T = V.at(-1)[0], fno = (n, f) => (f > 1 ? `${n}/${f}` : n), fname = (t, f) => (many ? `${t}ชั้น ${f}` : `${t}ชั้นล่าง`), fs = (t, f) => (many ? `${t} ชั้น ${f}` : t), ES = many ? 100 : 75; // แผ่นแยกตามชั้น
-  Object.assign(three.opts, { arch: 'solid', showRoof: true, cut: false, struct: false, steel: false, elec: false, san: false, hvac: false });
+  Object.assign(three.opts, { arch: 'solid', showRoof: true, cut: false, struct: false, steel: false, elec: false, san: false, hvac: false, real: true });
   three.build(m, null);
   const S = [], add = (no, title, scale, body, o = {}) => S.push({ no, title, scale, body, ...o }), has = (p) => !C.custom || C.parts[p];
   // บ้านที่นำเข้าอาจมีรายการมากกว่าหนึ่งแผ่น: จัดลงแผ่นตามขนาดจริง แล้วแยกเป็น S-03/1, S-03/2 ...
@@ -356,6 +356,7 @@ export function buildSheetSet(m, log, three) {
   try {
     sun(`${Y}-03-21`, 9);
     const V = C.views || { hero: [-0.75, 0.3, 0.85], back: [0.8, 0.34, -0.7], shade: [-0.6, 0.75, 0.75], frame: [-0.7, 0.28, 0.85] }, hero = three.perspective(1500, 900, V.hero), back = three.perspective(1000, 600, V.back);
+    three.opts.real = false; three.build(m, null); // รูปด้าน รูปตัด และภาพเงาใช้ภาพแบบเรียบ
     const A = { f: elevation(m, three, '-y', 'รูปด้าน 1 (ด้านหน้า)', ES), l: elevation(m, three, '-x', 'รูปด้าน 2 (ด้านซ้าย)', ES), b: elevation(m, three, '+y', 'รูปด้าน 3 (ด้านหลัง)', ES), r: elevation(m, three, '+x', 'รูปด้าน 4 (ด้านขวา)', ES) };
     const { yA, xB } = cuts(m);
     const sA = section(m, three, 'y', yA, 'รูปตัด A-A', ES), sB = section(m, three, 'x', xB, 'รูปตัด B-B', ES);

@@ -62,11 +62,16 @@ const wallTile = () => make('wallTile', 256, 512, 0.6, 1.2, (g, w, h, r) => { g.
 
 const FLOOR = { tile: () => tiles('t60', 0.6, 2), wet: () => tiles('t30', 0.3, 4, 3, 10), porch: () => tiles('t40', 0.4, 3, 4, 22), vinyl: () => planks('vinyl', 0.18, 1.2, 6), wood: () => planks('wood', 0.1, 1.0, 10, 1.5), plank: () => planks('plank', 0.15, 1.5, 7, 6), concrete, ramp: concrete };
 
+// ไม้ฝาตีนอนลายไม้จริง แผ่นละ 0.15 ม. (UV ผนังเป็นเมตร)
+const cladding = () => make('cladding', 512, 512, 2.4, 1.2, (g, w, h, r) => { const s = h / 8; for (let j = 0; j < 8; j++) { const off = r() * w; for (const x0 of [off - w, off]) { const v = 205 + Math.floor(r() * 45); g.fillStyle = grey(v); g.fillRect(x0, j * s, w, s); for (let k = 0; k < 16; k++) { g.strokeStyle = `rgba(90,60,40,${0.08 + r() * 0.16})`; g.lineWidth = 0.6 + r() * 1.6; const y = j * s + r() * s; g.beginPath(); g.moveTo(x0, y); for (let x = 0; x <= w; x += 16) g.lineTo(x0 + x, y + Math.sin(x * 0.02 + k) * 2); g.stroke(); } g.fillStyle = 'rgba(40,25,15,.5)'; g.fillRect(x0, j * s, 1.5, s); } const q = g.createLinearGradient(0, j * s, 0, j * s + 9); q.addColorStop(0, 'rgba(30,18,10,.75)'); q.addColorStop(1, 'rgba(30,18,10,0)'); g.fillStyle = q; g.fillRect(0, j * s, w, 9); } });
+// สีตั้งต้นของโหมดสมจริง (สีหรือสินค้าที่ผู้ใช้เลือกมาก่อนเสมอ)
+export const REAL = { wallExt: 0xf1ece2, siding: 0xb57a48, roofTile: 0x655249, roof: 0x8d9498, frame: 0x202326, wood: 0x7d4f2d, woodLight: 0xa56c3d, plinth: 0xa8a196, frameBeige: 0xe9e2d5, steel: 0x24272a, porch: 0xbdb6a9 };
 // ใส่หรือถอดลายบนวัสดุหลัก
 export function applyReal(M, on) {
   const set = (mt, map, bump, bs = 0.02, rough) => { if (!mt) return; mt.userData.rough0 ??= mt.roughness; mt.map = on ? map : null; mt.bumpMap = on ? bump || null : null; mt.bumpScale = bs; mt.roughness = on && rough !== undefined ? rough : mt.userData.rough0; mt.needsUpdate = true; };
   for (const [k, mt] of Object.entries(M.floor)) set(mt, FLOOR[k]?.(), null, 0, k === 'tile' || k === 'wet' ? 0.35 : k === 'vinyl' || k === 'wood' ? 0.55 : undefined);
   set(M.wallExt, plaster(), plasterBump(), 0.35); set(M.wallInt, plaster(), plasterBump(), 0.12); set(M.plinth, concrete());
+  M.siding.userData.map0 ??= M.siding.map; M.siding.map = on ? cladding() : M.siding.userData.map0; M.siding.needsUpdate = true;
   set(M.roofTile, roofTex('tile'), roofBump('tile'), 3); set(M.roof, roofTex('metal'), roofBump('metal'), 2);
 }
 // UV หลังคาเป็นเมตร: u ขวางความลาด v ตามความลาด (ลอนวิ่งลงตามน้ำ)
@@ -166,6 +171,9 @@ export function lever(mat) {
 }
 export function realMats() {
   return {
+    soffit: new THREE.MeshStandardMaterial({ color: 0xb98250, map: planks('soffit', 0.1, 2.4, 10, 2), roughness: 0.6, side: THREE.DoubleSide }),
+    fascia: new THREE.MeshStandardMaterial({ color: 0x4a3a30, roughness: 0.6, side: THREE.DoubleSide }),
+    curtain: new THREE.MeshStandardMaterial({ color: 0xf2eee4, roughness: 0.95, side: THREE.DoubleSide, transparent: true, opacity: 0.93 }),
     ceil: new THREE.MeshStandardMaterial({ color: 0xf7f6f2, map: gypsum(), roughness: 0.95, side: THREE.DoubleSide }),
     tbar: new THREE.MeshStandardMaterial({ color: 0xf5f5f2, map: tbar(), roughness: 0.9, side: THREE.DoubleSide }),
     wallTile: new THREE.MeshStandardMaterial({ color: 0xeeeeea, map: wallTile(), roughness: 0.25, side: THREE.DoubleSide }),

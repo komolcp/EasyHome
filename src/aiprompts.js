@@ -49,7 +49,7 @@ N arch wall or ceiling material note in Thai`,
     text: `=ROOF
 RF gable 35 4.50 0,0 4,12 ridge=y over=1.25,1.00 [hip=y1] [metal] ["name"]
 # one line per simple roof: gable | hip | shed, pitch in degrees, level of the top of the eave beam, 2 corners of the EAVE BEAM rectangle (not the roof edge)
-# ridge = axis the ridge runs along (x|y). over = eave overhang, gable-end overhang. shed uses rise=+x|-x|+y|-y (direction going up) instead of ridge
+# ridge = axis the ridge runs along (x|y). over = eave overhang, gable-end overhang. shed uses rise=+x|-x|+y|-y (direction going up) instead of ridge; a lean-to with hipped side ends adds hip= those sides
 # hip=x0|x1|y0|y1 = that end of a gable is hipped. L/T shapes: write 2 overlapping rectangles, hips and valleys are computed
 N roof roofing material note in Thai
 LOOK wall=#f2efe6 int=#f4f0e8 roof=#3d4a5c   # only from a colour perspective picture: main exterior wall colour, interior wall colour if seen, roof colour, as #rrggbb
