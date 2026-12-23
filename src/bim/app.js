@@ -408,7 +408,8 @@ function houseList() {
     out.push({ id, label: h.label || h.name || id, make: () => h.create() });
     try { const s = JSON.parse(localStorage.getItem(id === 'araya1' ? 'home_project.v1' : `home_project.v1.${id}`)); if (s?.model && s.log?.length) out.push({ id, label: (h.label || h.name || id) + ' — ฉบับที่ฉันแก้ในหน้าหลัก', make: () => normalize(s.model) }); } catch { /* ไม่มีงานที่แก้ */ }
   }
-  return out;
+  const byName = new Intl.Collator('th', { numeric: true }).compare;
+  return out.sort((a, b) => byName(a.label, b.label));
 }
 function startDialog() {
   const d = $('start'), P = Object.entries(projects()).sort((a, b) => b[1].t - a[1].t), H = houseList();

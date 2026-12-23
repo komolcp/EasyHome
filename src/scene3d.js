@@ -438,11 +438,11 @@ export class House3D {
 
     // ราวกันตก
     for (const r of m.railings) {
-      const P = r.pts.map((p) => pt(m, p));
+      const P = r.pts.map((p) => pt(m, p)), cap = levelOf(m, r.f || 1) + 1.2, gAt = (x, y) => groundAt(m, x, y, r.f, cap); // ราววางบนพื้นของชั้นตัวเอง ไม่ขึ้นไปบนกันสาด
       if (r.fin === 'wood') { // ราวไม้: เสา 4"×4" ราว 2"×4" ลูกกรง 2"×2" @0.25 ม. (A-15)
         for (let i = 0; i + 1 < P.length; i++) {
           const [ax, ay] = P[i], [bx, by] = P[i + 1], len = Math.hypot(bx - ax, by - ay), turn = Math.atan2(by - ay, bx - ax);
-          const hb = r.slope || [groundAt(m, ax, ay, r.f), groundAt(m, bx, by, r.f)], H = (t) => hb[0] + (hb[1] - hb[0]) * t;
+          const hb = r.slope || [gAt(ax, ay), gAt(bx, by)], H = (t) => hb[0] + (hb[1] - hb[0]) * t;
           const stick = (t, b, h0, h1) => { const e = add(new THREE.Mesh(new THREE.BoxGeometry(b, h1 - h0, b), M.wood)); e.position.copy(V(ax + (bx - ax) * t, H(t) + (h0 + h1) / 2, ay + (by - ay) * t)); e.rotation.y = turn; };
           const np = r.slope ? 1 : Math.max(1, Math.ceil(len / 2)), nb = Math.max(1, Math.round(len / 0.25));
           for (let k = 0; k <= np; k++) stick(k / np, 0.1, 0, r.h + 0.175);
@@ -456,7 +456,7 @@ export class House3D {
         const len = Math.hypot(bx - ax, by - ay), n = Math.max(1, Math.ceil(len / 1.2));
         const tops = [];
         for (let k = 0; k <= n; k++) {
-          const x = ax + ((bx - ax) * k) / n, y = ay + ((by - ay) * k) / n, base = r.slope ? r.slope[0] + ((r.slope[1] - r.slope[0]) * k) / n : groundAt(m, x, y, r.f);
+          const x = ax + ((bx - ax) * k) / n, y = ay + ((by - ay) * k) / n, base = r.slope ? r.slope[0] + ((r.slope[1] - r.slope[0]) * k) / n : gAt(x, y);
           g.add(bar(V(x, base, y), V(x, base + r.h, y), 0.025, M.steel));
           tops.push([V(x, base + r.h, y), V(x, base + r.h * 0.5, y)]);
         }

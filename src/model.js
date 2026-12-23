@@ -207,10 +207,11 @@ export function rampHeight(m, rp, x, y) {
   return rp.h0 + (rp.h1 - rp.h0) * t;
 }
 // ระดับพื้น ณ จุด (x,y)
-export function groundAt(m, x, y, f = 1) {
+export function groundAt(m, x, y, f = 1, cap = Infinity) { // cap: ไม่นับพื้นที่สูงกว่านี้ เช่น กันสาดหรือหลังคา ค.ส.ล. เหนือระเบียง
   let h = f > 1 ? levelOf(m, f) - 0.1 : 0; const in1 = (o) => m.storey || (o.f || 1) === f;
-  for (const r of m.rooms) if (in1(r) && inPoly(x, y, r.poly.map((p) => pt(m, p)))) h = Math.max(h, r.level);
+  for (const r of m.rooms) if (in1(r) && r.level <= cap && inPoly(x, y, r.poly.map((p) => pt(m, p)))) h = Math.max(h, r.level);
   for (const s of [...m.slabs.filter(in1), ...(m.stairs || []).filter(in1).flatMap((t) => stairTreads(m, t))]) {
+    if (s.top > cap) continue;
     const b = s.x0.g ? rectOf(m, s) : s;
     if (x >= b.x0 - 0.01 && x <= b.x1 + 0.01 && y >= b.y0 - 0.01 && y <= b.y1 + 0.01) h = Math.max(h, s.top);
   }

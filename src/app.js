@@ -508,7 +508,8 @@ $('#disc').innerHTML = Object.entries(DISCIPLINES).map(([k, l]) => `<option valu
 // เปลี่ยนชั้นที่แสดงในแปลน และชั้นที่ตัดดูในภาพ 3 มิติ
 function showStorey(f) { if (!storeys(S.model).includes(f) || f === S.f) return; S.f = f; three.opts.storey = f; plan.fit(vw()); }
 $('#storey').onchange = (e) => { S.sel = null; showStorey(+e.target.value); refresh(); };
-const listHouses = () => { $('#house').innerHTML = Object.values(HOUSES).map((h) => `<option value="${h.id}">${esc(h.label)}</option>`).join(''); };
+const byName = new Intl.Collator('th', { numeric: true }).compare; // เรียงตามชื่อบ้าน เลขในชื่อเรียงแบบตัวเลข (2 ก่อน 10)
+const listHouses = () => { $('#house').innerHTML = Object.values(HOUSES).sort((a, b) => byName(a.label, b.label)).map((h) => `<option value="${h.id}">${esc(h.label)}</option>`).join(''); };
 listHouses();
 const openHouse = (id) => {
   loadHouse(id);
