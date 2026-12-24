@@ -45,6 +45,14 @@ import { smile005Text } from './houses/smile005.js';
 import { smile006Text } from './houses/smile006.js';
 import { smile007Text } from './houses/smile007.js';
 import { smile008Text } from './houses/smile008.js';
+import { smile009Text } from './houses/smile009.js';
+import { smile010Text } from './houses/smile010.js';
+import { smile011Text } from './houses/smile011.js';
+import { smile012Text } from './houses/smile012.js';
+import { smile013Text } from './houses/smile013.js';
+import { smile014Text } from './houses/smile014.js';
+import { smile015Text } from './houses/smile015.js';
+import { smile016Text } from './houses/smile016.js';
 import { cleanProducts } from './products.js';
 import { cleanBrief } from './design.js';
 
@@ -100,6 +108,14 @@ export function registerBuiltins() {
     ['smile006', smile006Text, 'บ้านภัทรวรรณ (2 ชั้น 3 ห้องนอน 4 ห้องน้ำ ห้องคนใช้ ที่จอดรถ 2 คัน)'],
     ['smile007', smile007Text, 'บ้านนวสถาน 2 (2 ชั้น 3 ห้องนอน 4 ห้องน้ำ ห้องคนใช้ ที่จอดรถ)'],
     ['smile008', smile008Text, 'บ้านสราญจิต 2 (2 ชั้น 3 ห้องนอน 4 ห้องน้ำ ห้องคนใช้ โรงจอดรถแยก 2 คัน)'],
+    ['smile009', smile009Text, 'บ้านงามพิศ 2 (2 ชั้น 3 ห้องนอน 4 ห้องน้ำ ห้องคนใช้ ที่จอดรถ)'],
+    ['smile010', smile010Text, 'บ้านอัครสถาน (2 ชั้น 3 ห้องนอน 4 ห้องน้ำ ห้องคนใช้ ที่จอดรถ)'],
+    ['smile011', smile011Text, 'บ้านภูมิฐาน 2 (2 ชั้น 4 ห้องนอน 3 ห้องน้ำ ห้องออกกำลังกาย ที่จอดรถ)'],
+    ['smile012', smile012Text, 'บ้านรมย์ชลี (2 ชั้น 3 ห้องนอน 3 ห้องน้ำ มุขระเบียง)'],
+    ['smile013', smile013Text, 'บ้านรมย์รุจี (2 ชั้น 3 ห้องนอน 3 ห้องน้ำ มุขระเบียง)'],
+    ['smile014', smile014Text, 'บ้านพญาสัตบรรณ (2 ชั้น 3 ห้องนอน 4 ห้องน้ำ ห้องคนใช้ โถงสูง ที่จอดรถ 2 คัน)'],
+    ['smile015', smile015Text, 'บ้านภูมิฐาน 5 (2 ชั้น 4 ห้องนอน 4 ห้องน้ำ ห้องคนใช้ โถงสูง ที่จอดรถ 2 คัน)'],
+    ['smile016', smile016Text, 'บ้านชวนชม (2 ชั้น 3 ห้องนอน 4 ห้องน้ำ ห้องคนใช้ โถงสูง ที่จอดรถ 2 คัน)'],
   ]) { const h = parseHouse(text, id).def; HOUSES[id] = { ...h, name: h.name, label }; }
 }
 export function registerCustom(id, text) {
