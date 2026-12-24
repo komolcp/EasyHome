@@ -52,6 +52,7 @@ export function wallInfo(m, w) {
   const L = Math.hypot(dx, dy) || 1e-9;
   return { ax, ay, bx, by, L, ux: dx / L, uy: dy / L, nx: -dy / L, ny: dx / L };
 }
+export const wallSpot = (m, w) => [...pt(m, w.a), ...pt(m, w.b)].map((v) => v.toFixed(2)).join(' ');
 // เสาโครงสร้างที่ตั้งลอยนอกผนัง (เช่น เสาเฉลียง) และสูงพ้นพื้น ให้แสดงในแบบสถาปัตย์ด้วย
 export function freePosts(m, COLUMNS) {
   const W = m.walls.map((w) => ({ I: wallInfo(m, w), t: w.t || 0.1 }));

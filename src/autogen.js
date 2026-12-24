@@ -32,9 +32,9 @@ export function context(m) {
     const A = Math.abs(p.reduce((a, [x, y], i) => { const q = p[(i + 1) % p.length]; return a + x * q[1] - q[0] * y; }, 0)) / 2;
     return { r, p, A, out: OUTDOOR.test(r.name), x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
   });
-  const walls = m.walls.map((w) => { const I = wallInfo(m, w), v = Math.abs(I.ux) < 0.01; return { w, I, v, c: v ? I.ax : I.ay, a: v ? Math.min(I.ay, I.by) : Math.min(I.ax, I.bx), b: v ? Math.max(I.ay, I.by) : Math.max(I.ax, I.bx) }; });
+  const walls = m.walls.map((w) => { const I = wallInfo(m, w), v = Math.abs(I.ux) < 0.01; return { w, I, v, ob: !v && Math.abs(I.uy) > 0.01, c: v ? I.ax : I.ay, a: v ? Math.min(I.ay, I.by) : Math.min(I.ax, I.bx), b: v ? Math.max(I.ay, I.by) : Math.max(I.ax, I.bx) }; });
   const at = (x, y, t = 0) => rooms.find((k) => inPoly(x, y, k.p, t));
-  const onWall = (x, y, d = 0.2) => walls.find((k) => { const [u, n] = k.v ? [y, x] : [x, y]; return u > k.a - d && u < k.b + d && Math.abs(n - k.c) < d; });
+  const onWall = (x, y, d = 0.2) => walls.find((k) => { if (k.ob) { const u = (x - k.I.ax) * k.I.ux + (y - k.I.ay) * k.I.uy; return u > -d && u < k.I.L + d && Math.abs((x - k.I.ax) * k.I.nx + (y - k.I.ay) * k.I.ny) < d; } const [u, n] = k.v ? [y, x] : [x, y]; return u > k.a - d && u < k.b + d && Math.abs(n - k.c) < d; });
   const ops = m.openings.map((o) => { const k = walls.find((q) => q.w.id === o.wall); if (!k) return null; const I = k.I, u = o.at + o.w / 2, c = [I.ax + I.ux * u, I.ay + I.uy * u]; return { o, k, c, side: [1, -1].map((s) => at(c[0] + I.nx * 0.35 * s, c[1] + I.ny * 0.35 * s)) }; }).filter(Boolean);
   const X = rooms.flatMap((k) => [k.x0, k.x1]).concat(walls.flatMap((k) => [k.I.ax, k.I.bx])), Y = rooms.flatMap((k) => [k.y0, k.y1]).concat(walls.flatMap((k) => [k.I.ay, k.I.by]));
   return { m, rooms, walls, ops, at, onWall, box: { x0: Math.min(...X), x1: Math.max(...X), y0: Math.min(...Y), y1: Math.max(...Y) } };
@@ -106,7 +106,7 @@ export function frame(m, A = {}) {
   const lines = { v: new Map(), h: new Map() };
   const snap = (ax, v) => (ax === 'v' ? X : Y).find((q) => Math.abs(q - v) < 0.16) ?? [...lines[ax].keys()].find((q) => Math.abs(q - v) < 0.12) ?? v;
   const put = (ax, v, a, b) => { if (b - a < 0.3) return; const q = snap(ax, v); if (!lines[ax].has(q)) lines[ax].set(q, []); lines[ax].get(q).push([a, b]); };
-  for (const k of c.walls) if (!k.w.base) put(k.v ? 'v' : 'h', k.c, k.a, k.b);
+  for (const k of c.walls) if (!k.w.base && !k.ob) put(k.v ? 'v' : 'h', k.c, k.a, k.b);
   for (const [x1, y1, x2, y2] of (A.beams || []).filter((q) => (q[4] || 1) === fl)) { if (Math.abs(x2 - x1) < Math.abs(y2 - y1)) put('v', x1, Math.min(y1, y2), Math.max(y1, y2)); else put('h', y1, Math.min(x1, x2), Math.max(x1, x2)); } // คานที่ผู้ใช้เพิ่มเอง
   for (const k of c.rooms) if (!onGround(m, k.r)) k.p.forEach((p, i) => {
     const q = k.p[(i + 1) % k.p.length];

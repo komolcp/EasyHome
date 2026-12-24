@@ -94,7 +94,7 @@ export function makeInterior(m0) {
         else for (let e = 0; e <= lim; e += step) pos.push(mid + e, mid - e);
         const side = { y1: reg.y1, y0: reg.y0, x1: reg.x1, x0: reg.x0 }[s], sg = s[1] === '1' ? -1 : 1, perp = side + sg * (GAP + d / 2);
         // หลังชิ้นต้องมีผนังจริงตลอดความกว้าง (ไม่ใช่ขอบห้องที่เปิดโล่งหรือเส้นแบ่งห้องรวม)
-        const wall = (u) => [u - w / 2 + 0.06, u, u + w / 2 - 0.06].every((q) => c.walls.some((k) => k.v === !horiz && Math.abs(k.c - side) < 0.12 && q >= k.a - 0.02 && q <= k.b + 0.02));
+        const wall = (u) => [u - w / 2 + 0.06, u, u + w / 2 - 0.06].every((q) => c.walls.some((k) => !k.ob && k.v === !horiz && Math.abs(k.c - side) < 0.12 && q >= k.a - 0.02 && q <= k.b + 0.02));
         for (const u of pos) { const it = { ...t, at: horiz ? [u, perp] : [perp, u], rot: ROT[s] }; if (wall(u) && ok(it, reg) && (!extra || extra(it))) return it; }
         return null;
       };

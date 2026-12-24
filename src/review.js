@@ -1,6 +1,6 @@
 // ตรวจความผิดพลาดของแบบ: รูปทรงขัดกัน โครงสร้างไม่มีที่รองรับ งานระบบไม่ครบ และปริมาณไม่ตรงกับ ปร.4
 // ใช้เกณฑ์เบื้องต้นเท่านั้น · level: bad = ขัดกันเองหรือไม่ผ่านเกณฑ์ชัดเจน, warn = ควรตรวจ, ask = AI อ่านไม่แน่ใจ
-import { pt, rectOf, inPoly, wallInfo, wallTop, roofCovers, fmt, stairTreads, levelOf, eachStorey, OUTDOOR } from './model.js';
+import { pt, rectOf, inPoly, wallInfo, wallTop, roofCovers, fmt, stairTreads, levelOf, eachStorey, wallSpot, OUTDOOR } from './model.js';
 import { cat } from './catalog.js';
 import { gardenIssues } from './garden.js';
 import { interiorIssues } from './interior.js';
@@ -17,6 +17,9 @@ function archChecks(m, C, say) {
     const g = [...m.grids[ax]].sort((a, b) => a.pos - b.pos);
     g.slice(1).forEach((q, i) => { if (q.pos - g[i].pos < 0.3) say('bad', `เส้นกริด ${g[i].id} กับ ${q.id} ห่างกันเพียง ${fmt(q.pos - g[i].pos)} ม.`); });
   }
+  // หลังคาแบน ค.ส.ล. คลุมผนังได้เหมือนหลังคา
+  const flat = [...(m.full || m).slabs, ...((m.full || m).structure?.panels || [])].filter((s) => s.top > m.floorLevel + 2.2).map((s) => rectOf(m, s)), under = (x, y) => flat.some((b) => x > b.x0 - 0.15 && x < b.x1 + 0.15 && y > b.y0 - 0.15 && y < b.y1 + 0.15);
+  const rails = m.railings.map((r) => r.pts.map((p) => pt(m, p))), rail = (x, y) => rails.some((l) => l.slice(1).some((q, i) => segD(x, y, l[i], q) < 0.35));
   const own = (w) => !m.storey || (w.f || 1) === m.storey; // ผนังสูงสองชั้นตรวจที่ชั้นล่างครั้งเดียว
   W.forEach((k, i) => {
     const { w, I } = k; if (w.base || !own(w)) return;
@@ -26,7 +29,7 @@ function archChecks(m, C, say) {
       const u = [[J.ax, J.ay], [J.bx, J.by]].map(([x, y]) => (x - I.ax) * I.ux + (y - I.ay) * I.uy), o = Math.min(I.L, Math.max(...u)) - Math.max(0, Math.min(...u));
       if (o > 0.2) say('bad', `${nm(w)} ซ้อนทับ${nm(v)} ยาว ${fmt(o)} ม.`, 'wall', w.id);
     }
-    if (w.kind === 'ext' && m.roofs.length && !(m.storey && m.storey < m.full.upper.at(-1).f) && [0.1, 0.3, 0.5, 0.7, 0.9].some((t) => { const x = I.ax + I.ux * I.L * t, y = I.ay + I.uy * I.L * t; return !m.roofs.some((r) => roofCovers(m, r, x, y)) && !porch.some((b) => x > b.x0 - 0.1 && x < b.x1 + 0.1 && y > b.y0 - 0.1 && y < b.y1 + 0.1); })) say('bad', `${nm(w)} มีส่วนที่ไม่อยู่ใต้หลังคา`, 'wall', w.id);
+    if (w.kind === 'ext' && m.roofs.length && !(m.storey && m.storey < m.full.upper.at(-1).f) && [0.1, 0.3, 0.5, 0.7, 0.9].some((t) => { const x = I.ax + I.ux * I.L * t, y = I.ay + I.uy * I.L * t; return !m.roofs.some((r) => roofCovers(m, r, x, y)) && !under(x, y) && !porch.some((b) => x > b.x0 - 0.1 && x < b.x1 + 0.1 && y > b.y0 - 0.1 && y < b.y1 + 0.1); })) say('bad', `${nm(w)} มีส่วนที่ไม่อยู่ใต้หลังคา`, 'wall', w.id);
   });
   const wells = (m.stairs || []).map((s) => stairTreads(m, s)).map((t) => ({ x0: Math.min(...t.map((q) => q.x0)), x1: Math.max(...t.map((q) => q.x1)), y0: Math.min(...t.map((q) => q.y0)), y1: Math.max(...t.map((q) => q.y1)) }));
   const size = {};
@@ -57,7 +60,8 @@ function archChecks(m, C, say) {
     p.forEach((a, k) => { const b = p[(k + 1) % p.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); for (let d = 0.05; d < L; d += 0.1) {
       const x = a[0] + ((b[0] - a[0]) * d) / L, y = a[1] + ((b[1] - a[1]) * d) / L, nx = ((b[1] - a[1]) / L) * 0.35, ny = ((a[0] - b[0]) / L) * 0.35;
       if (onAny(x, y, 0.25)) continue;
-      open += 0.1; if (wells.some((b) => x > b.x0 - 0.4 && x < b.x1 + 0.4 && y > b.y0 - 0.4 && y < b.y1 + 0.4)) continue; // ขอบช่องบันได
+      open += 0.1; if (rail(x, y)) continue; // มีราวกันตกกั้น
+       if (wells.some((b) => x > b.x0 - 0.4 && x < b.x1 + 0.4 && y > b.y0 - 0.4 && y < b.y1 + 0.4)) continue; // ขอบช่องบันได
       if (!rooms.some((o) => o.r !== r && (inPoly(x + nx, y + ny, o.p, 0) || inPoly(x - nx, y - ny, o.p, 0)))) bare += 0.1;
     } });
     if (bare > 0.5 && !/จอดรถ|โรงรถ/.test(r.name)) say('bad', `${r.name} ด้านติดภายนอกไม่มีผนังกั้นยาว ${fmt(bare)} ม.`, 'room', r.id);
@@ -117,7 +121,15 @@ function structChecks(m, C, say, boq) {
     }
   }
   // บ้านในระบบตรวจข้อนี้ใน structuralReview แล้ว
-  if (C.custom && B.length) for (const w of m.walls) { const I = wallInfo(m, w); if (!w.base && ![0.25, 0.5, 0.75].every((t) => B.some((o) => (!m.upper || Math.abs((o.b.top ?? 0) - levelOf(m, w.f)) < 0.6) && segD(I.ax + I.ux * I.L * t, I.ay + I.uy * I.L * t, o.p, o.q) < 0.2))) say('bad', `${w.name || `ผนัง ${w.id}`} ไม่มีคานรองรับตลอดแนว`, 'wall', w.id); }
+  // ผนังชั้นบนที่ก่อต่อจากผนังชั้นล่างแนวเดียวกัน (เช่น โถงบันได) นับคานชานพักด้านล่างเป็นที่รองรับ
+  if (C.custom && B.length) { const W = m.walls.map((w) => ({ w, I: wallInfo(m, w) })); for (const { w, I } of W) {
+    if (w.base) continue; const f = w.f || 1, lv = levelOf(m, f), lo = f > 1 ? levelOf(m, f - 1) : lv;
+    const held = [0.25, 0.5, 0.75].every((t) => { const x = I.ax + I.ux * I.L * t, y = I.ay + I.uy * I.L * t, on = (a, b) => B.some((o) => (o.b.top ?? 0) > a && (o.b.top ?? 0) < b && segD(x, y, o.p, o.q) < 0.2);
+      return (m.upper ? on(lv - 0.6, lv + 0.6) : on(-9, 99)) || (f > 1 && on(lo + 0.6, lv) && W.some((k) => (k.w.f || 1) === f - 1 && segD(x, y, [k.I.ax, k.I.ay], [k.I.bx, k.I.by]) < 0.2)); });
+    if (held) continue; const nm = w.name || `ผนัง ${w.id}`;
+    if (w.drawn && w.drawn.at === wallSpot(m, w)) say('warn', `${nm} ไม่มีคานรองรับ ตรงตามแบบต้นฉบับ (${w.drawn.note}) ให้วิศวกรตรวจพื้นที่รับผนัง`, 'wall', w.id);
+    else say('bad', `${nm} ไม่มีคานรองรับตลอดแนว`, 'wall', w.id);
+  } }
   const q = quantities(m), O = C.ORIGINAL_BOQ || {}, cmp = (n, v, o, u, tol) => { if (o > 0 && Math.abs(v - o) / o > tol) boq('warn', `${n}: นับจากแบบได้ ${v < 100 ? +v.toFixed(1) : Math.round(v)} ${u} แต่ ปร.4 ระบุ ${o} ${u}`); };
   if (s.foundation === 'pile') cmp('เสาเข็ม', q.piles, O.piles, 'ต้น', 0.001);
   cmp('คอนกรีต', q.concrete, O.concrete, 'ลบ.ม.', 0.15); cmp('แผ่นหลังคา', q.roofArea, O.roof, 'ตร.ม.', 0.2);
@@ -164,7 +176,14 @@ export function storeyChecks(m, V, say) {
     const h = lv - b.floorLevel; if (h < 2.6) say('bad', `ระดับพื้นชั้น ${f - 1} ถึงชั้น ${f} สูงเพียง ${fmt(h)} ม.`);
     for (const r of b.rooms) if (r.ceiling && !OUTDOOR.test(r.name) && r.level + r.ceiling > lv - 0.1 && v.rooms.some((u) => inPoly(...poly(r).reduce((a, p, _, l) => [a[0] + p[0] / l.length, a[1] + p[1] / l.length], [0, 0]), poly(u), 0))) say('bad', `ฝ้า ${r.name} +${fmt(r.level + r.ceiling)} สูงกว่าท้องพื้นชั้น ${f}`, 'room', r.id);
     const W = m.sanitary.equipment.filter((e) => e.t === 'wc' && e.f === f), R = m.sanitary.pipes.filter((p) => p.riser && p.t === 'S').map((p) => pt(m, p.pts[0]));
-    for (const e of W) if (!R.some((p) => near(p, pt(m, e.at), 2.5))) say('bad', `โถส้วมชั้น ${f} ที่ ${xy(pt(m, e.at))} ไม่มีท่อส้วมแนวดิ่งในระยะ 2.50 ม.`);
+    // วัดตามแนวท่อที่เขียนจริง: จากโถถึงท่อแนวดิ่ง
+    const S = m.sanitary.pipes.filter((p) => !p.riser && p.t === 'S' && p.f === f).map((p) => p.pts.map((x) => pt(m, x)));
+    for (const e of W) {
+      const at = pt(m, e.at), hit = (p) => R.some((r) => near(p, r, 0.3)); if (R.some((p) => near(p, at, 2.5))) continue;
+      const run = (from, used) => Math.min(Infinity, ...S.filter((l) => !used.includes(l)).flatMap((l) => l.slice(1).flatMap((b, i) => { if (segD(...from, l[i], b) > 0.3) return []; let d = Math.hypot(b[0] - from[0], b[1] - from[1]), q = b; for (const c of l.slice(i + 2)) { d += Math.hypot(c[0] - q[0], c[1] - q[1]); q = c; } return [hit(q) ? d : d + run(q, [...used, l])]; }))), L = run(at, []);
+      if (L < 6) say('warn', `โถส้วมชั้น ${f} ที่ ${xy(at)} เดินท่อแนวราบ ${fmt(L)} ม. ถึงท่อแนวดิ่ง ตรวจความลาดและท่ออากาศ`);
+      else say('bad', `โถส้วมชั้น ${f} ที่ ${xy(at)} ไม่มีท่อส้วมแนวดิ่งในระยะ 2.50 ม. และไม่มีท่อแนวราบต่อถึง`);
+    }
   }
 }
 

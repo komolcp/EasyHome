@@ -37,7 +37,10 @@ function setOut(m) {
   const o = [], seen = new Set(), once = (k) => !seen.has(k) && !!seen.add(k), D = { h: 0.13, tick: 0.05 }, L = wallList(m), near = (G, v) => G.reduce((a, g) => (Math.abs(g.pos - v) < Math.abs(a.pos - v) ? g : a));
   const chain = (a, b) => { const l = Math.hypot(a[0] - b[0], a[1] - b[1]); return l < 0.02 ? [] : l < 0.3 ? dim(a, b, fmt(l), { h: 0.1, tick: 0.04 }) : dim(a, b, undefined, D); };
   for (const { w, n, I } of L) {
-    const v = Math.abs(I.ux) < 0.01, k = Math.abs(I.uy) < 0.01; if (!v && !k) continue;
+    const v = Math.abs(I.ux) < 0.01, k = Math.abs(I.uy) < 0.01;
+    if (!v && !k) { // ผนังเฉียง: เลขผนังกับความยาวตามแนวผนัง
+      const s = 0.3; o.push(tx('', [I.ax + I.ux * I.L / 2 + I.nx * 0.6, I.ay + I.uy * I.L / 2 + I.ny * 0.6 - 0.045], n, 0.12, { bold: true, halo: true }), ...chain([I.ax + I.nx * s, I.ay + I.ny * s], [I.bx + I.nx * s, I.by + I.ny * s])); continue;
+    }
     const at = (u, off) => [I.ax + I.ux * u + (v ? off : 0), I.ay + I.uy * u + (k ? off : 0)];
     o.push(tx('', (([x, y]) => [x, y - 0.045])(at(Math.min(0.3, I.L / 3), 0)), n, 0.12, { bold: true, halo: true }));
     if (w.kind !== 'int') continue;
@@ -87,7 +90,7 @@ function openingDims(m) {
   const o = [], mid = (l) => (l[0].pos + l.at(-1).pos) / 2, X = GX(m), Y = GY(m), xs = { lo: [], hi: [] }, ys = { lo: [], hi: [] };
   for (const w of m.walls) {
     if (w.kind !== 'ext' || w.base) continue;
-    const I = wallInfo(m, w), v = Math.abs(I.ux) < 0.01;
+    const I = wallInfo(m, w), v = Math.abs(I.ux) < 0.01; if (!v && Math.abs(I.uy) > 0.01) continue; // ผนังเฉียงบอกระยะตามแนวผนังในผังกำหนดผนัง
     for (const p of m.openings.filter((q) => q.wall === w.id && !(q.kind === 'vent' && q.sill > 1.8))) { const f = (u) => (v ? I.ay + I.uy * u : I.ax + I.ux * u), c = v ? I.ax : I.ay, t = v ? ys : xs; t[c < mid(v ? X : Y) ? 'lo' : 'hi'].push(f(p.at), f(p.at + p.w)); }
   }
   const run = (list, G, mk) => { if (!list.length) return; const u = [...list, ...G.map((g) => g.pos)].sort((a, b) => a - b).filter((v, i, a) => !i || v - a[i - 1] > 0.02); for (let i = 1; i < u.length; i++) o.push(...mk(u[i - 1], u[i])); };

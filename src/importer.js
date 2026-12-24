@@ -1,10 +1,10 @@
 // นำเข้าบ้านจากข้อความย่อ (บรรทัดละรายการ) ที่ AI ตัวใดก็ได้ช่วยถอดจากแบบ
 // อ่านเป็นข้อมูลเท่านั้น ไม่รันโค้ดจากไฟล์ที่นำเข้า · รูปแบบข้อความอธิบายไว้ใน src/aiprompts.js
-import { rx, ry, pt, rectOf, polyArea, inPoly, roofUnderside, roofPolys, roofEdges, wallInfo, clone } from './model.js';
+import { rx, ry, pt, rectOf, polyArea, inPoly, roofUnderside, roofPolys, roofEdges, wallInfo, wallSpot, clone } from './model.js';
 
 export const PART = { arch: 'สถาปัตย์', roof: 'หลังคา', struct: 'โครงสร้าง', elec: 'ไฟฟ้า', san: 'สุขาภิบาล' };
 const KEY = {
-  H: 'arch', GX: 'arch', GY: 'arch', SITE: 'arch', LOOK: 'arch', FL: 'arch', T: 'arch', W: 'arch', O: 'arch', R: 'arch', SB: 'arch', STAIR: 'arch', RL: 'arch',
+  H: 'arch', GX: 'arch', GY: 'arch', SITE: 'arch', LOOK: 'arch', FL: 'arch', V: 'arch', T: 'arch', W: 'arch', O: 'arch', R: 'arch', SB: 'arch', STAIR: 'arch', RL: 'arch',
   RF: 'roof',
   FDN: 'struct', FT: 'struct', CT: 'struct', BT: 'struct', SL: 'struct', MT: 'struct', F: 'struct', C: 'struct', B: 'struct', S: 'struct', TI: 'struct', CP: 'struct', RS: 'struct', BQ: 'struct',
   DV: 'elec', AC: 'elec', EF: 'elec', CK: 'elec', MN: 'elec', E: 'elec', LK: 'elec',
@@ -149,12 +149,13 @@ export function parseHouse(text, id = 'custom') {
     const fin = r.a.includes('siding') ? 'siding' : 'brick', p = r.a.slice(2).filter((s) => !['siding', 'brick'].includes(s)).map(xy);
     if (p.length !== 2) bad('ผนังต้องมีจุดเริ่มและจุดปลาย 2 จุด');
     const v = Math.abs(p[0][0] - p[1][0]) < 0.005, hz = Math.abs(p[0][1] - p[1][1]) < 0.005;
-    if (v === hz) bad('ผนังต้องขนานแกน x หรือ y และยาวมากกว่า 0'); // โปรแกรมรุ่นนี้รับเฉพาะผนังตั้งฉาก
+    if (v && hz) bad('ผนังต้องยาวมากกว่า 0');
+    const ob = !v && !hz; // ผนังเฉียง: พิกัดช่องเปิดเป็นระยะตามแนวผนังจากปลายด้าน x น้อย
     p.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
     const w = { id: wid, name: r.txt[0] || `ผนัง ${wid}`, a: ref(p[0]), b: ref(p[1]), t: num(r.kv.t) || 0.1, kind, fin };
     if (num(r.kv.top)) w.top = +r.kv.top;
     if (num(r.kv.base)) w.base = +r.kv.base; // ผนังที่ตั้งบนคานหรืออะเส เช่น จั่วเหนือที่จอดรถ
-    walls[wid] = { w, p, v, n: r.n, s: v ? p[0][1] : p[0][0], L: v ? p[1][1] - p[0][1] : p[1][0] - p[0][0] }; Object.assign(w, r.F); m.walls.push(w);
+    walls[wid] = { w, p, v, n: r.n, s: ob ? 0 : v ? p[0][1] : p[0][0], L: Math.hypot(p[1][0] - p[0][0], p[1][1] - p[0][1]) }; Object.assign(w, r.F); m.walls.push(w);
   });
   each('O', (r) => {
     const W = walls[r.a[0]] || bad(`ไม่พบผนัง "${r.a[0]}"`);
@@ -169,6 +170,10 @@ export function parseHouse(text, id = 'custom') {
       if (hit) say(r.n, 'warn', `${t} ทับกับ ${hit.tag} บนผนัง ${W.w.id}`);
       m.openings.push(o);
     }
+  });
+  each('V', (r) => { // V รหัสผนัง... "เหตุผล" = เทียบแบบแล้วว่าไม่มีคานใต้ผนังจริง · เก็บตำแหน่งไว้ด้วย ย้ายผนังแล้วข้อยืนยันหมดผล
+    if (!r.txt[0]) bad('V ต้องมีเหตุผลและเลขหน้าในเครื่องหมายคำพูด');
+    for (const q of r.a) { const w = (walls[q] || bad(`ไม่พบผนัง "${q}"`)).w; w.drawn = { note: r.txt[0], at: wallSpot(m, w) }; }
   });
   const scale = []; // อัตราส่วน ขนาดที่เขียนในห้อง / ขนาดในข้อมูล
   each('R', (r, i) => {
@@ -366,7 +371,7 @@ export function parseHouse(text, id = 'custom') {
 
 // ---------- ตรวจความสมเหตุสมผลของแปลน ----------
 function check(m, walls, say) {
-  const W = Object.values(walls), on = (p, w) => { const t = 0.16, [a, b] = w.p; return p[0] > a[0] - t && p[0] < b[0] + t && p[1] > a[1] - t && p[1] < b[1] + t; };
+  const W = Object.values(walls), on = (p, w) => { const [a, b] = w.p, dx = b[0] - a[0], dy = b[1] - a[1], u = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy))); return Math.hypot(p[0] - a[0] - u * dx, p[1] - a[1] - u * dy) < 0.2; };
   for (const w of W) { const loose = w.p.filter((p) => !W.some((q) => q !== w && ((q.w.f || 1) === (w.w.f || 1) || q.w.top > 5) && on(p, q)) && !(m.upper && m.structure.posts.some((o) => { const c = pt(m, o.at); return Math.hypot(c[0] - p[0], c[1] - p[1]) < 0.3; }))); if (loose.length) say(w.n, 'warn', `ผนัง ${w.w.id} ปลาย ${loose.map((p) => p.map((v) => v.toFixed(2)).join(',')).join(' และ ')} ไม่ชนผนังอื่น`); }
   const R = m.rooms.map((r) => [r, r.poly.map((p) => pt(m, p))]);
   for (let i = 0; i < R.length; i++) for (let j = i + 1; j < R.length; j++) {

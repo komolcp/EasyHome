@@ -120,7 +120,7 @@ export function roomFinish(full, mats, { ceilings = true, only = 0 } = {}) {
         const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], inward = vert ? Math.sign(cx - line) || 1 : Math.sign(cy - line) || 1;
         if (!inPoly(mid[0] + (vert ? inward * 0.2 : 0), mid[1] + (horiz ? inward * 0.2 : 0), k.p, 0)) return;
         for (const w of c.walls) {
-          if (w.v !== vert || Math.abs(w.c - line) > 0.06) continue;
+          if (w.ob || w.v !== vert || Math.abs(w.c - line) > 0.06) continue;
           const s0 = Math.max(lo, w.a), s1 = Math.min(hi, w.b); if (s1 - s0 < 0.05) continue;
           const off = line + inward * (w.w.t / 2 + 0.004), holes = c.ops.filter((o) => o.k === w).map((o) => { const u = vert ? o.c[1] : o.c[0]; return [u - o.o.w / 2, u + o.o.w / 2, o.o.sill, o.o.sill + o.o.h]; }).sort((p, q) => p[0] - q[0]);
           const run = (u0, u1, h0, h1, mat) => { if (u1 - u0 < 0.02 || h1 - h0 < 0.02) return; g.add(vert ? strip(off, u0, off, u1, r.level + h0, r.level + h1, mat) : strip(u0, off, u1, off, r.level + h0, r.level + h1, mat)); };

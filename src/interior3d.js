@@ -88,7 +88,7 @@ export function buildInterior(full, sel, { only = 0, sanitary = true } = {}) {
     const c = context(v);
     for (const e of full.sanitary.equipment.filter((q) => (q.f || 1) === f && (q.t === 'wc' || q.t === 'lav' || q.t === 'sh'))) {
       const [x, y] = pt(full, e.at), room = c.at(x, y); if (!room || room.out) continue;
-      let best = null; for (const k of c.walls) { const [u, n] = k.v ? [y, x] : [x, y]; if (u < k.a - 0.05 || u > k.b + 0.05) continue; const dd = Math.abs(n - k.c); if (dd < 1.0 && (!best || dd < best.dd)) best = { k, dd, side: Math.sign(n - k.c) || 1 }; }
+      let best = null; for (const k of c.walls) { if (k.ob) continue; const [u, n] = k.v ? [y, x] : [x, y]; if (u < k.a - 0.05 || u > k.b + 0.05) continue; const dd = Math.abs(n - k.c); if (dd < 1.0 && (!best || dd < best.dd)) best = { k, dd, side: Math.sign(n - k.c) || 1 }; }
       if (!best) continue;
       const t = e.t === 'sh' ? 'shower' : e.t, F = FURN[t], k = best.k, perp = k.c + best.side * (k.w.t / 2 + 0.02 + (e.t === 'sh' ? 0.01 : F.d / 2)), at = k.v ? [perp, y] : [x, perp];
       const rot = k.v ? (best.side > 0 ? 90 : 270) : best.side > 0 ? 180 : 0, it = { id: `san_${e.id}`, t, at, rot, f };
