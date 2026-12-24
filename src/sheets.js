@@ -564,6 +564,11 @@ export function buildSheetSet(m, log, three, o = {}) {
 
 // แผ่นที่รูปล้นกรอบ: ลดเป็นมาตราส่วนมาตรฐานถัดไปจนพอดี (วัดจากการจัดหน้าจริง) และแก้เลขมาตราส่วนให้ตรง
 const STD = [10, 15, 20, 25, 30, 50, 75, 100, 125, 150, 200, 250];
+const fewerNotes = (html) => html.replace(/<ul class="bad">([\s\S]*?)<\/ul>/, (all, list) => {
+  const li = list.match(/<li>[\s\S]*?<\/li>/g) || [], more = +(li.at(-1)?.match(/^<li>และอีก (\d+) รายการ/)?.[1] || 0); if (more) li.pop();
+  if (li.length < 2) return all;
+  return `<ul class="bad">${li.slice(0, -1).join('')}<li>และอีก ${more + 1} รายการ</li></ul>`;
+});
 function fitSheets(S) {
   const host = document.createElement('div'), root = host.attachShadow({ mode: 'open' }); host.style.cssText = 'position:absolute;left:-9999px;top:0;visibility:hidden'; document.body.append(host);
   root.innerHTML = `<style>${CSS}</style><section class="sheet"><div class="frame"><div class="draw"></div><div class="tb"></div></div></section>`;
@@ -580,13 +585,18 @@ function fitSheets(S) {
     for (const s of S) {
       if (s.cover || !over(s.body, s.top)) continue;
       const was = s.body.match(/มาตราส่วน 1:(\d+)</)?.[1] || 0;
-      search: for (const wrap of [(h) => h, (h) => `<div class="tiny" style="display:contents">${h}</div>`]) { // ยังล้นเพราะตารางยาว: ใช้ตารางตัวเล็ก
-        let html = s.body;
-        for (let k = 0; k < 7; k++) {
-          if (!over(wrap(html), s.top)) { s.body = wrap(html); s.scale = String(s.scale).replace(`1:${was}`, `1:${html.match(/มาตราส่วน 1:(\d+)</)?.[1] || was}`); break search; }
-          const h = smaller(html); if (h === html) break; html = h;
+      const fit = (body) => {
+        for (const wrap of [(h) => h, (h) => `<div class="tiny" style="display:contents">${h}</div>`]) { // ยังล้นเพราะตารางยาว: ใช้ตารางตัวเล็ก
+          let html = body;
+          for (let k = 0; k < 7; k++) {
+            if (!over(wrap(html), s.top)) { s.body = wrap(html); s.scale = String(s.scale).replace(`1:${was}`, `1:${html.match(/มาตราส่วน 1:(\d+)</)?.[1] || was}`); return true; }
+            const h = smaller(html); if (h === html) break; html = h;
+          }
         }
-      }
+        return false;
+      };
+      // หมายเหตุยาวเกินแผ่น ลดมาตราส่วนเท่าไรก็ไม่พอดี: ตัดข้อท้ายทีละข้อและบอกจำนวนที่เหลือ
+      for (let body = s.body; !fit(body);) { const b = fewerNotes(body); if (b === body) break; body = b; }
     }
   } finally { host.remove(); }
 }

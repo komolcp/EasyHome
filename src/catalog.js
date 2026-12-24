@@ -61,6 +61,14 @@ import { smile021Text } from './houses/smile021.js';
 import { smile022Text } from './houses/smile022.js';
 import { smile023Text } from './houses/smile023.js';
 import { smile024Text } from './houses/smile024.js';
+import { smile025Text } from './houses/smile025.js';
+import { smile026Text } from './houses/smile026.js';
+import { smile027Text } from './houses/smile027.js';
+import { smile028Text } from './houses/smile028.js';
+import { smile029Text } from './houses/smile029.js';
+import { smile031Text } from './houses/smile031.js';
+import { smile032Text } from './houses/smile032.js';
+import { smile033Text } from './houses/smile033.js';
 import { cleanProducts } from './products.js';
 import { cleanBrief } from './design.js';
 
@@ -132,6 +140,14 @@ export function registerBuiltins() {
     ['smile022', smile022Text, 'บ้านกรรณิการ์ (2 ชั้น 3 ห้องนอน 3 ห้องน้ำ ที่จอดรถ)'],
     ['smile023', smile023Text, 'บ้านกฤษณา (2 ชั้น 3 ห้องนอน 3 ห้องน้ำ ที่จอดรถ)'],
     ['smile024', smile024Text, 'บ้านสุพรรณิการ์ (2 ชั้น 3 ห้องนอน 3 ห้องน้ำ ที่จอดรถ)'],
+    ['smile025', smile025Text, 'บ้านแก้วมุกดา (2 ชั้น 3 ห้องนอน 2 ห้องน้ำ ที่จอดรถ)'],
+    ['smile026', smile026Text, 'บ้านทองอุไร (2 ชั้น 3 ห้องนอน 3 ห้องน้ำ ที่จอดรถ)'],
+    ['smile027', smile027Text, 'บ้านสร้อยฟ้า (2 ชั้น 3 ห้องนอน 4 ห้องน้ำ ห้องคนรับใช้ โรงจอดรถ)'],
+    ['smile028', smile028Text, 'บ้านแคทลียา (2 ชั้น 3 ห้องนอน 3 ห้องน้ำ ที่จอดรถ 2 คัน)'],
+    ['smile029', smile029Text, 'บ้านแก้วเจ้าจอม (2 ชั้น 3 ห้องนอน 3 ห้องน้ำ ที่จอดรถ)'],
+    ['smile031', smile031Text, 'บ้านสร้อยแสงจันทร์ (2 ชั้น 3 ห้องนอน 3 ห้องน้ำ ที่จอดรถ)'],
+    ['smile032', smile032Text, 'บ้านพุดพิชญา (2 ชั้น 3 ห้องนอน 2 ห้องน้ำ ที่จอดรถ)'],
+    ['smile033', smile033Text, 'บ้านมณีรัตนา (2 ชั้น 3 ห้องนอน 3 ห้องน้ำ ที่จอดรถ)'],
   ]) { const h = parseHouse(text, id).def; HOUSES[id] = { ...h, name: h.name, label }; }
 }
 export function registerCustom(id, text) {
