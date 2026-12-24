@@ -1,10 +1,10 @@
-// ทัวร์ชมบ้าน: เดินจากหน้าบ้านผ่านประตูเข้าทุกห้องทุกชั้น หยุดมองรอบห้อง แล้วถอยออกมาดูภาพรวม
+// ทัวร์ชมบ้านแบบคลิปขายบ้าน: ภาพมุมสูง หน้าบ้าน เดินเข้าประตู ชมทีละห้อง แล้วปิดด้วยภาพรอบบ้านช่วงเย็น
 // เส้นทางคิดจากแปลน (ประตู ช่องเปิดโล่งระหว่างห้อง และบันได) จึงใช้ได้กับทุกแบบที่นำเข้า
 import * as THREE from 'three';
 import { pt, inPoly, eachStorey, stairTreads, polyArea } from './model.js';
 import { context, roomIs } from './autogen.js';
+import { interiorOf, corners } from './interior.js';
 
-const EYE = 1.6; // ความสูงสายตา
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
 // จุดในห้องที่ห่างผนังมากที่สุด (ห้องรูปตัว L ก็อยู่ในห้องเสมอ)
@@ -72,96 +72,118 @@ export function tourRoute(m) {
   return route;
 }
 
-// ---------- การเคลื่อนไหวแบบคนเดิน ----------
-// ขาเดิน: เร่งออกตัว ชะลอก่อนหยุด เดินขึ้นบันไดช้าลง · หยุดหน้าประตูให้บานเปิดก่อนเดินผ่าน · ในห้องหันมองซ้ายขวา
-const WALK = 1.05, STAIR = 0.5, RAMP = 0.7, DOOR_WAIT = 0.9, ROOM_LOOK = 4.6, FRONT_LOOK = 2.4, ORBIT = 12;
-function legs(route) {
-  const out = route[0].look ? [{ type: 'look', p: route[0].p, label: route[0], front: true, at: route[0].look }] : []; let walk = [route[0].p];
-  const flush = () => { if (walk.length > 1) out.push({ type: 'walk', pts: walk }); walk = [walk.at(-1)]; };
-  for (let i = 1; i < route.length; i++) {
-    const r = route[i], prev = route[i - 1];
-    if (dist(r.p, walk.at(-1)) > 0.02 || Math.abs(r.p[2] - walk.at(-1)[2]) > 0.02) walk.push(r.p);
-    if (r.door && !(prev.door && prev.door === r.door)) { flush(); out.push({ type: 'door', p: r.p, door: r.door, next: route[i + 1]?.p }); }
-    if (r.stay || r.look) { flush(); out.push({ type: 'look', p: r.p, label: r, front: !!r.look, at: r.look, next: route.slice(i + 1).find((q) => dist(q.p, r.p) > 0.3)?.p }); }
+// ---------- ลำดับภาพแบบคลิปขายบ้าน ----------
+// หนึ่งช็อต = กล้องเคลื่อนช้า ๆ ไปทิศเดียว มองทิศเดียว ตัดภาพด้วยการเฟด ไม่หันไปมา
+// เปิดเรื่องด้วยภาพมุมสูงและหน้าบ้าน เดินเข้าประตู ชมห้องทีละห้องตามชั้น ปิดท้ายด้วยภาพรอบบ้านช่วงเย็น
+const FADE = 0.45, RANK = ['living', 'kitchen', 'bed', 'bath'];
+const rankOf = (r) => { const i = RANK.findIndex((k) => roomIs(r, k)); return /โถง/.test(r.name) ? 0.5 : /ทาน|อาหาร/.test(r.name) ? 0.8 : i < 0 ? 5 : i + (i ? 1 : 0); };
+const segHit = (p, d, a, b) => { const ex = b[0] - a[0], ey = b[1] - a[1], q = d[0] * ey - d[1] * ex; if (Math.abs(q) < 1e-9) return Infinity; const t = ((a[0] - p[0]) * ey - (a[1] - p[1]) * ex) / q, u = ((a[0] - p[0]) * d[1] - (a[1] - p[1]) * d[0]) / q; return t > 0 && u >= 0 && u <= 1 ? t : Infinity; };
+
+// มุมกล้องที่ดีที่สุดของห้อง: เห็นลึกที่สุด เห็นหน้าต่าง ไม่มีของบังหน้า และมีที่ให้กล้องเลื่อน
+export function roomShot(m, F, k, three, n) {
+  const c = F.c, walls = c.walls.map((w) => [[w.I.ax, w.I.ay], [w.I.bx, w.I.by]]), items = interiorOf(m).items.filter((it) => (it.f || 1) === F.f).map((it) => corners(it, [-0.5, 0.5], [-0.5, 0.5]));
+  const clear = (x, y, d) => inPoly(x, y, k.p, 0) && c.walls.every((w) => { const u = Math.max(0, Math.min(w.I.L, (x - w.I.ax) * w.I.ux + (y - w.I.ay) * w.I.uy)); return Math.hypot(x - w.I.ax - w.I.ux * u, y - w.I.ay - w.I.uy * u) > w.w.t / 2 + d; }) && !items.some((p) => inPoly(x, y, p, d * 0.6));
+  const wins = c.ops.filter((o) => o.side.includes(k) && (o.o.kind === 'window' || o.o.glass || o.o.kind === 'slide')), depth = (p, a) => { const d = [Math.cos(a), Math.sin(a)]; let t = 12; for (const [q, r] of walls) t = Math.min(t, segHit(p, d, q, r)); return t; };
+  const show = interiorOf(m).items.filter((it) => (it.f || 1) === F.f && inPoly(it.at[0], it.at[1], k.p, 0.1) && /^(bed|sofa|dining|counter|wc|lav|tv|desk)/.test(it.t)).map((it) => it.at);
+  const w = k.x1 - k.x0, h = k.y1 - k.y0, st = Math.max(0.2, Math.min(w, h) / 9), list = [];
+  for (const gap of [0.32, 0.2, 0.08]) {
+    for (let x = k.x0 + st / 2; x < k.x1; x += st) for (let y = k.y0 + st / 2; y < k.y1; y += st) {
+      if (!clear(x, y, gap)) continue;
+      for (let i = 0; i < 24; i++) {
+        const a = (i / 24) * Math.PI * 2, D = [-0.5, -0.25, 0, 0.25, 0.5].map((q) => depth([x, y], a + q)); let v = D.reduce((s, q) => s + Math.min(q, 9), 0) / 5;
+        if (Math.min(...D) < 0.7) v -= 1.5;
+        for (const o of wins) { const dx = o.c[0] - x, dy = o.c[1] - y, off = Math.abs(wrap(Math.atan2(dy, dx) - a)); if (off < 0.5 && Math.hypot(dx, dy) < D[2] + 1.5) v += 0.9 * (1 - off); }
+        let see = 0; for (const [fx, fy] of show) { const dx = fx - x, dy = fy - y, q = Math.hypot(dx, dy), off = Math.abs(wrap(Math.atan2(dy, dx) - a)); if (q > 1.2 && off < 0.55 && q < D[2] + 1.2) see += 1 - off * 0.8; } v += Math.min(2.4, see); // ให้เห็นเตียง โซฟา โต๊ะ หรือสุขภัณฑ์ในภาพ
+        list.push({ x, y, a, v, d: D[2] });
+      }
+    }
+    if (list.length) break;
   }
-  flush();
-  return out;
+  if (!list.length) return null;
+  list.sort((p, q) => q.v - p.v);
+  // ตรวจของจริงในฉาก: ตู้ เตียง หรือเสาที่บังเลนส์
+  const ray = new THREE.Raycaster(), eye = k.r.level + (roomIs(k.r, 'bath') ? 1.5 : 1.4), pick = []; for (const q of list) { if (pick.length >= 10) break; if (!pick.some((p) => Math.hypot(p.x - q.x, p.y - q.y) < 0.3 && Math.abs(wrap(p.a - q.a)) < 0.3)) pick.push(q); }
+  const seen = (x, y, a, pitch) => { ray.set(new THREE.Vector3(x, eye, -y), new THREE.Vector3(Math.cos(a) * Math.cos(pitch), Math.sin(pitch), -Math.sin(a) * Math.cos(pitch))); ray.far = 12; return ray.intersectObjects(three.solids, false)[0]?.distance ?? 12; };
+  for (const q of pick) { let near = 0, sum = 0; for (const da of [-0.45, 0, 0.45]) for (const pt0 of [-0.28, 0.04]) { const d = seen(q.x, q.y, q.a + da, pt0); sum += Math.min(d, 7); if (d < 0.9) near++; } q.s = q.v * 0.6 + sum / 6 - near * 1.2; }
+  pick.sort((p, q) => q.s - p.s); const b = pick[0], dir = [Math.cos(b.a), Math.sin(b.a)], side = [-dir[1], dir[0]];
+  const go = (d) => { let t = 0; while (t < 1.5 && clear(b.x + d[0] * (t + 0.1), b.y + d[1] * (t + 0.1), 0.12)) t += 0.1; return t; };
+  const f = Math.min(go(dir), b.d * 0.35), l = go(side), r = go([-side[0], -side[1]]), slide = Math.min(1.3, l + r); // เลื่อนเข้า หรือเลื่อนข้าง สลับกันให้ไม่ซ้ำ
+  let from = [b.x, b.y], to = [b.x + dir[0] * Math.min(1.1, f), b.y + dir[1] * Math.min(1.1, f)];
+  if (slide > 0.5 && (n % 2 || f < 0.4)) { const s = n % 4 < 2 ? 1 : -1, A = Math.min(l, 0.65), B = Math.min(r, 0.65); from = [b.x + side[0] * (s > 0 ? -B : A), b.y + side[1] * (s > 0 ? -B : A)]; to = [b.x + side[0] * (s > 0 ? A : -B), b.y + side[1] * (s > 0 ? A : -B)]; }
+  // ปลายทางที่บานประตู เสา หรือตู้บังเลนส์: ร่นกลับมาหามุมหลัก
+  const shut = ([x, y]) => { let near = 0; for (const da of [-0.55, -0.3, 0, 0.3, 0.55]) { const d = seen(x, y, b.a + da, -0.05); if (d < 0.5) return true; if (d < 1.2) near++; } return near > 1; };
+  const back = (p) => { for (let i = 0; i < 5 && shut(p); i++) p = [b.x + (p[0] - b.x) * 0.6, b.y + (p[1] - b.y) * 0.6]; return p; }; from = back(from); to = back(to);
+  const look = Math.max(2.2, Math.min(6, b.d)), at = [b.x + dir[0] * look, b.y + dir[1] * look];
+  return { from: [...from, eye], to: [...to, eye], at: [...at, eye - (roomIs(k.r, 'bath') ? 0.28 : 0.2)], fov: k.A < 6 ? 78 : k.A < 14 ? 68 : 62 };
 }
-// ระยะ "ออกแรง": บันไดนับยาวกว่าระยะจริงตามความเร็วที่ช้าลง
-function track(pts) {
-  const seg = []; let E = 0;
-  for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i], h = dist(a, b), z = Math.abs(b[2] - a[2]), L = Math.hypot(h, z), v = z > 0.1 && z / Math.max(h, 0.01) > 0.2 ? STAIR : WALK; seg.push({ a, b, L, e0: E, e: L * (WALK / v) }); E += L * (WALK / v); }
-  const at = (e) => { e = Math.max(0, Math.min(E, e)); const s = seg.find((q) => e <= q.e0 + q.e + 1e-9) || seg.at(-1); if (!s) return [...pts[0]]; const u = s.e ? (e - s.e0) / s.e : 1; return [s.a[0] + (s.b[0] - s.a[0]) * u, s.a[1] + (s.b[1] - s.a[1]) * u, s.a[2] + (s.b[2] - s.a[2]) * u]; };
-  return { E, at, stair: (e) => { const s = seg.find((q) => e <= q.e0 + q.e + 1e-9); return s && s.e > s.L * 1.5; } };
-}
-export function tourClips(m, route) {
-  const clips = []; let t = 0;
-  for (const g of legs(route)) {
-    if (g.type === 'walk') { const T = track(g.pts), d = T.E / WALK + RAMP; clips.push({ ...g, T, t, d }); t += d; }
-    else if (g.type === 'door') { clips.push({ ...g, t, d: DOOR_WAIT }); t += DOOR_WAIT; }
-    else { const d = g.front ? FRONT_LOOK : ROOM_LOOK; clips.push({ ...g, t, d }); t += d; }
+
+export const floorsOf = (m) => eachStorey(m).map(([v, f]) => ({ f, c: context(v), level: v.floorLevel }));
+export function tourShots(three, m) {
+  const route = tourRoute(m), floors = eachStorey(m).map(([v, f]) => ({ f, c: context(v), level: v.floorLevel })), S = m.site, shots = [];
+  const box = new THREE.Box3().setFromObject(three.arch), c = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3()), R = Math.hypot(sz.x, sz.z) / 2, asp = Math.max(1, 1.5 / three.camera.aspect);
+  const cy = -c.z, front = S ? Math.min(S.y0, cy - sz.z / 2) : cy - sz.z / 2, H = box.max.y;
+  three.solids = []; three.group.traverse((o) => { if (o.isMesh && !o.isInstancedMesh && o.visible && o.material !== three.mats.glass) three.solids.push(o); });
+  const add = (d, o) => shots.push({ d, ...o }), dMin = R * 1.75 * asp;
+  // 1 มุมสูงลดระดับลงมาหน้าบ้าน · 2 เลื่อนขนานหน้าบ้านระดับสายตา
+  add(7, { from: [c.x - R * 1.15 * asp, cy - dMin * 1.35, H + R * 0.75], to: [c.x - R * 0.7 * asp, cy - dMin * 1.12, H * 0.62 + 1.2], at: [c.x, cy, H * 0.42], fov: 42, label: { name: m.name, intro: true } });
+  const y2 = Math.min(front - 3.2, cy - sz.z / 2 - R * 0.8 * asp); add(5.5, { from: [c.x + R * 0.62, y2, 2.4], to: [c.x - R * 0.1, y2, 2.4], at: [c.x, cy, H * 0.45], pan: 0.35, fov: 56, label: { name: 'หน้าบ้าน' } });
+  // 3 เดินเข้าประตูหลัก มองตรงไปที่ประตู
+  const e = route.findIndex((r, i) => r.door && route[i + 1]?.door === r.door); if (e > 0 && route[0].look) {
+    // เข้าตรงตั้งฉากกับประตู ถอยได้ไกลเท่าที่ไม่ชนเสา ผนัง หรือราว
+    const inn = route[e + 1].p, out = route[e].p, dr = route[e].door, L = dist(out, inn) || 1, d = [(inn[0] - out[0]) / L, (inn[1] - out[1]) / L], ray = new THREE.Raycaster(); let far = 5;
+    for (const h of [0.75, 1.5]) for (const w of [-0.22, 0, 0.22]) { ray.set(new THREE.Vector3(out[0] - d[1] * w, out[2] + h, -(out[1] + d[0] * w)), new THREE.Vector3(-d[0], 0, d[1])); ray.far = 6; far = Math.min(far, (ray.intersectObjects(three.solids, false)[0]?.distance ?? 6) - 0.35); }
+    const swing = (three.doors || []).some((q) => Math.hypot(q.at[0] - dr[0], q.at[1] - dr[1]) < 0.3), end = swing ? [inn[0] + d[0] * 0.4, inn[1] + d[1] * 0.4, inn[2] + 1.5] : [out[0] - d[0] * 0.35, out[1] - d[1] * 0.35, out[2] + 1.5]; // บานเลื่อนกระจก: หยุดหน้าบาน ไม่ทะลุกระจก
+    if (far > 0.8) add(Math.max(4, (far + 1.8) / 0.95), { from: [out[0] - d[0] * far, out[1] - d[1] * far, out[2] + 1.5], to: end, at: [dr[0] + d[0] * 7, dr[1] + d[1] * 7, inn[2] + 1.4], pan: 1, fov: 62, door: dr, label: { name: 'ทางเข้าบ้าน' } });
   }
-  return { clips, total: t + ORBIT + 2.5 };
+  // 4 ชมห้องตามชั้น: ห้องพักผ่อน ทานอาหาร ครัว นอน น้ำ
+  const reach = new Set(route.map((r) => `${r.f}|${r.name}|${r.area?.toFixed(2)}`)); let n = 0, rooms = 0;
+  floors.forEach((F, i) => {
+    const list = F.c.rooms.filter((k) => k.A >= 2.2 && !/บันได|ซักล้าง|เก็บของ|ใต้|คนใช้/.test(k.r.name) && !roomIs(k.r, 'garage') && (!k.out || (k.A > 4 && F.f > 1))).sort((a, b) => (a.out ? 9 : rankOf(a.r)) - (b.out ? 9 : rankOf(b.r)) || b.A - a.A);
+    if (i) { // บันไดขึ้นชั้นบน: มองขึ้นไปตามบันได ไม่ต้องหมุนตามชานพัก
+      const s = (m.stairs || []).filter((q) => Math.abs(q.h0 - floors[i - 1].level) < 0.9).sort((a, b) => a.h0 - b.h0)[0];
+      if (s) { const T = stairTreads(m, s), mid = (t) => [(t.x0 + t.x1) / 2, (t.y0 + t.y1) / 2], b = mid(T.at(-1)), t = mid(T[0]), L = dist(b, t) || 1, d = [(t[0] - b[0]) / L, (t[1] - b[1]) / L]; add(4.4, { from: [b[0] - d[0] * 1.25, b[1] - d[1] * 1.25, s.h0 + 1.5], to: [b[0] - d[0] * 0.35, b[1] - d[1] * 0.35, s.h0 + 1.65], at: [t[0] + d[0] * 0.6, t[1] + d[1] * 0.6, s.h1 + 1.0], fov: 70, label: { name: `บันไดขึ้นชั้น ${F.f}` } }); }
+    }
+    for (const k of list) { const q = roomShot(m, F, k, three, n); if (!q) continue; n++; rooms++; add(k.A > 16 ? 5.6 : k.A < 6 ? 3.6 : 4.8, { ...q, label: { name: k.r.name, f: F.f, area: polyArea(k.p), out: !reach.has(`${F.f}|${k.r.name}|${polyArea(k.p).toFixed(2)}`) } }); }
+  });
+  // 5 ปิดท้าย: โคจรช้า ๆ ทิศเดียวช่วงแดดเย็น
+  add(11, { orbit: { c: [c.x, cy, H * 0.42], R: dMin * 1.15, h: [H * 0.85, H + R * 0.55], a0: -Math.PI / 2 + 0.75, a1: -Math.PI / 2 - 0.75 }, fov: 42, sunset: true, label: { name: m.name, end: true } });
+  let t = 0; for (const s of shots) { s.t = t; t += s.d; }
+  return { shots, total: t, rooms };
 }
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
-// ระยะที่เดินได้ตามเวลา: เร่งช่วงแรก ชะลอช่วงท้าย
-const travelled = (E, T, t) => { const a = Math.min(RAMP, T / 2), v = E / (T - a); return t < a ? (v * t * t) / (2 * a) : t > T - a ? E - (v * (T - t) ** 2) / (2 * a) : v * (t - a / 2); };
+// เคลื่อนด้วยความเร็วคงที่ นุ่มเฉพาะหัวและท้ายช็อต
+const glide = (u) => { const r = 0.18, v = 1 / (1 - r); return u < r ? (v * u * u) / (2 * r) : u > 1 - r ? 1 - (v * (1 - u) ** 2) / (2 * r) : v * (u - r / 2); };
 
-export function playTour(three, m, { onLabel, onProgress, onEnd, speed = 1 } = {}) {
-  const route = tourRoute(m), { clips, total } = tourClips(m, route); if (!clips.length) return null;
-  const cam = three.camera, keep = { pos: cam.position.clone(), fov: cam.fov, near: cam.near, target: three.controls.target.clone() }, light = new THREE.PointLight(0xfff4e0, 1.6, 9, 1.2);
-  // ซ่อนต้นไม้ที่ขวางทางเดินระหว่างทัวร์
-  const pts = route.map((x) => x.p), hidden = [], near = (x, y) => pts.some((p, i) => { const q = pts[i + 1] || p, dx = q[0] - p[0], dy = q[1] - p[1], L2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((x - p[0]) * dx + (y - p[1]) * dy) / L2)); return Math.hypot(x - p[0] - t * dx, y - p[1] - t * dy) < 1.3; });
-  three.garden?.children.forEach((o) => { if (o.userData.kind === 'plant' && o.visible && near(o.position.x, -o.position.z)) { o.visible = false; hidden.push(o); } });
-  three.scene.add(light); cam.fov = 66; cam.near = 0.05; cam.updateProjectionMatrix();
-  const box = new THREE.Box3().setFromObject(three.arch), c = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3()).length();
-  const ease = (x) => x * x * (3 - 2 * x), first = clips.find((k) => k.type === 'walk');
-  let clock = 0, last = performance.now(), paused = false, lab = null, done = false, yaw = first ? Math.atan2(first.pts[1][1] - first.pts[0][1], first.pts[1][0] - first.pts[0][0]) : 0, pitch = 0, pos = null, orbit = null;
-  const doors = three.doors || [];
+export function playTour(three, m, { onLabel, onProgress, onEnd, onFade, speed = 1 } = {}) {
+  const { shots, total, rooms } = tourShots(three, m); if (!rooms) return null;
+  const cam = three.camera, keep = { pos: cam.position.clone(), fov: cam.fov, near: cam.near, target: three.controls.target.clone(), hour: three.sunTime.hour }, light = new THREE.PointLight(0xfff4e0, 0, 9, 1.2), veil = new THREE.Vector3();
+  const plants = (three.garden?.children || []).filter((o) => o.userData.kind === 'plant'); three.scene.add(light);
+  let clock = 0, last = performance.now(), paused = false, cur = null, done = false; const doors = three.doors || [];
+  // เริ่มช็อต: ตั้งเลนส์ แสง และซ่อนต้นไม้ที่บังแนวกล้อง
+  const start = (s) => {
+    cur = s; cam.fov = s.fov; cam.near = 0.05; cam.updateProjectionMatrix(); light.intensity = s.label.area && !s.label.out ? 1.3 : 0;
+    const hour = s.sunset ? 17.2 : keep.hour; if (three.sunTime.hour !== hour) { three.sunTime.hour = hour; three.updateSun(); }
+    const eyes = s.orbit ? [] : [s.from, s.to].map((p) => new THREE.Vector3(p[0], p[2], -p[1])), at = s.at && new THREE.Vector3(s.at[0], s.at[2], -s.at[1]);
+    for (const o of plants) { o.visible = true; for (const e of eyes) { if (e.y > 5) continue; const d = Math.hypot(o.position.x - e.x, o.position.z - e.z); if (d < 1.5) o.visible = false; else if (o.userData.sway?.tree && at) { const vx = at.x - e.x, vz = at.z - e.z, L = Math.hypot(vx, vz) || 1, z = ((o.position.x - e.x) * vx + (o.position.z - e.z) * vz) / L, side = Math.abs((o.position.x - e.x) * vz - (o.position.z - e.z) * vx) / L; if (z > 0 && z < L && side < 1.7) o.visible = false; } } }
+    if (s.door) for (const d of doors) if (Math.hypot(d.at[0] - s.door[0], d.at[1] - s.door[1]) < 0.3) { let best = 0; const w = new THREE.Vector3(), e = eyes[0]; for (const g of [1, -1]) { d.pv.rotation.y = g * 1.45; d.pv.updateMatrixWorld(true); const q = d.leaf.getWorldPosition(w).distanceTo(e); if (q > best) { best = q; d.open = g * 1.45; } } d.pv.rotation.y = d.a; } // เปิดบานไปด้านที่ไกลจากกล้อง
+    onLabel?.(s.label);
+  };
   three.drive = () => {
-    const now = performance.now(), dt = paused ? 0 : Math.min(0.5, ((now - last) / 1000) * speed); last = now; clock += dt;
-    const k = clips.find((x) => clock < x.t + x.d);
-    let p, wantYaw = yaw, wantPitch = 0, bob = 0, follow = 3.2;
-    if (k?.type === 'walk') {
-      const e = travelled(k.T.E, k.d, clock - k.t), ahead = k.T.at(e + 1.3), q = k.T.at(e), v = Math.abs(travelled(k.T.E, k.d, Math.min(k.d, clock - k.t + 0.05)) - e) / 0.05;
-      p = q; const dx = ahead[0] - q[0], dy = ahead[1] - q[1];
-      if (Math.hypot(dx, dy) > 0.2) wantYaw = Math.atan2(dy, dx);
-      wantPitch = Math.max(-0.35, Math.min(0.3, Math.atan2(ahead[2] - q[2], Math.max(0.4, Math.hypot(dx, dy))) * 0.8));
-      bob = 0.022 * Math.min(1, v / WALK) * Math.sin((e / 0.62) * Math.PI * 2); // ก้าวละ 0.62 ม.
-      follow = k.T.stair(e) ? 2.4 : 3.2;
-    } else if (k?.type === 'door') { // ยืนหน้าประตู มองบานที่กำลังเปิด
-      p = k.p; wantYaw = Math.atan2(k.door[1] - p[1], k.door[0] - p[0]); wantPitch = -0.02;
-    } else if (k?.type === 'look') {
-      const u = (clock - k.t) / k.d; p = k.p;
-      if (k.front) { wantYaw = Math.atan2(k.at[1] - p[1], k.at[0] - p[0]); wantPitch = 0.12; }
-      else { const base = k.base ??= yaw, out = k.next ? Math.atan2(k.next[1] - p[1], k.next[0] - p[0]) : base, turn = wrap(out - base); // มองซ้าย มองขวา แล้วหันไปทางที่จะเดินต่อ
-        wantYaw = u < 0.75 ? base + 1.0 * Math.sin((u / 0.75) * Math.PI * 2) * Math.sin((u / 0.75) * Math.PI) : base + turn * ease((u - 0.75) / 0.25); wantPitch = 0.04 * Math.sin(u * Math.PI); follow = 4; }
-      if (k.label !== lab) { lab = k.label; onLabel?.(lab); }
-    }
-    if (p) {
-      yaw += wrap(wantYaw - yaw) * Math.min(1, dt * follow); pitch += (wantPitch - pitch) * Math.min(1, dt * 3);
-      const eye = new THREE.Vector3(p[0], p[2] + EYE + bob, -p[1]); cam.position.copy(eye); pos = eye;
-      cam.lookAt(eye.x + Math.cos(yaw) * Math.cos(pitch), eye.y + Math.sin(pitch) - 0.06, eye.z - Math.sin(yaw) * Math.cos(pitch)); light.position.copy(eye);
-      // ประตูเปิดเมื่อเดินมาถึง ปิดเมื่อเดินห่างออกไป
-      for (const d of doors) {
-        const r = Math.hypot(d.at[0] - p[0], d.at[1] - p[1]), same = Math.abs(p[2] - d.lv) < 1.2;
-        if (same && r < 1.9 && Math.abs(d.a) < 0.05) { // เปิดบานออกไปด้านที่ไกลจากคนเดิน ไม่เปิดเข้าหาตัว
-          let best = 0, w = new THREE.Vector3(); for (const s of [1, -1]) { d.pv.rotation.y = s * 1.45; d.pv.updateMatrixWorld(true); const g = d.leaf.getWorldPosition(w).distanceTo(eye); if (g > best) { best = g; d.open = s * 1.45; } } d.pv.rotation.y = d.a;
-        }
-        const want = same && r < 1.9 ? d.open : !same || r > 2.8 ? 0 : d.a; d.a += (want - d.a) * Math.min(1, dt * 3.5); d.pv.rotation.y = d.a; }
-    } else { // ออกจากบ้าน ขึ้นมุมสูง แล้วเดินกล้องรอบบ้าน
-      const t = clock - (total - ORBIT - 2.5), R = size * 0.75, H = c.y + size * 0.35;
-      orbit ??= { from: (pos || cam.position).clone(), a0: Math.atan2(cam.position.z - c.z, cam.position.x - c.x) };
-      const a = orbit.a0 + (Math.max(0, t - 2.5) / ORBIT) * Math.PI * 2, to = new THREE.Vector3(c.x + Math.cos(a) * R, H, c.z + Math.sin(a) * R);
-      cam.position.copy(t < 2.5 ? orbit.from.clone().lerp(to, ease(t / 2.5)) : to); cam.lookAt(c);
-      for (const d of doors) { d.a += -d.a * Math.min(1, dt * 3); d.pv.rotation.y = d.a; }
-      if (lab !== 'end') { lab = 'end'; onLabel?.({ name: m.name, end: true }); }
-      if (clock >= total && !done) { done = true; finish(); onEnd?.(); }
-    }
+    const now = performance.now(), dt = paused ? 0 : Math.min(0.25, ((now - last) / 1000) * speed); last = now; clock += dt;
+    const s = shots.find((x) => clock < x.t + x.d);
+    if (!s) { onFade?.(0); if (!done) { done = true; finish(); onEnd?.(); } return; }
+    if (s !== cur) start(s);
+    const t = clock - s.t, u = glide(Math.min(1, t / s.d)); onFade?.(Math.max(0, 1 - Math.min(t, s === shots.at(-1) ? Infinity : s.d - t) / FADE));
+    if (s.orbit) { const o = s.orbit, a = o.a0 + (o.a1 - o.a0) * u; cam.position.set(o.c[0] + Math.cos(a) * o.R, o.h[0] + (o.h[1] - o.h[0]) * u, -(o.c[1] + Math.sin(a) * o.R)); s.at = o.c; }
+    else cam.position.set(s.from[0] + (s.to[0] - s.from[0]) * u, s.from[2] + (s.to[2] - s.from[2]) * u, -(s.from[1] + (s.to[1] - s.from[1]) * u));
+    const k = s.orbit || s.label.intro ? 1 : s.pan ?? 0.35; // ห้อง: เล็งตามกล้องเพียงบางส่วน ภาพจึงเลื่อนนุ่ม ไม่หมุน
+    veil.set(s.at[0], s.at[2], -s.at[1]); if (k < 1) { veil.x += (s.to[0] - s.from[0]) * (u - 0.5) * (1 - k); veil.z -= (s.to[1] - s.from[1]) * (u - 0.5) * (1 - k); }
+    cam.lookAt(veil); light.position.copy(cam.position);
+    for (const d of doors) { const want = s.door && Math.hypot(d.at[0] - s.door[0], d.at[1] - s.door[1]) < 0.3 ? 1 : 0, a = want ? d.open * Math.min(1, Math.max(0, (u - 0.12) / 0.3)) : 0; if (d.a !== a) { d.a = a; d.pv.rotation.y = a; } }
     onProgress?.(Math.min(1, clock / total), clock, total);
   };
-  function finish() { hidden.forEach((o) => { o.visible = true; }); three.drive = null; three.scene.remove(light); light.dispose(); cam.fov = keep.fov; cam.near = keep.near; cam.updateProjectionMatrix(); cam.position.copy(keep.pos); three.controls.target.copy(keep.target); three.controls.update(); }
-  return { total, rooms: route.filter((r) => r.stay).length, stop() { if (!done) { done = true; finish(); } }, pause(v) { paused = v ?? !paused; return paused; }, get paused() { return paused; } };
+  function finish() { for (const o of plants) o.visible = true; three.solids = null; three.drive = null; three.scene.remove(light); light.dispose(); if (three.sunTime.hour !== keep.hour) { three.sunTime.hour = keep.hour; three.updateSun(); } cam.fov = keep.fov; cam.near = keep.near; cam.updateProjectionMatrix(); cam.position.copy(keep.pos); three.controls.target.copy(keep.target); three.controls.update(); }
+  return { total, rooms, shots, seek(t) { clock = t; }, stop() { if (!done) { done = true; onFade?.(0); finish(); } }, pause(v) { paused = v ?? !paused; return paused; }, get paused() { return paused; } };
 }
 
 // บันทึกทัวร์เป็นวิดีโอ: วาดภาพจากฉากลงผืนผ้าใบ 1280x720 พร้อมป้ายชื่อห้อง แล้วอัดด้วย MediaRecorder
@@ -170,21 +192,24 @@ export function videoType() {
   for (const [t, ext] of [['video/mp4;codecs=avc1', 'mp4'], ['video/mp4', 'mp4'], ['video/webm;codecs=vp9', 'webm'], ['video/webm;codecs=vp8', 'webm'], ['video/webm', 'webm']]) if (MediaRecorder.isTypeSupported(t)) return { type: t, ext };
   return null;
 }
-export function recordTour(three, m, { onLabel, onProgress, title = '', speed = 1 } = {}) {
+export const recordTour = (three, m, o = {}) => recordClip(three, m, (opt) => playTour(three, m, opt), o);
+export function recordClip(three, m, play, { onLabel, onProgress, onFade, title = '', speed = 1 } = {}) {
   const vt = videoType(); if (!vt) throw new Error('เบราว์เซอร์นี้บันทึกวิดีโอไม่ได้ ลองใช้ Chrome หรือ Edge');
   const W = 1280, H = 720, out = document.createElement('canvas'); out.width = W; out.height = H;
   const g = out.getContext('2d'), stream = out.captureStream(30), rec = new MediaRecorder(stream, { mimeType: vt.type, videoBitsPerSecond: 6e6 }), parts = [];
   rec.ondataavailable = (e) => e.data.size && parts.push(e.data);
   const r = three.renderer, keep = r.getPixelRatio(); r.setPixelRatio(1); r.setSize(W, H, false); three.camera.aspect = W / H; three.camera.updateProjectionMatrix();
-  let label = null;
+  let label = null, fade = 0;
+  const wide = (a, b) => { g.font = '600 34px Sarabun, Tahoma, sans-serif'; const w = g.measureText(a).width; g.font = '24px Sarabun, Tahoma, sans-serif'; return Math.min(W - 72, Math.max(320, w + 60, g.measureText(b).width + 60)); };
   return new Promise((ok, fail) => {
-    const tour = playTour(three, m, { onLabel: (l) => { label = l; onLabel?.(l); }, onProgress, speed, onEnd: () => { setTimeout(() => rec.state !== 'inactive' && rec.stop(), 300); } });
+    const tour = play({ onLabel: (l) => { label = l; onLabel?.(l); }, onProgress, onFade: (v) => { fade = v; onFade?.(v); }, speed, onEnd: () => { setTimeout(() => rec.state !== 'inactive' && rec.stop(), 300); } });
     if (!tour) { fail(new Error('ไม่พบห้องในแบบ')); return; }
     three.afterRender = () => {
       g.drawImage(r.domElement, 0, 0, W, H);
+      if (fade > 0) { g.fillStyle = `rgba(0,0,0,${fade})`; g.fillRect(0, 0, W, H); }
       if (label) { // ป้ายชื่อห้องมุมล่างซ้าย
-        const t1 = label.end ? label.name : label.name || '', t2 = label.end ? 'ขอบคุณที่เข้าชม' : label.area ? `${label.area.toFixed(1)} ตร.ม.${label.f ? ` · ชั้น ${label.f}` : ''}` : '';
-        g.fillStyle = 'rgba(20,32,40,.72)'; g.fillRect(36, H - 128, Math.max(320, g.measureText(t1).width + 80), 92);
+        const t1 = label.no ? `${label.no}. ${label.name}` : label.name || '', t2 = label.desc ? label.desc :  label.end ? 'ขอบคุณที่เข้าชม' : label.area ? `${label.area.toFixed(1)} ตร.ม.${label.f ? ` · ชั้น ${label.f}` : ''}` : '';
+        g.fillStyle = 'rgba(20,32,40,.72)'; g.fillRect(36, H - 128, wide(t1, t2), 92);
         g.fillStyle = '#fff'; g.font = '600 34px Sarabun, Tahoma, sans-serif'; g.fillText(t1, 60, H - 78); g.font = '24px Sarabun, Tahoma, sans-serif'; g.fillStyle = '#d8e4ea'; g.fillText(t2, 60, H - 46);
       }
       g.font = '20px Sarabun, Tahoma, sans-serif'; g.fillStyle = 'rgba(255,255,255,.85)'; g.textAlign = 'right'; g.fillText(title, W - 30, 40); g.textAlign = 'left';
@@ -193,6 +218,6 @@ export function recordTour(three, m, { onLabel, onProgress, title = '', speed = 
     rec.onstop = () => { end(); ok({ blob: new Blob(parts, { type: vt.type.split(';')[0] }), ext: vt.ext, seconds: tour.total }); };
     rec.onerror = (e) => { end(); tour.stop(); fail(e.error || new Error('บันทึกวิดีโอไม่ได้')); };
     rec.start(1000);
-    recordTour.current = { stop: () => { tour.stop(); rec.state !== 'inactive' && rec.stop(); }, tour };
+    recordClip.current = { stop: () => { tour.stop(); rec.state !== 'inactive' && rec.stop(); }, tour };
   });
 }

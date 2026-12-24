@@ -7,6 +7,7 @@ import { cat } from './catalog.js';
 import { quantities, structuralReview, permitChecks, deviceHeight, roofSteel } from './engineering.js';
 import { planMarkup, siteFrame } from './plan2d.js';
 import { vectorView, vectorPrims } from './vectorview.js';
+import { tidyHTML } from './tidy.js';
 import { primsToSVG, columnPrims, systemPrims, slopeMark, pl, ci, tx, rc, shift, dim } from './systems2d.js';
 import { sunPosition, hhmm } from './sun.js';
 
@@ -18,8 +19,9 @@ const fig = (title, scale, body, note = '') => `<figure>${body}<figcaption><b>${
 const bars = (l) => l.map(([n, d]) => `${n}-${d >= 12 ? 'DB' : 'RB'}${d}`).join(' + ');
 
 // ---------- แปลน ----------
-function planFig(m, title, opts, scale = 100, extra) {
-  const { markup, G } = planMarkup(m, { underlay: false, cad: true, ...opts }), f = { ...G.frame, y0: G.frame.y0 - ((G.frame.y1 - G.frame.y0) * 1000) / scale > 245 ? G.frame.y0 : G.frame.y0 - 0.9 };
+const PLAN = 50; // เริ่มจากมาตราส่วนใหญ่ แล้วให้ fitSheets ลดลงเท่าที่กระดาษรับได้ ตัวอักษรจึงใหญ่ที่สุดเท่าที่ทำได้
+function planFig(m, title, opts, scale = PLAN, extra) {
+  const { markup, G } = planMarkup(m, { underlay: false, cad: true, ...opts }), f = { ...G.frame, y0: G.frame.y0 - ((G.frame.y1 - G.frame.y0) * 1000) / 100 > 245 ? G.frame.y0 : G.frame.y0 - 0.9 };
   const cols = !opts.disc && m.structure?.posts?.length ? columnPrims(m, 'S-COLS', m.storey ? { fill: '#000' } : { fill: '#000', upper: true }) : [];
   return fig(title, scale, svg(markup + primsToSVG([...cols, ...(extra ? extra(G) : []), ...northMark(m, [f.x1 - 0.75, f.y0 + 0.75]), ...scaleBar([f.x0 + 0.4, f.y0 + 0.35])]), f, scale));
 }
@@ -341,6 +343,7 @@ function ventFig(o) { // ช่องบล็อกระบายอากา�
   p.push(...dim([0, y + h + k + 0.12], [w, y + h + k + 0.12], undefined, D), ...dim([-0.2, y], [-0.2, y + h], undefined, D));
   return svg(primsToSVG(p), { x0: -0.65, x1: w + 0.35, y0: -0.06, y1: Math.max(2.5, y + h + k + 0.35) }, 50);
 }
+const opScale = (o) => (o.shape || o.kind === 'vent' || o.sill + o.h < 3.3 ? 50 : 100); // ช่องสูงมาก: ย่อเป็น 1:100 ให้เห็นครบทั้งช่อง
 function openingFig(o) {
   const p = [], w = o.w, h = o.h, f = 0.05, y = o.sill, fix = o.fix || 0, fx = o.fixTop || 0;
   if (o.kind === 'vent') return ventFig(o);
@@ -370,10 +373,10 @@ function openingFig(o) {
   if (o.kind === 'door' || (o.tag === 'W3' && !fx)) p.push(pl('', [[w - f, y + h - f], [f, (b + y + h) / 2], [w - f, b + f]], { dash: '4 3', w: 0.7 }));
   if (o.tag === 'W5') for (let i = 0; i < n; i++) p.push(pl('', [[(w * i) / n + f, y + f], [(w * (i + 0.5)) / n, y + h - f], [(w * (i + 1)) / n - f, y + f]], { dash: '4 3', w: 0.7 }));
   if (o.kind === 'slide' || (o.kind === 'window' && n > 1 && o.tag !== 'W5' && !fx)) for (const s of n > 1 ? [-1, 1] : [1]) { const c = w / 2 + (n > 1 ? s * (w / n) * 0.5 : 0), q = (b + y + h) / 2; p.push(pl('', [[c - 0.12, q], [c + 0.12, q]]), pl('', [[c + s * 0.05, q + 0.04], [c + s * 0.12, q], [c + s * 0.05, q - 0.04]])); }
-  const D = { h: 0.13, tick: 0.05 };
+  const D = { h: 0.0026 * opScale(o), tick: 0.001 * opScale(o) };
   p.push(...dim([0, y + h + 0.2], [w, y + h + 0.2], undefined, D), ...dim([-0.45, 0], [-0.45, y + h], undefined, D));
   if (y) p.push(...dim([-0.2, 0], [-0.2, y], undefined, D)); if (fix) p.push(...dim([-0.2, y], [-0.2, b], undefined, D)); if (fx) p.push(...dim([-0.2, y], [-0.2, y + h - fx], undefined, D), ...dim([-0.2, y + h - fx], [-0.2, y + h], undefined, D));
-  return svg(primsToSVG(p), { x0: -0.65, x1: w + 0.35, y0: -0.06, y1: 2.5 }, 50);
+  return svg(primsToSVG(p), { x0: -0.65, x1: w + 0.35, y0: -0.06, y1: Math.max(2.5, y + h + 0.42) }, opScale(o));
 }
 
 // ---------- ไดอะแกรมไฟฟ้า EE-02 ----------
@@ -403,10 +406,10 @@ const CSS = `@page{size:420mm 297mm;margin:0}*{box-sizing:border-box}html,body{m
 .draw.top{align-content:flex-start;align-items:flex-start;justify-content:flex-start}.tb{width:58mm;border-left:.5mm solid #111;display:flex;flex-direction:column;font-size:9.5px}.tb>div{border-bottom:.25mm solid #111;padding:1.4mm 2mm}.tb .g{flex:1}.tb h2{font-size:15px;margin:0;line-height:1.25}.tb h3{font-size:12px;margin:0}.tb .no{font-size:24px;font-weight:700;text-align:center;border-bottom:0}.lab{color:#555;font-size:8.5px;display:block}.sign{height:15.5mm;display:flex;flex-direction:column;justify-content:space-between}.sign i{font-style:normal;border-top:.2mm dotted #333;display:block;padding-top:.4mm;font-size:8.5px}
 .warn{background:#fff4d6;font-size:9px}.alert{background:#fde2df;color:#8f1d12;font-weight:600;font-size:9px}
 figure{flex:none;margin:0;text-align:center}figure svg,figure img{display:block;margin:0 auto}figcaption{margin-top:1mm;font-size:12px;display:inline-flex;gap:3mm;padding:0 3mm;align-items:center}figcaption>b{border-bottom:.5mm solid #000;padding:0 2mm}figcaption small{font-weight:400}
-table{border-collapse:collapse;width:100%;font-size:10px}th,td{border:.2mm solid #777;padding:.6mm 1.4mm;text-align:left;vertical-align:middle}th{background:#e9eef2}h4{margin:2mm 0 1mm;font-size:12.5px}.col{flex:1;min-width:0}.cols{display:flex;gap:6mm;width:100%;align-items:flex-start}.ok{color:#17694f}.bad{color:#b42318;font-weight:600}ol,ul{margin:0;padding-left:5mm}li{margin:.5mm 0}
+table{border-collapse:collapse;width:100%;font-size:10.5px}th,td{border:.2mm solid #777;padding:.6mm 1.4mm;text-align:left;vertical-align:middle}th{background:#e9eef2}h4{margin:2mm 0 1mm;font-size:12.5px}.col{flex:1;min-width:0}.cols{display:flex;gap:6mm;width:100%;align-items:flex-start}.ok{color:#17694f}.bad{color:#b42318;font-weight:600}ol,ul{margin:0;padding-left:5mm}li{margin:.5mm 0}
 .op{border:.2mm solid #999;padding:1.5mm;min-height:78mm}.op svg{display:block}.sec svg{flex:none}.sec{border:.2mm solid #999;width:50.5mm;height:88mm;padding:1.5mm;display:flex;flex-direction:column}.secT{font-weight:700;font-size:13px}.secT small{font-weight:400;color:#666}.secB{display:flex;gap:2mm;flex:1;align-items:center;font-size:10px}.secN{font-size:8.8px;color:#333;border-top:.2mm dashed #999}
 .t-room{font:600 .28px Sarabun,Tahoma,sans-serif;fill:#222}.t-small{font:.17px Sarabun,Tahoma,sans-serif;fill:#444}.t-dim{font:.22px Sarabun,Tahoma,sans-serif;fill:#222}.t-grid{font:600 .36px Sarabun,Tahoma,sans-serif;fill:#222}.t-tag{font:600 .19px Sarabun,Tahoma,sans-serif}
-.tiny table{font-size:8px;line-height:1.15}.tiny td,.tiny th{padding:.25mm 1mm}.bub{display:inline-flex;flex-direction:column;width:9mm;height:9mm;border:.35mm solid #000;border-radius:50%;font-style:normal;line-height:1.1;margin:0 0 0 -3mm;overflow:hidden;flex:none}.bub b{flex:1;font-size:9px;text-align:center}.bub b:first-child{border-bottom:.2mm solid #000;font-size:10px}.bub b:last-child{font-size:6.5px;padding-top:.3mm}
+.tiny table{font-size:8px;line-height:1.15}.tiny td,.tiny th{padding:.25mm 1mm}.bub{display:inline-flex;flex-direction:column;width:9mm;height:9mm;border:.35mm solid #000;border-radius:50%;font-style:normal;line-height:1.1;margin:0 0 0 -3mm;overflow:hidden;flex:none}.bub b{flex:1;font-size:9px;text-align:center}.bub b:first-child{border-bottom:.2mm solid #000;font-size:10px}.bub b:last-child{font-size:7.5px;padding-top:.3mm}
 .cover h1{font-size:40px;margin:0 0 1mm}.ruler{width:50mm;height:2mm;border:.2mm solid #111;border-top:0;font-size:8px;text-align:center;line-height:1.8mm}
 @media print{html,body{background:#fff}.tools{display:none}.sheet{margin:0}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}`;
 
@@ -470,14 +473,14 @@ export function buildSheetSet(m, log, three, o = {}) {
       <div style="flex:0 1 126mm;min-width:88mm"><h4>ตรวจเกณฑ์เบื้องต้น</h4>${table(['รายการ', 'เกณฑ์', 'ในแบบ', 'ผล'], chk.map((c) => [many ? esc(c.name) : `${esc(c.name)}<br><small>${esc(c.src)}</small>`, esc(c.rule), esc(c.value), c.ok ? '<span class="ok">ผ่าน</span>' : '<span class="bad">ต้องแก้/ยืนยัน</span>']))}
       <p>ผังบริเวณจริงต้องแสดงอาคารเดิม ถนนสาธารณะ และทางระบายน้ำสาธารณะของที่ดินแปลงนั้น ค่าเกณฑ์เป็นการตรวจเบื้องต้น ให้ผู้ออกแบบยืนยันกับกฎหมายฉบับปัจจุบันและข้อบัญญัติท้องถิ่น</p></div></div>`;
   })());
-  for (const [v, f] of V) add(fno('A-03', f), fname('แปลนพื้น', f), '1:100', `${planFig(v, fname('แปลนพื้น', f), { roof: false }, 100, () => [...openingDims(v), ...cutMarks(m)])}<div style="width:95mm"><h4>พื้นที่และวัสดุ</h4>${table(['ห้อง', 'ตร.ม.', 'ระดับ', 'ฝ้าสูง', 'วัสดุพื้น'], v.rooms.map((r) => [esc(r.name), polyArea(r.poly.map((p) => pt(m, p))).toFixed(2), `+${fmt(r.level)}`, OUTDOOR.test(r.name) ? '-' : fmt(r.ceiling ?? 2.7), FINISHES[r.finish] || '']))}<p>พื้นที่วัดถึงแนวศูนย์กลางผนัง</p><h4>ผนังและฝ้า (ตามแบบเดิม)</h4><ul>${notes.materials}</ul>${C.ask?.length ? `<h4 class="bad">จุดที่ AI อ่านไม่แน่ใจ ต้องเทียบแบบต้นฉบับ</h4><ul class="bad">${C.ask.slice(0, 14).map((s) => `<li>${esc(s)}</li>`).join('')}${C.ask.length > 14 ? `<li>และอีก ${C.ask.length - 14} รายการ</li>` : ''}</ul>` : ''}</div>`);
-  add('A-04', 'แปลนหลังคา', '1:100', planFig(T, 'แปลนหลังคา', { disc: 'roof', roof: false, ghost: 0.25 }, 100, () => roofPlan(m)) + `<div style="width:80mm"><h4>หลังคา</h4>${table(['ส่วน', 'ลาด', 'หลังอะเส'], m.roofs.map((r) => [esc(r.name), r.pitch + '°', '+' + fmt(r.eaveH)]))}<ul>${notes.roof(Q.roofArea.toFixed(0))}</ul></div>`);
+  for (const [v, f] of V) add(fno('A-03', f), fname('แปลนพื้น', f), '1:100', `${planFig(v, fname('แปลนพื้น', f), { roof: false }, PLAN, () => [...openingDims(v), ...cutMarks(m)])}<div style="width:95mm"><h4>พื้นที่และวัสดุ</h4>${table(['ห้อง', 'ตร.ม.', 'ระดับ', 'ฝ้าสูง', 'วัสดุพื้น'], v.rooms.map((r) => [esc(r.name), polyArea(r.poly.map((p) => pt(m, p))).toFixed(2), `+${fmt(r.level)}`, OUTDOOR.test(r.name) ? '-' : fmt(r.ceiling ?? 2.7), FINISHES[r.finish] || '']))}<p>พื้นที่วัดถึงแนวศูนย์กลางผนัง</p><h4>ผนังและฝ้า (ตามแบบเดิม)</h4><ul>${notes.materials}</ul>${C.ask?.length ? `<h4 class="bad">จุดที่ AI อ่านไม่แน่ใจ ต้องเทียบแบบต้นฉบับ</h4><ul class="bad">${C.ask.slice(0, 14).map((s) => `<li>${esc(s)}</li>`).join('')}${C.ask.length > 14 ? `<li>และอีก ${C.ask.length - 14} รายการ</li>` : ''}</ul>` : ''}</div>`);
+  add('A-04', 'แปลนหลังคา', '1:100', planFig(T, 'แปลนหลังคา', { disc: 'roof', roof: false, ghost: 0.25 }, PLAN, () => roofPlan(m)) + `<div style="width:80mm"><h4>หลังคา</h4>${table(['ส่วน', 'ลาด', 'หลังอะเส'], m.roofs.map((r) => [esc(r.name), r.pitch + '°', '+' + fmt(r.eaveH)]))}<ul>${notes.roof(Q.roofArea.toFixed(0))}</ul></div>`);
   add('A-05', 'รูปด้าน 1 และ 2', `1:${ES}`, imgs.A.f + imgs.A.l);
   add('A-06', 'รูปด้าน 3 และ 4', `1:${ES}`, imgs.A.b + imgs.A.r);
   add('A-07', 'รูปตัด A-A และ B-B', `1:${ES}`, imgs.sA + imgs.sB);
   addList('A-08', 'แบบขยายประตู–หน้าต่าง', '1:50', (() => {
     const seen = {}; for (const o of m.openings) { const k = `${o.tag}|${fmt(o.w)}|${fmt(o.h)}|${fmt(o.sill)}`; (seen[k] ||= { o, n: 0 }).n++; }
-    return Object.values(seen).sort((a, b) => a.o.tag.localeCompare(b.o.tag)).map(({ o, n }) => { const T = OPENING_TYPES[o.tag], std = T && T.w === o.w && T.h === o.h && T.sill === o.sill; return `<div class="op" style="width:${Math.max(74, (o.w + 1.0) * 20 + 4)}mm"><b style="font-size:13px">${esc(o.tag)}</b> · ${KIND_LABEL[o.kind]} · <b>${n} ชุด</b>${openingFig(o)}<div>กว้าง ${fmt(o.w)} × สูง ${fmt(o.h)} ม. ขอบล่าง +${fmt(o.sill)} จากพื้น</div><div>${esc(o.spec || T?.spec || 'ไม่มีรายละเอียดในแบบเดิม ผู้ออกแบบต้องกำหนด')}</div>${std ? '' : '<div class="bad">ขนาดต่างจากตารางในแบบเดิม</div>'}</div>`; });
+    return Object.values(seen).sort((a, b) => a.o.tag.localeCompare(b.o.tag)).map(({ o, n }) => { const T = OPENING_TYPES[o.tag], std = T && T.w === o.w && T.h === o.h && T.sill === o.sill; return `<div class="op" style="width:${Math.max(74, (o.w + 1.0) * 20 + 4)}mm"><b style="font-size:13px">${esc(o.tag)}</b> · ${KIND_LABEL[o.kind]} · <b>${n} ชุด</b>${opScale(o) > 50 ? ' · 1:100' : ''}${openingFig(o)}<div>กว้าง ${fmt(o.w)} × สูง ${fmt(o.h)} ม. ขอบล่าง +${fmt(o.sill)} จากพื้น</div><div>${esc(o.spec || T?.spec || 'ไม่มีรายละเอียดในแบบเดิม ผู้ออกแบบต้องกำหนด')}</div>${std ? '' : '<div class="bad">ขนาดต่างจากตารางในแบบเดิม</div>'}</div>`; });
   })());
   add('A-09', 'ศึกษาแสงแดดและเงา', 'ไม่ตามมาตราส่วน', `<div class="cols" style="gap:3mm;flex-wrap:wrap;justify-content:center">${imgs.shade.map(([n, d, l]) => l.map((x) => `<figure><img src="${x.img}" style="width:101mm;height:61mm;object-fit:cover"><div>${n} เวลา ${hhmm(x.h)} น. · ดวงอาทิตย์สูง ${x.i.alt.toFixed(0)}° ทิศ ${x.i.az.toFixed(0)}°</div></figure>`).join('')).join('')}${imgs.inside.map((x) => `<figure><img src="${x.img}" style="width:84mm;height:50mm;object-fit:cover"><div>แสงเข้าบ้าน 22 ธ.ค. ${hhmm(x.h)} น. (ตัดผนังที่ 1.50 ม.)</div></figure>`).join('')}<div style="width:118mm"><h4>เงื่อนไขการคำนวณ</h4><ul><li>ละติจูด ${m.site.lat}° ลองจิจูด ${m.site.lon}° เวลาไทย UTC+7</li><li>ด้านหลังบ้าน (${notes.back}) หันไปมุมทิศ ${m.site.north}° จากทิศเหนือ</li><li>คิดเฉพาะเงาตัวบ้าน ไม่รวมอาคารและต้นไม้ข้างเคียง</li><li>ให้กรอกพิกัดและทิศของที่ดินจริงก่อนใช้งาน</li></ul></div></div>`, { top: true });
 
@@ -485,7 +488,7 @@ export function buildSheetSet(m, log, three, o = {}) {
   if (m.stairs?.length && m.stairs[0].axis === 'x') flights.forEach((f, i) => add(fno('A-10', i + 1), `แบบขยายบันไดในบ้าน${flights.length > 1 ? ` ช่วงที่ ${i + 1}` : ''}`, '1:25', `<div class="cols" style="justify-content:center;gap:12mm">${stairFigs({ ...m, slabs: [], railings: m.railings.filter((r) => r.slope) }, f)}</div><p>รูปนี้แสดงจำนวนขั้น ลูกตั้ง ลูกนอน และระดับ · โครงสร้างบันไดและเหล็กเสริมให้ยึดตามแบบวิศวกรรม</p>`));
   else if (m.stairs?.length) add('A-10', 'แบบขยายบันไดและราวกันตก', '1:25', `<div class="cols" style="justify-content:center;gap:12mm">${stairFigs(m, m.stairs[0])}</div><div style="width:200mm"><h4>รายการไม้</h4><ul>${notes.stair || ''}</ul></div>`);
 
-  for (const [v, f] of V) add(fno('A-11', f), fs('ผังแนวผนังและระยะภายใน', f), '1:100', planFig(v, fs('ผังแนวผนังและระยะภายใน', f), { roof: false, names: 'small' }, 100, () => setOut(v)) + (() => { const L = wallList(v), P = (x, y) => `${gridRef(v, 'x', x)} / ${gridRef(v, 'y', y)}`; return `<div style="width:112mm" class="${L.length > 34 ? 'tiny' : ''}"><h4>ตารางแนวผนัง (แนวศูนย์กลาง เทียบกริด หน่วยเมตร)</h4>${table(['ผนัง', 'หนา', 'จุดเริ่ม', 'จุดจบ', 'ยาว', 'หลังผนัง'], L.map(({ w, n, I }) => [n, fmt(w.t), P(I.ax, I.ay), P(I.bx, I.by), I.L.toFixed(3), '+' + fmt(wallTop(v, w, (I.ax + I.bx) / 2, (I.ay + I.by) / 2))]))}<p>ระยะในห้องวัดจากผิวผนังถึงผิวผนัง (ก่อนกรุผิว) · ตรวจระยะรวมกับกริดก่อนก่อทุกครั้ง</p></div>`; })());
+  for (const [v, f] of V) add(fno('A-11', f), fs('ผังแนวผนังและระยะภายใน', f), '1:100', planFig(v, fs('ผังแนวผนังและระยะภายใน', f), { roof: false, names: 'small' }, PLAN, () => setOut(v)) + (() => { const L = wallList(v), P = (x, y) => `${gridRef(v, 'x', x)} / ${gridRef(v, 'y', y)}`; return `<div style="width:112mm" class="${L.length > 34 ? 'tiny' : ''}"><h4>ตารางแนวผนัง (แนวศูนย์กลาง เทียบกริด หน่วยเมตร)</h4>${table(['ผนัง', 'หนา', 'จุดเริ่ม', 'จุดจบ', 'ยาว', 'หลังผนัง'], L.map(({ w, n, I }) => [n, fmt(w.t), P(I.ax, I.ay), P(I.bx, I.by), I.L.toFixed(3), '+' + fmt(wallTop(v, w, (I.ax + I.bx) / 2, (I.ay + I.by) / 2))]))}<p>ระยะในห้องวัดจากผิวผนังถึงผิวผนัง (ก่อนกรุผิว) · ตรวจระยะรวมกับกริดก่อนก่อทุกครั้ง</p></div>`; })());
 
   // ---------- โครงสร้าง ----------
   if (has('struct')) {
@@ -506,7 +509,7 @@ export function buildSheetSet(m, log, three, o = {}) {
   { // พิกัดเสาและฐานรากสำหรับวางผัง
     const F = m.structure.footings.map((f, i) => ({ f, n: i + 1, p: pt(m, f.at) })), near = (p) => m.structure.posts.filter((q) => { const c = pt(m, q.at); return Math.hypot(c[0] - p[0], c[1] - p[1]) < 0.3; }).sort((a, b) => (a.base ?? -9) - (b.base ?? -9))[0];
     const row = ({ f, n, p }) => { const T = FOOTINGS[f.type], c = near(p); return [n, `${gridRef(m, 'x', p[0])} / ${gridRef(m, 'y', p[1])}`, p[0].toFixed(3), p[1].toFixed(3), T.alias || f.type, fmt(T.bottom ?? FOOTING_BOTTOM), c?.type || '-', c ? '+' + fmt(c.top) : '-']; };
-    if (F.length) { const k = 46, cut = [F.slice(0, k), F.slice(k)].filter((x) => x.length); cut.forEach((L, i) => add(cut.length > 1 ? `S-08/${i + 1}` : 'S-08', 'ผังพิกัดเสาและฐานราก', '1:100', planFig(low, 'ผังหมายเลขฐานราก', { disc: 'found', roof: false, ghost: 0.08 }, 100, () => L.map(({ f, n, p }) => tx('S-TEXT', [p[0] + FOOTINGS[f.type].w / 2 + 0.2, p[1] - 0.09], n, 0.26, { bold: true, c: '#b91c1c', halo: true }))) + `<div style="width:112mm" class="${L.length > 30 ? 'tiny' : ''}"><h4>พิกัดศูนย์กลางฐานราก (เมตร)</h4>${table(['ที่', 'กริด x / y', 'x', 'y', 'ฐาน', 'ท้องฐาน', 'เสา', 'หัวเสา'], L.map(row))}<p>หมุดอ้างอิง: กริด ${m.grids.x.map((g) => `${esc(g.id)}=${g.pos.toFixed(3)}`).join(' ')} · ${m.grids.y.map((g) => `${esc(g.id)}=${g.pos.toFixed(3)}`).join(' ')}</p></div>`)); }
+    if (F.length) { const k = 46, cut = [F.slice(0, k), F.slice(k)].filter((x) => x.length); cut.forEach((L, i) => add(cut.length > 1 ? `S-08/${i + 1}` : 'S-08', 'ผังพิกัดเสาและฐานราก', '1:100', planFig(low, 'ผังหมายเลขฐานราก', { disc: 'found', roof: false, ghost: 0.08 }, PLAN, () => L.map(({ f, n, p }) => tx('S-TEXT', [p[0] + FOOTINGS[f.type].w / 2 + 0.2, p[1] - 0.09], n, 0.26, { bold: true, c: '#b91c1c', halo: true }))) + `<div style="width:112mm" class="${L.length > 30 ? 'tiny' : ''}"><h4>พิกัดศูนย์กลางฐานราก (เมตร)</h4>${table(['ที่', 'กริด x / y', 'x', 'y', 'ฐาน', 'ท้องฐาน', 'เสา', 'หัวเสา'], L.map(row))}<p>หมุดอ้างอิง: กริด ${m.grids.x.map((g) => `${esc(g.id)}=${g.pos.toFixed(3)}`).join(' ')} · ${m.grids.y.map((g) => `${esc(g.id)}=${g.pos.toFixed(3)}`).join(' ')}</p></div>`)); }
   }
   add('S-09', 'รายละเอียดมาตรฐานเหล็กเสริม', '1:20', `${beamTypical()}<div class="cols"><div class="col"><h4>ระยะต่อทาบและงอขอ (ค่าทั่วไป)</h4>${table(['เหล็ก', 'ทาบเหล็กล่าง/เสา (40d)', 'ทาบเหล็กบน (50d)', 'ขอ 90° (12d)', 'ขอปลอก 135° (6d)'], [6, 9, 12, 16, 20].map((d) => { const u = (k, lo = 0) => (Math.ceil(Math.max(lo, (k * d) / 1000) * 20) / 20).toFixed(2); return [`${d < 12 ? 'RB' : 'DB'}${d}`, u(40, 0.3), u(50, 0.3), u(12), u(6, 0.075)]; }))}<p>หน่วยเมตร ปัดขึ้นทีละ 5 ซม. · ต่อเหล็กสลับตำแหน่ง ไม่ต่อพร้อมกันเกินครึ่งหนึ่งของหน้าตัด</p></div><div class="col"><h4>ระยะหุ้มคอนกรีตน้อยที่สุด (ค่าทั่วไป)</h4>${table(['ส่วน', 'ระยะหุ้ม (ซม.)'], [['ฐานราก หล่อติดดิน', '7.5'], ['เสา คาน สัมผัสดินหรือน้ำ', '4–5'], ['เสา คาน ในร่ม', '3'], ['พื้น ผนัง ในร่ม', '2']])}<p class="bad">เป็นค่าใช้งานทั่วไป ถ้าแบบโครงสร้างหรือวิศวกรกำหนดต่างจากนี้ ให้ใช้ค่านั้น</p></div></div>`, { top: true });
   }
@@ -533,7 +536,7 @@ export function buildSheetSet(m, log, three, o = {}) {
   }
   if (!C.noHvac) for (const [v, f] of V) if (v.hvac.units.length) add(fno('M-01', f), fs('ระบบปรับอากาศและระบายอากาศ', f), '1:100', planFig(v, fs('แปลนปรับอากาศและระบายอากาศ', f), { disc: 'hvac', roof: false }) + (C.custom ? `<div style="width:96mm"><h4>เครื่องปรับอากาศ</h4>${table(['ห้อง', 'ขนาด'], v.hvac.units.filter((u) => u.t === 'wall' || u.t === 'cassette').map((u) => [esc(u.name), esc(u.text)]))}<p>พัดลมดูดอากาศ ${v.hvac.units.filter((u) => u.t === 'fan').length} จุด · ${esc((C.CIRCUITS || []).filter((k) => /แอร์/.test(k[1])).map((k) => `${k[1]} ${k[2]}`).join(' · '))}</p></div>` : `<div style="width:96mm"><h4>เครื่องปรับอากาศ (M-01)</h4>${table(['เครื่อง', 'BTU/ชม.', 'ท่อน้ำยา L/S', 'น้ำทิ้ง', 'CB', 'สาย'], [['FCS-1/01 พักผ่อน (4 ทิศทาง)', '36,000', '3/8" / 3/4"', '1"', '40/1', '2-10, G-6'], ['FCW-1/02 นอน 1 (ผนัง)', '15,000', '1/4" / 3/8"', '3/4"', '20/1', '2-2.5, G-2.5'], ['FCW-1/03 นอน 2 (ผนัง)', '18,000', '1/4" / 1/2"', '3/4"', '20/1', '2-2.5, G-2.5']])}<h4>พัดลมระบายอากาศ</h4>${table(['รหัส', 'ชนิด', 'จำนวน', 'ปริมาณลม'], [['EF-1', 'ใบพัดติดผนัง', '1', '520 CFM'], ['CEF-1', 'ฝังฝ้า', '2', '50 CFM'], ['CEF-2', 'ฝังฝ้า', '1', '80 CFM'], ['CEF-3', 'ฝังฝ้า', '1', '230 CFM']])}<p>ไฟฟ้าพัดลมมาจากวงจรแสงสว่างประจำห้อง สาย 2-2.5/G-2.5 ใน EMT Ø1/2"</p></div>`));
   { const items = interiorOf(m).items; if (items.length) for (const [v, f] of V) { const mine = items.filter((it) => (it.f || 1) === f); if (!mine.length) continue; const n = {}; for (const it of mine) { const k = FURN[it.t].perM ? `${FURN[it.t].name} ยาว ${sizeOf(it)[0].toFixed(2)} ม.` : FURN[it.t].name; n[k] = (n[k] || 0) + 1; } add(fno('I-01', f), fs('ผังตกแต่งภายใน', f), '1:100', planFig(v, fs('ผังตกแต่งภายในและเฟอร์นิเจอร์', f), { disc: 'interior', roof: false, ghost: 0.55 }) + `<div style="width:100mm"><h4>รายการเฟอร์นิเจอร์และครุภัณฑ์</h4>${table(['รายการ', 'จำนวน'], Object.entries(n).map(([k, c]) => [esc(k), c]))}<p class="note">ตำแหน่งและขนาดเป็นแนวทาง ตรวจระยะจริงหน้างานก่อนสั่งผลิต</p></div>`); } }
-  if (m.site) { const GQ = gardenQty(m); add('L-01', 'ผังจัดสวนและรายการพรรณไม้', '1:100', planFig(low, 'ผังจัดสวน', { disc: 'garden', roof: false, dims: false, ghost: 0.5 }) + `<div style="width:110mm"><h4>รายการพรรณไม้</h4>${table(['ชื่อ', 'ชื่อวิทยาศาสตร์', 'ขนาดปลูก', 'จำนวน'], Object.entries(GQ.count).map(([t, n]) => [esc(PLANTS[t].name), `<i>${esc(PLANTS[t].sci)}</i>`, esc(PLANTS[t].size), `${n} ต้น`]))}<h4>พื้นที่</h4>${table(['รายการ', 'ตร.ม.'], Object.entries(ZONES).filter(([k]) => GQ.area[k]).map(([k, z]) => [esc(z[0]), GQ.area[k].toFixed(1)]))}<p>ไม้ยืนต้นปลูกห่างตัวบ้านไม่น้อยกว่าครึ่งทรงพุ่ม ขุดหลุม 0.60×0.60×0.60 ม. ผสมดินปลูกและปุ๋ยคอก ค้ำยันไม้ไผ่ 3 ทิศ รดน้ำทุกวันใน 1 เดือนแรก</p></div>`); }
+  if (m.site) { const GQ = gardenQty(m); add('L-01', 'ผังจัดสวนและรายการพรรณไม้', '1:100', planFig(low, 'ผังจัดสวน', { disc: 'garden', roof: false, dims: false, ghost: 0.5 }) + `<div style="width:110mm"><h4>รายการพรรณไม้</h4>${table(['ชื่อ', 'ชื่อวิทยาศาสตร์', 'ขนาดปลูก', 'จำนวน'], Object.entries(GQ.count).map(([t, n]) => [esc(PLANTS[t].name), `<i>${esc(PLANTS[t].sci)}</i>`, esc(PLANTS[t].size), `${n} ต้น`]))}<h4>พื้นที่</h4>${table(['รายการ', 'ตร.ม.'], Object.entries(ZONES).filter(([k]) => GQ.area[k]).map(([k, z]) => [esc(z[0]), GQ.area[k].toFixed(1)]))}<p>วงทึบ = ทรงพุ่มราว 3 ปีหลังปลูก วงประ = ทรงพุ่มเมื่อโตเต็มที่ · ไม้ยืนต้นปลูกห่างตัวบ้านไม่น้อยกว่าครึ่งทรงพุ่ม ขุดหลุม 0.60×0.60×0.60 ม. ผสมดินปลูกและปุ๋ยคอก ค้ำยันไม้ไผ่ 3 ทิศ รดน้ำทุกวันใน 1 เดือนแรก</p></div>`); }
   const shopUse = new Map(); for (const g of estimate(m).groups) for (const i of g.items) if (i.product && !shopUse.has(i.slot)) shopUse.set(i.slot, [esc(i.slot.startsWith('op_') ? i.slot.slice(3) : i.name), esc(i.product.name), esc([i.product.shop, i.product.sku].filter(Boolean).join(' '))]);
   const shopList = [...shopUse.values()];
   const pct = (a, b) => (b ? `${((100 * (a - b)) / b).toFixed(0)}%` : '-');
@@ -547,6 +550,8 @@ export function buildSheetSet(m, log, three, o = {}) {
   const Z = { A1: 2, A4: 0.7071 }[o.paper] || 1, page = o.paper || 'A3', ink = o.mono ? mono : (h) => h;
   for (const s of S) { let k = 0; s.body = ink(s.body.replace(/<figcaption>/g, () => `<figcaption><i class="bub"><b>${++k}</b><b>${s.no}</b></i>`)); }
   fitSheets(S);
+  for (const s of S) { const n = s.body.match(/มาตราส่วน 1:(\d+)</)?.[1]; if (n && /^1:\d+$/.test(s.scale)) s.scale = `1:${n}`; if (!o.list) s.body = tidyHTML(s.body); }
+  if (!o.list) fitSheets(S); // จัดตัวอักษรแล้วรูปอาจกว้างขึ้น ตรวจซ้ำ
   if (o.list) return S.map((s) => ({ no: s.no, title: s.title, scale: s.scale }));
   const n = S.length, idx = S.map((s) => [s.no, s.title, s.scale]);
   const sign = (role, name, no) => `<div class="sign"><span class="lab">${role}</span><i>${esc(name) || '(........................................)'}<br>เลขใบอนุญาต ${esc(no) || '......................'}</i></div>`;
@@ -558,7 +563,7 @@ export function buildSheetSet(m, log, three, o = {}) {
 }
 
 // แผ่นที่รูปล้นกรอบ: ลดเป็นมาตราส่วนมาตรฐานถัดไปจนพอดี (วัดจากการจัดหน้าจริง) และแก้เลขมาตราส่วนให้ตรง
-const STD = [10, 15, 20, 25, 30, 40, 50, 60, 75, 100, 125, 150, 200, 250];
+const STD = [10, 15, 20, 25, 30, 50, 75, 100, 125, 150, 200, 250];
 function fitSheets(S) {
   const host = document.createElement('div'), root = host.attachShadow({ mode: 'open' }); host.style.cssText = 'position:absolute;left:-9999px;top:0;visibility:hidden'; document.body.append(host);
   root.innerHTML = `<style>${CSS}</style><section class="sheet"><div class="frame"><div class="draw"></div><div class="tb"></div></div></section>`;
@@ -577,7 +582,7 @@ function fitSheets(S) {
       const was = s.body.match(/มาตราส่วน 1:(\d+)</)?.[1] || 0;
       search: for (const wrap of [(h) => h, (h) => `<div class="tiny" style="display:contents">${h}</div>`]) { // ยังล้นเพราะตารางยาว: ใช้ตารางตัวเล็ก
         let html = s.body;
-        for (let k = 0; k < 5; k++) {
+        for (let k = 0; k < 7; k++) {
           if (!over(wrap(html), s.top)) { s.body = wrap(html); s.scale = String(s.scale).replace(`1:${was}`, `1:${html.match(/มาตราส่วน 1:(\d+)</)?.[1] || was}`); break search; }
           const h = smaller(html); if (h === html) break; html = h;
         }

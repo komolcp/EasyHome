@@ -1,6 +1,7 @@
 // แปลน 2 มิติ (SVG) ที่คลิกเลือก ลาก และแก้ไขได้
 import { planGeometry } from './geometry2d.js';
 import { fmt } from './model.js';
+import { tidy } from './tidy.js';
 import { systemPrims, primsToSVG } from './systems2d.js';
 
 const n3 = (v) => (+v).toFixed(3);
@@ -156,7 +157,9 @@ export class Plan2D {
     this.m = m;
     const { markup } = planMarkup(m, { ...this.opts, sel });
     this.svg.innerHTML = markup + '<g id="ov"></g>';
-    if (!this.view) this.fit(m); else this.overlay();
+    if (!this.view) this.fit(m);
+    tidy(this.svg, { min: Math.max(0.19, Math.min(0.3, 10 / this.view.s)) }); // ตัวเล็กสุดราว 10 พิกเซลบนจอ
+    this.overlay();
   }
 
   // ชั้นบนสุด: ระยะชั่วคราว จุดจับ เส้นร่าง (ขนาดคงที่บนจอ จึงวาดใหม่ทุกครั้งที่ซูม)

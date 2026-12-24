@@ -12,7 +12,9 @@ import { setupDesign } from './designui.js';
 import { PLANTS, makeGarden, gardenOf, gardenQty, ZONES } from './garden.js';
 import { FURN, ROTS, makeInterior, interiorOf, interiorQty, priceOf, sizeOf } from './interior.js';
 import { setWind } from './garden3d.js';
-import { playTour, recordTour, videoType } from './tour.js';
+import { playTour, recordTour, recordClip, videoType } from './tour.js';
+import { setupBuild } from './build4dui.js';
+import { setupProcure } from './procure.js';
 import { genRoof, genStruct, genElec, genSan, stripAuto, autoParts, dropAuto } from './autogen.js';
 import { setupStrength } from './structui.js';
 import { parseHouse } from './importer.js';
@@ -898,6 +900,7 @@ $('#fileIn').onchange = async (e) => {
 $('#exDXF').onclick = () => { EX.download(EX.makeDXF(S.model, S.log, drawViews(S.model, three)), `${EX.fileBase(S.model)}_plan.dxf`); toast('ส่งออก DXF แล้ว (หน่วยมิลลิเมตร)'); };
 $('#exSVG').onclick = () => EX.exportSVG(vw());
 $('#exGLB').onclick = () => EX.exportGLB(S.model, three).then(() => toast('ส่งออกโมเดล 3 มิติ (.glb) แล้ว'));
+$('#exBuy').onclick = setupProcure({ dialog: $('#buyDlg'), toast: (t) => toast(t), model: () => S.model });
 $('#exSet').onclick = setupExport({ dialog: $('#exportDlg'), toast: (t) => toast(t), model: () => S.model, log: () => S.log, print: (o) => openSheetSet(S.model, S.log, three, () => refresh(), o) });
 $('#exPDF').onclick = () => EX.printSheet(vw(), S.log, three.snapshot());
 $('#editOn').onclick = () => setEdit(true);
@@ -982,23 +985,25 @@ function startTour(record) {
   three.build(S.model, null);
   const show = (l) => { $('#tourRoom').textContent = l.end ? l.name : l.name || ''; $('#tourInfo').textContent = l.end ? 'จบการชม' : l.area ? `${l.area.toFixed(1)} ตร.ม.${S.model.upper ? ` · ชั้น ${l.f}` : ''}` : ''; };
   const prog = (u, t, T) => { $('#tourBar').style.width = `${u * 100}%`; $('#tourTime').textContent = `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')} / ${Math.floor(T / 60)}:${String(Math.floor(T % 60)).padStart(2, '0')}`; };
-  const back = () => { Object.assign(three.opts, keep, { openDoors: false }); tourUI(false); };
-  tourUI(true);
+  const fade = (v) => { $('#tourFade').style.opacity = v; };
+  const back = () => { fade(0); Object.assign(three.opts, keep, { openDoors: false }); tourUI(false); };
+  tourUI(true); $('#view3d').scrollIntoView({ block: 'center' });
   if (!record) {
-    tour = playTour(three, S.model, { onLabel: show, onProgress: prog, onEnd: back, speed: +$('#tourSpeed').value });
+    tour = playTour(three, S.model, { onLabel: show, onProgress: prog, onFade: fade, onEnd: back, speed: +$('#tourSpeed').value });
     if (!tour) { toast('ไม่พบห้องที่เดินถึงในแบบนี้'); back(); return; }
     toast(`ทัวร์ ${tour.rooms} ห้อง ราว ${Math.round(tour.total / 60) || 1} นาที`);
     return;
   }
   $('#tourRecOn').hidden = false;
-  const p = recordTour(three, S.model, { onLabel: show, onProgress: prog, title: S.model.name, speed: +$('#tourSpeed').value });
-  tour = recordTour.current?.tour; tour.stop = recordTour.current.stop;
+  const p = recordTour(three, S.model, { onLabel: show, onProgress: prog, onFade: fade, title: S.model.name, speed: +$('#tourSpeed').value });
+  tour = recordClip.current?.tour; tour.stop = recordClip.current.stop;
   p.then(({ blob, ext }) => { $('#tourRecOn').hidden = true; EX.download(blob, `${EX.fileBase(S.model)}_ทัวร์ชมบ้าน.${ext}`); toast(`บันทึกคลิปแล้ว (${(blob.size / 1e6).toFixed(1)} MB)`); back(); })
     .catch((e) => { $('#tourRecOn').hidden = true; toast(e.message); back(); });
 }
 $('#tourGo').onclick = () => startTour(false);
 $('#tourRec').onclick = () => { if (!videoType()) { toast('เบราว์เซอร์นี้บันทึกวิดีโอไม่ได้ ลองใช้ Chrome หรือ Edge'); return; } startTour(true); };
-$('#tourStop').onclick = () => { if (!tour) return; tour.stop(); if (!recordTour.current || recordTour.current.tour !== tour) tourUI(false); };
+$('#tourStop').onclick = () => { if (!tour) return; tour.stop(); if (!recordClip.current || recordClip.current.tour !== tour) tourUI(false); };
+setupBuild({ three, model: () => S.model, busy: () => !!tour, toast: (t) => toast(t), done: () => schedule3D() });
 $('#tourPause').onclick = () => { if (tour?.pause) { const on = tour.pause(); $('#tourPause').textContent = on ? '▶ เล่นต่อ' : '⏸ หยุดชั่วคราว'; } };
 $('#lyArch').onchange = (e) => { three.opts.arch = e.target.value; schedule3D(); };
 document.querySelectorAll('[data-ly]').forEach((c) => (c.onchange = () => { three.opts[c.dataset.ly] = c.checked; if (c.checked && three.opts.arch === 'solid') { three.opts.arch = 'xray'; $('#lyArch').value = 'xray'; } schedule3D(); }));

@@ -2,7 +2,7 @@
 import { pt, rx, ry, rectOf, rectPts, fmt, polyCenter, roofPolys, roofEdges } from './model.js';
 import { roofSteel } from './engineering.js';
 import { cat } from './catalog.js';
-import { PLANTS, ZONES, zones, gardenOf } from './garden.js';
+import { PLANTS, youngSize, ZONES, zones, gardenOf } from './garden.js';
 import { FURN, interiorOf, corners, sizeOf } from './interior.js';
 
 export const DISCIPLINES = {
@@ -268,8 +268,9 @@ export function gardenPlan(m, { site = true } = {}) {
   const n = {};
   for (const p of g.plants) {
     const P = PLANTS[p.t]; if (!P) continue; n[p.t] = (n[p.t] || 0) + 1; const c = p.at, big = P.kind === 'tree' || P.kind === 'palm' || P.kind === 'clump', r = big ? P.d / 2 : P.kind === 'hedge' ? 0.22 : P.d / 2;
-    const s = [ci('L-PLNT', c, r, { w: big ? 1.2 : 0.8, c: '#2f6b2a', fill: hex(P.leaf) + (big ? '44' : '99') })];
-    if (big) s.push(ci('L-PLNT', c, 0.08, { fill: '#6b4f37', c: '#6b4f37' }), tx('L-TEXT', [c[0], c[1] - r - 0.25], P.name, 0.22, { bold: true, c: '#234d1f' }));
+    const ry = big ? youngSize(P).d / 2 : r; // ทรงพุ่มราว 3 ปี (ตรงกับภาพ 3 มิติ) · เส้นประ = ทรงพุ่มโตเต็มที่ ใช้เผื่อระยะ
+    const s = [ci('L-PLNT', c, ry, { w: big ? 1.2 : 0.8, c: '#2f6b2a', fill: hex(P.leaf) + (big ? '66' : '99') })];
+    if (big) s.push(ci('L-PLNT', c, r, { w: 0.6, c: '#7fa37a', dash: '5 4' }), ci('L-PLNT', c, 0.08, { fill: '#6b4f37', c: '#6b4f37' }), tx('L-TEXT', [c[0], c[1] - ry - 0.25], P.name, 0.22, { bold: true, c: '#234d1f' }));
     s.push(ci('HIT', c, Math.max(0.3, Math.min(r, 0.8)), { hit: true }));
     out.push(...tag({ kind: 'plant', id: p.id }, s));
   }

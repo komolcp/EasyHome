@@ -44,6 +44,8 @@ const P = {
   tree: '<circle class="a" cx="16" cy="12" r="8.5"/><path stroke-width="2" d="M16 14v14"/><path d="m16 19 4-3M10 28h12"/>',
   walk: '<circle class="a" cx="17" cy="6" r="3"/><path stroke-width="2" d="m16 11-2 8 4 4 1 6m-5-9-4 8m6-15 3 4 4 1m-9-6-4 2-1 4"/>',
   film: '<path class="w" d="M4 9h17v14H4z"/><path class="a" d="m21 14 7-4v12l-7-4z"/><circle class="r" cx="10" cy="16" r="2.5"/>',
+  build: '<path class="w" d="M7 27V14h12v13z"/><path class="a" d="M5 14 13 7l8 7z"/><path d="M25 28V4M18 6h11M20 6v4M22 28h6"/>',
+  cart: '<path class="w" d="M8 9h20l-3 10H11z"/><path d="M3 5h4l4 14h14"/><circle class="a" cx="13" cy="25" r="2.500"/><circle class="a" cx="23" cy="25" r="2.500"/>',
   sun: '<circle class="y" cx="16" cy="16" r="6"/><path d="M16 3v4m0 18v4M3 16h4m18 0h4M7 7l2.5 2.500m13 13L25 25M25 7l-2.5 2.500m-13 13L7 25"/>',
   leaf: '<path class="a" d="M6 26C5 13 13 6 27 6c0 14-7 21-18 17"/><path d="M6 27c3-7 7-11 13-14"/>',
   sheets: '<path class="w" d="M9 3h18v22H9z"/><path class="a" d="M5 8h18v21H5z"/><path d="M9 13h10v7H9zm0 11h4m3 0h3"/>',

@@ -10,7 +10,8 @@ import { sunVector } from './sun.js';
 import { buildSystems, buildLamps } from './systems3d.js';
 import { buildGarden } from './garden3d.js';
 import { buildInterior } from './interior3d.js';
-import { applyReal, roofUV, ridgeCaps, roomFinish, fixtures, lever, realMats, REAL } from './realism.js';
+import { applyReal, roofUV, roomFinish, fixtures, lever, realMats, REAL } from './realism.js';
+import { roofCaps } from './roofcap.js';
 import { Scenery, LITE } from './scenery.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
@@ -82,7 +83,7 @@ export function bar(a, b, r, mat) {
 export class House3D {
   constructor(el) {
     this.el = el;
-    const r = (this.renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }));
+    const r = (this.renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, stencil: true }));
     r.setPixelRatio(Math.min(window.devicePixelRatio, LITE ? 1.6 : 2));
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -97,7 +98,7 @@ export class House3D {
     this.controls.maxPolarAngle = Math.PI * 0.495;
     this.sunTime = { date: '2026-03-21', hour: 9 };
 
-    this.sky = new THREE.HemisphereLight(0xffffff, 0x8a9a70, 1.2);
+    this.sky = new THREE.HemisphereLight(0xffffff, 0x9b9788, 1.2);
     this.scene.add(this.sky);
     const sun = (this.sun = new THREE.DirectionalLight(0xffffff, 2.2));
     sun.castShadow = true;
@@ -210,7 +211,9 @@ export class House3D {
       this.tmpMats.push(c);
       return c;
     };
+    let part = '', pf = 1; const tag = (p, f = 1, x) => { part = p; pf = f || 1; extra = x; }; let extra; // ชนิดชิ้นงาน ใช้กับตัวอย่างลำดับการก่อสร้าง
     const add = (mesh, shadow = true) => {
+      mesh.userData.part = part; mesh.userData.f = pf; if (extra) Object.assign(mesh.userData, extra);
       mesh.castShadow = shadow;
       mesh.receiveShadow = true;
       g.add(mesh);
@@ -221,12 +224,12 @@ export class House3D {
     for (const r of m.rooms) {
       const pts = r.poly.map((p) => pt(m, p));
       if (pts.length < 3) continue;
-      const top = M.floor[r.finish] || M.floor.tile;
+      const top = M.floor[r.finish] || M.floor.tile; tag('floor', r.f);
       add(new THREE.Mesh(extrudePlan(pts, m.raised || r.f > 1 ? r.level - 0.1 : 0, r.level), [isSel('room', r.id) ? hi(top) : top, M.plinth]), false);
     }
-    for (const s of m.slabs) if (!only || s.top < levelOf(m, only) + 1.4) add(new THREE.Mesh(extrudePlan(rectPts(rectOf(m, s)), s.t || s.f > 1 ? s.top - (s.t || 0.1) : 0, s.top), [M.floor.porch, s.f > 1 ? M.wallExt : M.plinth]), s.f > 1);
+    for (const s of m.slabs) if (!only || s.top < levelOf(m, only) + 1.4) tag('slab', s.f, { top: s.top }), add(new THREE.Mesh(extrudePlan(rectPts(rectOf(m, s)), s.t || s.f > 1 ? s.top - (s.t || 0.1) : 0, s.top), [M.floor.porch, s.f > 1 ? M.wallExt : M.plinth]), s.f > 1);
     for (const s of m.stairs || []) { // บันไดไม้: ขั้น 2"×10" แม่บันได 2"×8"
-      const T = stairTreads(m, s), w = T[0].x1 - T[0].x0;
+      const T = stairTreads(m, s), w = T[0].x1 - T[0].x0; tag('stair', 1, { top: s.h1, timber: s.axis !== 'x' });
       if (s.axis === 'x') { // บันได ค.ส.ล. ในบ้าน: ขั้นต่อกันเป็นแผ่นพับผ้า
         for (const t of T) add(new THREE.Mesh(new THREE.BoxGeometry(s.going, 0.25, t.y1 - t.y0), M.floor.porch)).position.copy(V((t.x0 + t.x1) / 2, t.top - 0.125, (t.y0 + t.y1) / 2));
         continue;
@@ -237,7 +240,7 @@ export class House3D {
     }
     // บ้านยกพื้น: เห็นเสาและคานใต้ถุน
     if ((m.raised || m.upper?.length) && !this.opts.struct) {
-      const { BEAMS, COLUMNS } = cat(m);
+      const { BEAMS, COLUMNS } = cat(m); tag('post');
       for (const p of m.structure.posts) { const C = COLUMNS[p.type], [x, y] = pt(m, p.at); const b0 = p.base ?? -0.1; add(new THREE.Mesh(new THREE.BoxGeometry(C.b, p.top - b0, C.h), M.wallExt)).position.copy(V(x, (p.top + b0) / 2, y)); }
       for (const b of m.structure.beams) {
         if (b.level !== 'floor' || b.top < 0.3 || (!m.raised && !(b.f > 1))) continue;
@@ -245,10 +248,10 @@ export class House3D {
         const n = [(-(q[1] - p[1]) / d) * (B.b / 2 - 0.001), ((q[0] - p[0]) / d) * (B.b / 2 - 0.001)], t = b.top - 0.004;
         add(new THREE.Mesh(prism([[p[0] - n[0], p[1] - n[1]], [q[0] - n[0], q[1] - n[1]], [q[0] + n[0], q[1] + n[1]], [p[0] + n[0], p[1] + n[1]]], Array(4).fill(t - B.h), Array(4).fill(t)), M.wallExt));
       }
-    } else if (!this.opts.struct && m.structure?.posts?.length) { // บ้านชั้นเดียว: เสาลอยที่ไม่อยู่ในผนัง เช่น เสาเฉลียง ให้เห็นในภาพสถาปัตย์ตามแบบโครงสร้าง
+    } else if (tag('post'), !this.opts.struct && m.structure?.posts?.length) { // บ้านชั้นเดียว: เสาลอยที่ไม่อยู่ในผนัง เช่น เสาเฉลียง ให้เห็นในภาพสถาปัตย์ตามแบบโครงสร้าง
       for (const p of freePosts(m, cat(m).COLUMNS)) add(new THREE.Mesh(new THREE.BoxGeometry(p.b, p.top - p.base, p.h), M.wallExt)).position.copy(V(p.x, (p.top + p.base) / 2, p.y));
     }
-    for (const rp of m.ramps) {
+    for (const rp of m.ramps) { tag('ramp', 1, { top: 0 });
       const c = rectPts(rectOf(m, rp));
       const tops = c.map(([x, y]) => Math.max(rampHeight(m, rp, x, y) ?? 0, 0.005));
       add(new THREE.Mesh(prism(c, [0, 0, 0, 0], tops), M.floor.porch), false);
@@ -299,7 +302,7 @@ export class House3D {
       const geo = new THREE.ExtrudeGeometry(shape, { depth: w.t, bevelEnabled: false, curveSegments: 1 + (shape.holes.some((h) => h.curves.some((c) => c.isEllipseCurve)) ? 31 : 0) });
       geo.translate(0, 0, -w.t / 2);
       geo.applyMatrix4(wallMatrix(I));
-      const base = w.fin === 'siding' ? M.siding : w.kind === 'ext' ? M.wallExt : M.wallInt;
+      tag('wall', w.f); const base = w.fin === 'siding' ? M.siding : w.kind === 'ext' ? M.wallExt : M.wallInt;
       add(new THREE.Mesh(geo, isSel('wall', w.id) ? hi(base) : base));
     }
 
@@ -313,7 +316,7 @@ export class House3D {
       const v0 = fl + o.sill, v1 = Math.min(v0 + o.h, Math.min(topAt(u0), topAt(u1)) - 0.08);
       const ww = u1 - u0, hh = v1 - v0;
       if (ww < 0.05 || hh < 0.05) continue;
-      const grp = new THREE.Group();
+      const grp = new THREE.Group(); grp.userData.part = 'opening'; grp.userData.kind = o.kind;
       const sel = isSel('opening', o.id);
       const woody = o.wood || o.kind === 'door' || (o.kind === 'slide' && !o.glass);
       const fb = opMat(o, o.pvc ? M.pvc : o.kind === 'vent' && !o.louver ? M.block : woody ? M.wood : M.frame), fm = sel ? hi(fb) : fb;
@@ -415,7 +418,7 @@ export class House3D {
     }
 
     // เสา กรอบเฉลียง ระแนง
-    for (const c of m.columns) {
+    tag('column'); for (const c of m.columns) {
       const [x, y] = pt(m, c.at);
       const mesh = new THREE.Mesh(new THREE.BoxGeometry(c.size, c.top, c.size), M.frameBeige);
       mesh.position.copy(V(x, c.top / 2, y));
@@ -437,7 +440,7 @@ export class House3D {
     }
 
     // ราวกันตก
-    for (const r of m.railings) {
+    const nRail = g.children.length; tag('rail'); for (const r of m.railings) {
       const P = r.pts.map((p) => pt(m, p)), cap = levelOf(m, r.f || 1) + 1.2, gAt = (x, y) => groundAt(m, x, y, r.f, cap); // ราววางบนพื้นของชั้นตัวเอง ไม่ขึ้นไปบนกันสาด
       if (r.fin === 'wood') { // ราวไม้: เสา 4"×4" ราว 2"×4" ลูกกรง 2"×2" @0.25 ม. (A-15)
         for (let i = 0; i + 1 < P.length; i++) {
@@ -468,6 +471,7 @@ export class House3D {
     }
 
     // หลังคา: ตอนซ่อน/ตัดผนัง ยังใช้บังแดดเพื่อให้แสงที่ลอดเข้าบ้านถูกต้อง
+    for (const o of g.children.slice(nRail)) o.userData.part = 'rail'; tag('roof');
     const hideRoof = !this.opts.showRoof || this.opts.cut;
     for (const r of m.roofs) {
       for (const c of roofPolys(m, r)) {
@@ -478,16 +482,17 @@ export class House3D {
         add(new THREE.Mesh(geo, hideRoof ? this.casterMat : real ? [top1, R.soffit, R.fascia] : top1)).userData.roof = true;
       }
     }
-    if (real && !hideRoof) g.add(ridgeCaps(m, (r) => (r.fin === 'tile' ? M.roofTile : M.roof)));
+    const group = (o, p) => { o.userData.part = p; g.add(o); };
+    if (real && !hideRoof) group(roofCaps(m, { tile: M.roofTile, metal: M.roof, bed: R.bed, flash: R.flash }), 'cap');
     // ฝ้าเพดาน กระเบื้องผนังห้องน้ำ บัวเชิงผนัง ดวงโคม สวิตช์และเต้ารับ
-    if (real && this.opts.arch === 'solid') { g.add(roomFinish(full, R, { ceilings: !hideRoof, only })); g.add(fixtures(full, R, only)); }
+    if (real && this.opts.arch === 'solid') { group(roomFinish(full, R, { ceilings: !hideRoof, only }), 'finish'); group(fixtures(full, R, only), 'fixture'); }
     g.visible = this.opts.arch !== 'hide';
     if (xray) g.traverse((o) => { o.castShadow = false; });
 
     root.add(buildSystems(full, this.opts, sel));
     this.garden = null;
     if (this.opts.garden && full.site) { const gd = buildGarden(full, sel, this.nature); gd.visible = this.opts.arch === 'solid'; root.add(gd); this.garden = gd; }
-    if (this.opts.furn && this.opts.arch === 'solid') { const fu = buildInterior(full, sel, { only, sanitary: !this.opts.san }); fu.traverse((o) => { if (o.isMesh && o.material.clippingPlanes !== clip) { o.material.clippingPlanes = clip; o.material.needsUpdate = true; } }); root.add(fu); }
+    if (this.opts.furn && this.opts.arch === 'solid') { const fu = buildInterior(full, sel, { only, sanitary: !this.opts.san }); fu.userData.interior = true; fu.traverse((o) => { if (o.isMesh && o.material.clippingPlanes !== clip) { o.material.clippingPlanes = clip; o.material.needsUpdate = true; } }); root.add(fu); }
     const under = this.opts.struct || this.opts.san;
     this.ground.material.transparent = under;
     this.ground.material.opacity = under ? 0.28 : 1;
@@ -519,6 +524,7 @@ export class House3D {
       this.scenery.lampOn(!up && this.opts.lamps);
       this.sun.color.setRGB(1, 0.80 + 0.14 * k0, 0.56 + 0.30 * k0); this.sun.intensity = up ? 1.2 + 3.4 * Math.pow(k, 0.4) : 0; this.sky.intensity = up ? 0.45 + 0.45 * k0 : 0.12;
     }
+    if (this.R) this.R.ceil.emissiveIntensity = this.R.tbar.emissiveIntensity = up ? 0.42 : this.opts.lamps ? 0.2 : 0.03;
     if (this.R) this.R.bulb.emissiveIntensity = !up && this.opts.lamps ? 2.4 : 0.25; // หลอดไฟสว่างตอนกลางคืน
     this.scene.background.set(up ? (k < 0.17 ? 0xf3d9c0 : 0xdfe9f1) : 0x1c2740);
     if (this.lamps) { this.lamps.traverse((o) => o.dispose?.()); this.scene.remove(this.lamps); this.lamps = null; }

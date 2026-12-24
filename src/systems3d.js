@@ -24,13 +24,13 @@ export function buildSystems(m, o, sel) {
   const G = new THREE.Group(), M = mats(), { FOOTINGS, FOOTING_BOTTOM, PILE, BEAMS, COLUMNS, SLABS, STEEL, PIPES, DEVICES } = cat(m);
   const on = (k, id, mt) => (sel && sel.kind === k && sel.id === id ? M.sel : mt);
   const add = (geo, mt, pos, shadow = true) => { const x = new THREE.Mesh(geo, mt); if (pos) x.position.copy(pos); x.castShadow = shadow; x.receiveShadow = true; G.add(x); return x; };
-  const poly = (pts, r, mt) => { for (let i = 1; i < pts.length; i++) if (pts[i].distanceTo(pts[i - 1]) > 0.005) { G.add(bar(pts[i - 1], pts[i], r, mt)); if (i < pts.length - 1) add(new THREE.SphereGeometry(r, 8, 6), mt, pts[i]); } };
+  const poly = (pts, r, mt) => { for (let i = 1; i < pts.length; i++) if (pts[i].distanceTo(pts[i - 1]) > 0.005) { const q = bar(pts[i - 1], pts[i], r, mt); q.userData.a = pts[i - 1]; q.userData.b = pts[i]; G.add(q); if (i < pts.length - 1) add(new THREE.SphereGeometry(r, 8, 6), mt, pts[i]); } };
 
   if (o.struct) {
     for (const f of m.structure.footings) {
       const F = FOOTINGS[f.type], [x, y] = pt(m, f.at), B = F.bottom ?? FOOTING_BOTTOM;
       add(extrudePlan(F.shape.map((p) => [p[0] + x, p[1] + y]), B, B + F.t), on('footing', f.id, M.foot));
-      if (m.structure.foundation === 'pile') for (const p of F.piles) add(new THREE.CylinderGeometry(PILE.d / 2, PILE.d / 2, PILE.L, 6), M.pile, V(x + p[0], B - PILE.L / 2 + 0.03, y + p[1]), false);
+      if (m.structure.foundation === 'pile') for (const p of F.piles) add(new THREE.CylinderGeometry(PILE.d / 2, PILE.d / 2, PILE.L, 6), M.pile, V(x + p[0], B - PILE.L / 2 + 0.03, y + p[1]), false).userData.part = 'pile';
     }
     for (const p of m.structure.posts) { const C = COLUMNS[p.type], [x, y] = pt(m, p.at), h = p.base !== undefined ? p.top - p.base : p.top - FOOTING_BOTTOM - 0.2; add(new THREE.BoxGeometry(C.b, h, C.h), M.conc, V(x, p.top - h / 2, y)); }
     for (const b of m.structure.beams) {
@@ -44,7 +44,7 @@ export function buildSystems(m, o, sel) {
   if (o.steel) for (const t of roofSteel(m)) {
     const S = STEEL[t.type], a = V(t.a[0], t.a[2], t.a[1]), b = V(t.b[0], t.b[2], t.b[1]), L = a.distanceTo(b); if (L < 0.02) continue;
     const x = add(S.draw === 'post' ? new THREE.BoxGeometry(S.b, L, S.h) : new THREE.BoxGeometry(S.b, S.h, L), S.draw === 'purlin' ? M.purlin : M.steel, a.clone().lerp(b, 0.5));
-    if (S.draw !== 'post') x.lookAt(b);
+    x.userData.type = t.type; if (S.draw !== 'post') x.lookAt(b);
   }
   if (o.elec) {
     const by = {}, r = 0.012;
@@ -66,13 +66,14 @@ export function buildSystems(m, o, sel) {
   }
   if (o.san) {
     for (const p of m.sanitary.pipes) {
+      const from = G.children.length, mark = () => { for (const q of G.children.slice(from)) q.userData.pipe = p; };
       const P = PIPES[p.t], r = Math.max(0.012, inch(p.size) / 2), up = p.f > 1 ? levelOf(m, p.f) : 0, h = up ? up - (p.t === 'CW' ? 0.2 : p.t === 'V' ? 0.15 : 0.3) : p.h ?? P.h, q = p.pts.map((x) => pt(m, x));
-      if (p.riser) { G.add(bar(V(q[0][0], p.riser[0], q[0][1]), V(q[0][0], p.riser[1], q[0][1]), r, M.pipe[p.t])); continue; }
+      if (p.riser) { G.add(bar(V(q[0][0], p.riser[0], q[0][1]), V(q[0][0], p.riser[1], q[0][1]), r, M.pipe[p.t])); mark(); continue; }
       const out = (x, y) => !m.rooms.some((R) => { const b = R.poly.map((k) => pt(m, k)), xs = b.map((k) => k[0]), ys = b.map((k) => k[1]); return x > Math.min(...xs) - 0.1 && x < Math.max(...xs) + 0.1 && y > Math.min(...ys) - 0.1 && y < Math.max(...ys) + 0.1; });
       const lvl = (x, y) => (!up && P.out !== undefined && p.h === undefined && out(x, y) ? P.out : h); // ท่อน้ำดีนอกบ้านฝังดิน 0.30 ม. (สมมติเพื่อแสดงภาพ)
       const pts = [];
       q.forEach(([x, y], i) => { const z = lvl(x, y); if (i && Math.abs(pts.at(-1).y - z) > 0.01) pts.push(V(x, pts.at(-1).y, y)); pts.push(V(x, z, y)); });
-      poly(pts, r, M.pipe[p.t]);
+      poly(pts, r, M.pipe[p.t]); mark();
     }
     const st = (x, y, a, b, r, k) => G.add(bar(V(x, a, y), V(x, b, y), r, M.pipe[k]));
     for (const e of m.sanitary.equipment) {

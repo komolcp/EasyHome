@@ -24,16 +24,15 @@ function leaves() {
   leafMap = new THREE.CanvasTexture(c); leafMap.colorSpace = THREE.SRGBColorSpace; return leafMap;
 }
 function crown(r, form) {
-  const quads = [], n = LITE ? 170 : 460, blobs = [];
+  const quads = [], n = LITE ? 260 : 900, blobs = [];
   const k = form === 'tall' ? 7 : 9;
   for (let i = 0; i < k; i++) { const a = r() * 6.3, t = i / (k - 1), rr = form === 'tall' ? 0.16 : 0.3 * (1 - Math.abs(t - 0.35)); blobs.push([new THREE.Vector3(Math.cos(a) * rr, (form === 'tall' ? 0.3 : 0.45) + t * (form === 'tall' ? 0.6 : 0.42), Math.sin(a) * rr), form === 'tall' ? 0.17 * (1.15 - t * 0.6) : 0.2 + r() * 0.07]); }
   for (let i = 0; i < n; i++) {
     const [c, R] = blobs[i % k], u = r() * 6.3, v = Math.acos(2 * r() - 1), d = new THREE.Vector3(Math.sin(v) * Math.cos(u), Math.cos(v), Math.sin(v) * Math.sin(u));
-    const q = new THREE.PlaneGeometry(1, 1), s = 0.13 + r() * 0.08; q.scale(s, s, s); q.rotateX(r() * 6.3); q.rotateY(r() * 6.3); const p = c.clone().addScaledVector(d, R * (0.72 + 0.36 * r())); q.translate(p.x, p.y, p.z);
+    const q = new THREE.PlaneGeometry(1, 1), deep = i % 4 === 0, s = (LITE ? 0.13 : 0.085) + r() * 0.06; q.scale(s, s, s); q.rotateX(r() * 6.3); q.rotateY(r() * 6.3); const p = c.clone().addScaledVector(d, R * (deep ? 0.25 + 0.4 * r() : 0.62 + 0.5 * r())); q.translate(p.x, p.y, p.z);
     const N = q.attributes.normal, out = d.clone().multiplyScalar(0.8).add(p.clone().sub(new THREE.Vector3(0, 0.6, 0))).add(new THREE.Vector3(0, 0.25, 0)).normalize(); for (let j = 0; j < 4; j++) N.setXYZ(j, out.x, out.y, out.z);
-    const l = 0.5 + 0.55 * THREE.MathUtils.clamp((p.y - 0.25) / 0.7, 0, 1) + (r() - 0.5) * 0.2; q.setAttribute('color', new THREE.Float32BufferAttribute(Array(4).fill([l, l, l * 0.9]).flat(), 3)); quads.push(q);
+    const l = 0.5 + 0.55 * THREE.MathUtils.clamp((p.y - 0.25) / 0.7, 0, 1) + (r() - 0.5) * 0.2 - (deep ? 0.32 : 0); q.setAttribute('color', new THREE.Float32BufferAttribute(Array(4).fill([l, l, l * 0.9]).flat(), 3)); quads.push(q);
   }
-  for (const [c, R] of blobs) { const q = new THREE.IcosahedronGeometry(R * 0.7, 1).translate(c.x, c.y, c.z), n = q.attributes.position.count; q.setAttribute('color', new THREE.Float32BufferAttribute(Array(n * 3).fill(0.2), 3)); q.setAttribute('uv', new THREE.Float32BufferAttribute(Array(n * 2).fill(0.5), 2)); quads.push(q.index ? q.toNonIndexed() : q); } // แกนพุ่มทึบสีเข้ม
   return mergeGeometries(quads.map((q) => (q.index ? q.toNonIndexed() : q)));
 }
 const smooth = (m) => { m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);'); }; m.customProgramCacheKey = () => 'softleaf'; return m; };
@@ -130,7 +129,7 @@ export class Scenery {
     const n = new THREE.Color(0.02, 0.032, 0.06); this.fog.color.copy(U.haze.value).multiplyScalar(0.94).lerp(n, 1 - day);
     const key = `${Math.round(k * 14)}|${Math.round(Math.atan2(dir.z, dir.x) * 4)}|${up}`;
     if (key !== this.envKey) {
-      this.envKey = key; const pm = new THREE.PMREMGenerator(this.renderer), s = new THREE.Scene(), a = new THREE.Mesh(new THREE.SphereGeometry(40, 24, 16), this.skyMat), b = new THREE.Mesh(new THREE.CircleGeometry(39, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.20, 0.24, 0.13).multiplyScalar(0.08 + 0.92 * day) }));
+      this.envKey = key; const pm = new THREE.PMREMGenerator(this.renderer), s = new THREE.Scene(), a = new THREE.Mesh(new THREE.SphereGeometry(40, 24, 16), this.skyMat), b = new THREE.Mesh(new THREE.CircleGeometry(39, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.215, 0.215, 0.165).multiplyScalar(0.08 + 0.92 * day) }));
       b.position.y = -0.8; s.add(a, b); U.disc.value = 0; const old = this.envRT; this.envRT = pm.fromScene(s, 0.02, 0.1, 100); U.disc.value = 1; old?.dispose(); pm.dispose(); a.geometry.dispose(); b.geometry.dispose(); b.material.dispose();
     }
     return this.envRT.texture;
@@ -152,7 +151,7 @@ export class Scenery {
     // แนวต้นไม้ด้านข้างและด้านหลัง เว้นถนนและด้านหน้าให้เห็นบ้าน
     const spots = [], half = Math.hypot(S.x1 - S.x0, S.y1 - S.y0) / 2, want = LITE ? 40 : 105;
     for (let i = 0; i < 900 && spots.length < want; i++) {
-      const a = r() * Math.PI * 2, d = half + 9 + Math.pow(r(), 0.9) * 150, x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d, h = 4.5 + r() * 5 + Math.min(3, d * 0.03);
+      const a = r() * Math.PI * 2, d = half + 15 + Math.pow(r(), 0.9) * 150, x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d, h = 4.5 + r() * 5 + Math.min(3, d * 0.03);
       if (y > ry - 9 && y < ry + 3) continue; if (y < ry && (Math.abs(x - cx) < 45 || y > ry - 14)) continue; if (x > S.x0 - 3.2 && x < S.x1 + 3.2 && y > S.y0 - 3 && y < S.y1 + 3.2) continue; if (spots.some((q) => Math.hypot(q[0] - x, q[1] - y) < 3.4)) continue;
       spots.push([x, y, h]);
     }
@@ -164,7 +163,7 @@ export class Scenery {
       list.forEach(([x, y, h], i) => { const w = h * (form === 'tall' ? 0.8 : 0.95 + r() * 0.25); M4.compose(V(x, -0.05, y), Q.setFromAxisAngle(UP, r() * 6.3), new THREE.Vector3(w, h, w)); L.setMatrixAt(i, M4); W.setMatrixAt(i, M4); C.setHSL(0.215 + r() * 0.065, 0.55 + r() * 0.18, 0.15 + r() * 0.075); L.setColorAt(i, C); });
       L.castShadow = true; L.frustumCulled = W.frustumCulled = false; g.add(L, W);
     });
-    this.garden(g, m, G, Z, T, r);
+    this.yard = new THREE.Group(); g.add(this.yard); this.garden(this.yard, m, G, Z, T, r); // ของในที่ดินแยกกลุ่ม ซ่อนได้ตอนแสดงขั้นตอนก่อสร้าง
   }
   lampOn(on) { if (this.T) this.T.lamp.emissiveIntensity = on ? 3 : 0.15; }
 

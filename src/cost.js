@@ -7,7 +7,7 @@ import { makeXLS } from './xls.js';
 import { allChecks } from './review.js';
 import { unitCost, buyCount, lacks, sizeGap } from './products.js';
 import { extras, boq13, GRADE } from './design.js';
-import { PLANTS, gardenQty } from './garden.js';
+import { PLANTS, gardenQty, fenceOf } from './garden.js';
 import { FURN, interiorQty, priceOf, sizeOf } from './interior.js';
 
 const WASTE = { RB6: 1.05, RB9: 1.07, DB10: 1.07, DB12: 1.09, DB16: 1.11, DB20: 1.13, DB25: 1.15 }; // เผื่อทาบ งอปลาย และเศษ
@@ -108,9 +108,10 @@ export function estimate(m, user = {}) {
   // ---------- 6 งานเพิ่มตามกรอบ 13 หมวด ----------
   // ---------- งานจัดสวน ----------
   if (m.site) {
-    group('งานจัดสวน (ราคาประเมิน)'); const GQ = gardenQty(m), S = m.site, gate = GQ.Z.lanes.reduce((a, r) => a + (r.x1 - r.x0), 0);
+    group('งานจัดสวน (ราคาประเมิน)'); const GQ = gardenQty(m), FN = fenceOf(GQ.Z);
     for (const k of ['walk', 'drive', GQ.g.style === 'easy' ? 'gravel' : 'lawn', 'bed']) add(k, GQ.area[k] || 0);
-    add('fence', 2 * (S.x1 - S.x0 + S.y1 - S.y0) - gate, { note: 'รอบที่ดิน เว้นช่องทางเข้า' });
+    add('fence', FN.length, { note: `รอบที่ดิน เว้นช่องทางเข้า เสา ${FN.posts.length} ต้น` });
+    for (const [k, car] of [['gateCar', true], ['gateWalk', false]]) add(k, FN.gates.filter((x) => x.car === car).reduce((a, x) => a + x.x1 - x.x0, 0), { note: 'ความกว้างช่องเปิด' });
     for (const [t, n] of Object.entries(GQ.count)) { const P = PLANTS[t]; add(`plant_${t}`, n, { key: 'plant', name: `ต้น${P.name} ${P.size}`, unit: 'ต้น', price: [P.name, 'ต้น', P.price[0], P.price[1], 'ป', 'ป'], note: P.sci }); }
   }
   // ---------- งานตกแต่งภายใน ----------
@@ -123,7 +124,7 @@ export function estimate(m, user = {}) {
   return { groups: list, direct, f, autoF: !user.f, total: Math.round(direct * f), floor: area(m.rooms), guess: direct ? guess / direct : 0, missing };
 }
 
-export const EXCLUDED = 'ไม่รวม: ถมที่ รั้ว งานภูมิทัศน์ เฟอร์นิเจอร์ติดตั้งพิเศษ ค่าขออนุญาต ค่าขอมิเตอร์ ท่อแนวดิ่ง บัวเชิงผนัง ฝ้าชายคา เสาเอ็น/ทับหลัง และส่วนที่ไม่มีในโมเดล';
+export const EXCLUDED = 'ไม่รวม: ถมที่ ค่าขออนุญาต ค่าขอมิเตอร์ ท่อแนวดิ่ง บัวเชิงผนัง ฝ้าชายคา เสาเอ็น/ทับหลัง และส่วนที่ไม่มีในโมเดล';
 
 // ---------- ส่งออก .xls ----------
 export function costXLS(m, user) {

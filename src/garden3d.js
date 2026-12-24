@@ -3,10 +3,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { V } from './scene3d.js';
-import { PLANTS, ZONES, zones, gardenOf } from './garden.js';
+import { PLANTS, ZONES, zones, gardenOf, fenceOf, youngSize } from './garden.js';
 
 const mat = new Map(), M = (c, o = {}) => { const k = `${c}|${JSON.stringify(o)}`; if (!mat.has(k)) mat.set(k, new THREE.MeshStandardMaterial({ color: c, roughness: 0.9, ...o })); return mat.get(k); };
-const GEO = { box: new THREE.BoxGeometry(1, 1, 1), post: new THREE.BoxGeometry(0.1, 1.5, 0.1) };
+const GEO = { box: new THREE.BoxGeometry(1, 1, 1) };
 // ตัวเลขสุ่มแบบคงที่ต่อต้น ต้นเดิมจึงหน้าตาเหมือนเดิมทุกครั้ง
 const rnd = (seed) => { let s = 0; for (const ch of seed) s = (s * 31 + ch.charCodeAt(0)) >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); };
 
@@ -160,15 +160,15 @@ function blooms(r, centers, n, size, list, hang) {
 }
 
 function plant(p, P, sel) {
-  const r = rnd(p.id + p.t), s = 0.85 + r() * 0.3, H = P.h * s, D = P.d * s, form = P.form || 'mound';
+  const Y = youngSize(P), r = rnd(p.id + p.t), s = 0.85 + r() * 0.3, H = Y.h * s, D = Y.d * s, form = P.form || 'mound';
   const root = new THREE.Group(), body = new THREE.Group(), crown = new THREE.Group(); root.add(body);
   const yaw = r() * Math.PI * 2, wood = [], crownWood = [], leaves = [], flowers = [], fruits = [], cores = [];
   let crownTop = null, flex = P.flex ?? 0.4, twig = twigTex(P.leafShape || 'elliptic'), leafSize = 0.5, fl = null;
-  const flowerSize = { raceme: 0.42, trumpet: 0.3, star5: 0.12, umbel: 0.11, bract: 0.13, panicle: 0.25 }[P.flowerShape] || 0.15;
+  const flowerSize = { raceme: 0.42, trumpet: 0.3, star5: 0.12, umbel: 0.11, bract: 0.13, panicle: 0.25 }[P.flowerShape] * (P.kind === 'tree' ? 0.62 : 1) || 0.15;
   const tree = P.kind === 'tree';
   if (tree) {
     const th = form === 'candelabra' ? H * 0.25 : form === 'tiered' ? H * 0.3 : H * 0.38, lean = v3((r() - 0.5) * 0.25, 1, (r() - 0.5) * 0.25).normalize();
-    const top = lean.clone().multiplyScalar(th), rt = 0.06 + D * 0.025;
+    const top = lean.clone().multiplyScalar(th), rt = 0.035 + D * 0.02;
     limb(wood, v3(0, -0.05, 0), top, rt * 1.25, rt * 0.85, 9);
     limb(wood, v3(0, 0, 0), v3(rt * 2, -0.02, 0), rt * 0.6, rt * 0.2); limb(wood, v3(0, 0, 0), v3(-rt * 1.5, -0.02, rt), rt * 0.5, rt * 0.2); // รากโผล่
     const at = (q) => q.clone().sub(top); crownTop = top; // พิกัดในทรงพุ่ม (หมุนรอบยอดลำต้น)
@@ -176,12 +176,12 @@ function plant(p, P, sel) {
     if (form === 'tiered') { // หูกระจง: ลำตรงถึงยอด กิ่งแผ่เป็นชั้น
       limb(crownWood, at(top), at(v3(top.x, H * 0.95, top.z)), rt * 0.85, rt * 0.2, 7);
       const tiers = 5; for (let t = 0; t < tiers; t++) { const y = th + ((H * 0.92 - th) * t) / tiers, R = (D / 2) * (1 - t / (tiers + 1.2)), n = 5; for (let k = 0; k < n; k++) { const a = (k / n) * Math.PI * 2 + t * 0.7 + r() * 0.4, e = v3(top.x + Math.cos(a) * R, y + 0.25, top.z + Math.sin(a) * R); limb(crownWood, at(v3(top.x, y, top.z)), at(e), rt * 0.35, rt * 0.08, 5); ends.push([at(e), R * 0.42, 0.28]); ends.push([at(v3(top.x + Math.cos(a) * R * 0.55, y + 0.15, top.z + Math.sin(a) * R * 0.55)), R * 0.35, 0.3]); } }
-      leafSize = 0.42;
+      leafSize = 0.24;
     } else if (form === 'candelabra') { // ลีลาวดี: กิ่งอวบแตกเป็นง่าม ใบเป็นกระจุกที่ปลายกิ่ง
-      const fork = (a, dir, L, rad, depth) => { const b = a.clone().addScaledVector(dir, L); limb(crownWood, at(a), at(b), rad, rad * 0.8, 7); if (depth) for (let k = 0; k < 2 + (r() < 0.4 ? 1 : 0); k++) { const d = dir.clone().add(v3((r() - 0.5) * 1.4, 0.55, (r() - 0.5) * 1.4)).normalize(); fork(b, d, L * 0.8, rad * 0.78, depth - 1); } else ends.push([at(b).add(v3(0, 0.12, 0)), 0.42, 0.55]); };
+      const fork = (a, dir, L, rad, depth) => { const b = a.clone().addScaledVector(dir, L); limb(crownWood, at(a), at(b), rad, rad * 0.8, 7); if (depth) for (let k = 0; k < 2 + (r() < 0.4 ? 1 : 0); k++) { const d = dir.clone().add(v3((r() - 0.5) * 1.4, 0.55, (r() - 0.5) * 1.4)).normalize(); fork(b, d, L * 0.8, rad * 0.78, depth - 1); } else ends.push([at(b).add(v3(0, 0.06, 0)), 0.24, 0.55]); };
       for (let k = 0; k < 3; k++) { const a = yaw + (k / 3) * Math.PI * 2; fork(top, v3(Math.cos(a) * 0.7, 1, Math.sin(a) * 0.7).normalize(), (H - th) * 0.32, rt * 0.75, 2); }
       leafSize = 0.38;
-      for (const [c] of ends) for (let i = 0; i < 9; i++) { const a = (i / 9) * Math.PI * 2 + r(), d = v3(Math.cos(a), 0.55 + r() * 0.5, Math.sin(a)); leaves.push(leafM(c.clone().add(v3(0, -0.1, 0)), d, P.leafSize[1] * 2.4, P.leafSize[0] * 1.3, (r() - 0.5) * 0.4)); }
+      for (const [c] of ends) for (let i = 0; i < 9; i++) { const a = (i / 9) * Math.PI * 2 + r(), d = v3(Math.cos(a), 0.55 + r() * 0.5, Math.sin(a)); leaves.push(leafM(c.clone().add(v3(0, -0.1, 0)), d, P.leafSize[1] * 1.5, P.leafSize[0] * 0.95, (r() - 0.5) * 0.4)); }
     } else { // ทรงพุ่มกลม รี หรือโปร่ง: กิ่งหลัก 4–6 กิ่ง แตกกิ่งรอง
       const n = form === 'dome' ? 6 : 5, spread = form === 'oval' ? 0.65 : form === 'open' ? 1.05 : 0.95, ch = H - th;
       for (let k = 0; k < n; k++) {
@@ -191,27 +191,27 @@ function plant(p, P, sel) {
         ends.push([at(b), D * 0.2, 0.8]);
       }
       ends.push([v3(0, ch * 0.62, 0), D * (form === 'dome' ? 0.32 : 0.26), form === 'oval' ? 1.15 : 0.75]);
-      leafSize = form === 'open' ? 0.75 : 0.62;
+      leafSize = form === 'open' ? 0.36 : 0.3;
     }
-    if (form !== 'candelabra') for (const [c, R, ry] of ends) { cluster(r, c, R, ry, Math.round(26 + R * R * 26), leafSize * (P.leafShape === 'pinnate' || P.leafShape === 'palmate' ? 1.25 : 1), leaves); cores.push([c, R * 0.72, ry]); }
-    if (P.flower) blooms(r, form === 'candelabra' ? ends.map(([c]) => [c.clone().add(v3(0, 0.12, 0)), 0.22, 0.6]) : ends, form === 'candelabra' ? 60 : form === 'open' ? 70 : 90, flowerSize, flowers, P.flowerShape === 'raceme');
+    if (form !== 'candelabra') for (const [c, R, ry] of ends) { cluster(r, c, R * (0.85 + r() * 0.35), ry * (0.85 + r() * 0.3), Math.round((form === 'open' ? 150 : 210) * (0.3 + R * R)), leafSize * (P.leafShape === 'pinnate' || P.leafShape === 'palmate' ? 1.2 : 1), leaves); }
+    if (P.flower) blooms(r, form === 'candelabra' ? ends.map(([c]) => [c.clone().add(v3(0, 0.08, 0)), 0.15, 0.6]) : ends, form === 'candelabra' ? 60 : form === 'open' ? 70 : 90, flowerSize, flowers, P.flowerShape === 'raceme');
     if (P.fruit) for (let i = 0; i < 26; i++) { const [c, R] = ends[Math.floor(r() * ends.length)], a = r() * 6.3; fruits.push(new THREE.Matrix4().compose(c.clone().add(v3(Math.cos(a) * R * 0.8, -R * 0.55, Math.sin(a) * R * 0.8)), new THREE.Quaternion(), v3(0.055, 0.08, 0.05))); }
     fl = P.flowerShape;
   } else if (P.kind === 'palm' || P.kind === 'clump') {
     const n = P.kind === 'clump' ? 6 : 1, front = frondTex();
     for (let c = 0; c < n; c++) {
       const ox = n > 1 ? (r() - 0.5) * 0.55 : 0, oz = n > 1 ? (r() - 0.5) * 0.55 : 0, h = H * (n > 1 ? 0.5 + r() * 0.5 : 0.92), bend = n > 1 ? 0.12 + r() * 0.2 : 0.35;
-      const base = v3(ox, 0, oz), mid = v3(ox + bend * h * 0.25, h * 0.5, oz), tip = v3(ox + bend * h * 0.6, h, oz + (r() - 0.5) * 0.2), rad = n > 1 ? 0.035 : 0.16;
+      const base = v3(ox, 0, oz), mid = v3(ox + bend * h * 0.25, h * 0.5, oz), tip = v3(ox + bend * h * 0.6, h, oz + (r() - 0.5) * 0.2), rad = n > 1 ? 0.024 : 0.11;
       limb(wood, base, mid, rad * 1.25, rad, 8); limb(wood, mid, tip, rad, rad * 0.85, 8);
-      const nf = n > 1 ? 7 : 14, L = (P.leafSize?.[0] || 3) * (n > 1 ? 0.6 + r() * 0.4 : 1) * s;
+      const nf = n > 1 ? 7 : 14, L = (P.leafSize?.[0] || 3) * (n > 1 ? 0.6 + r() * 0.4 : 1) * s * Y.k;
       for (let k = 0; k < nf; k++) { const a = (k / nf) * Math.PI * 2 + r() * 0.4, up = k % 3 === 0 ? 0.9 : 0.25 + r() * 0.4, d = v3(Math.cos(a), up, Math.sin(a)).normalize(); leaves.push(leafM(tip, d, L * 0.32, L, (r() - 0.5) * 0.5, L * (0.45 + r() * 0.3))); }
       if (n === 1) for (let k = 0; k < 9; k++) { const a = r() * 6.3; fruits.push(new THREE.Matrix4().compose(tip.clone().add(v3(Math.cos(a) * 0.22, -0.18 - r() * 0.2, Math.sin(a) * 0.22)), new THREE.Quaternion(), v3(0.13, 0.15, 0.13))); }
     }
     twig = front; flex = P.flex ?? 0.8;
   } else if (P.kind === 'hedge') {
     const w = P.gap * 1.15, h = H, d = D; cores.push([v3(0, h / 2, 0), 1, 1, v3(w * 0.48, h * 0.48, d * 0.46)]);
-    const area = 2 * (w * h + d * h + w * d), n = Math.min(260, Math.round(area / (P.leafSize[0] * P.leafSize[0] * 9)));
-    for (let i = 0; i < n; i++) { const f = Math.floor(r() * 5), u = r() - 0.5, v = r() - 0.5; const p0 = f === 0 ? v3(u * w, h - 0.02, v * d) : f < 3 ? v3((f === 1 ? 0.5 : -0.5) * w, (v + 0.5) * h, u * d) : v3(u * w, (v + 0.5) * h, (f === 3 ? 0.5 : -0.5) * d); const out = f === 0 ? v3(0, 1, 0) : f < 3 ? v3(f === 1 ? 1 : -1, 0.4, 0) : v3(0, 0.4, f === 3 ? 1 : -1); const l = P.leafSize[0] * 5 * (0.8 + r() * 0.4); leaves.push(leafM(p0, out.add(v3((r() - 0.5) * 0.8, 0.3, (r() - 0.5) * 0.8)), l * 0.9, l, (r() - 0.5))); }
+    const area = 2 * (w * h + d * h + w * d), n = Math.min(300, Math.round(area / (P.leafSize[0] * P.leafSize[0] * 5)));
+    for (let i = 0; i < n; i++) { const f = Math.floor(r() * 5), u = r() - 0.5, v = r() - 0.5; const p0 = f === 0 ? v3(u * w, h - 0.02, v * d) : f < 3 ? v3((f === 1 ? 0.5 : -0.5) * w, (v + 0.5) * h, u * d) : v3(u * w, (v + 0.5) * h, (f === 3 ? 0.5 : -0.5) * d); const out = f === 0 ? v3(0, 1, 0) : f < 3 ? v3(f === 1 ? 1 : -1, 0.4, 0) : v3(0, 0.4, f === 3 ? 1 : -1); const l = P.leafSize[0] * 3.6 * (0.8 + r() * 0.5); leaves.push(leafM(p0, out.add(v3((r() - 0.5) * 0.8, 0.3, (r() - 0.5) * 0.8)), l * 0.9, l, (r() - 0.5))); }
     if (P.flower) for (let i = 0; i < 14; i++) flowers.push(new THREE.Matrix4().compose(v3((r() - 0.5) * w, h, (r() - 0.5) * d), new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2 + 0.3, 0, r() * 6)), v3(0.05, 0.05, 0.05)));
     fl = P.flowerShape;
   } else { // ไม้พุ่ม
@@ -222,8 +222,8 @@ function plant(p, P, sel) {
     } else {
       const ry = form === 'upright' ? 1.25 : form === 'arching' ? 0.7 : 0.8, R = D / 2, c = v3(0, H * 0.52, 0);
       for (let k = 0; k < stems; k++) { const a = (k / stems) * 6.3 + r(), e = v3(Math.cos(a) * R * (form === 'arching' ? 0.95 : 0.5), H * (form === 'arching' ? 0.75 : 0.8), Math.sin(a) * R * (form === 'arching' ? 0.95 : 0.5)); limb(wood, v3(0, 0, 0), e, 0.025, 0.01, 5); }
-      const size = Math.max(0.16, P.leafSize[0] * 3.2), n = Math.round(Math.min(150, 35 + R * R * 160));
-      cluster(r, c, R, ry, n, size, leaves); cores.push([c, R * 0.72, ry]);
+      const size = Math.max(0.11, P.leafSize[0] * 2), n = Math.round(Math.min(420, 90 + R * R * 700));
+      cluster(r, c, R, ry, n, size, leaves); cores.push([c, R * 0.5, ry]);
       if (P.flower) blooms(r, [[c, R, ry]], form === 'arching' ? 46 : 30, flowerSize * (form === 'arching' ? 1.3 : 1), flowers, false);
       fl = P.flowerShape;
     }
@@ -277,13 +277,31 @@ function groundTex(k) {
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(0.5, 0.5); return t;
 }
 
+// รั้วเหล็กโปร่ง: ฐานก่อฉาบ เสา ค.ส.ล. มีหัวเสา ซี่เหล็กตั้ง เสาประตูใหญ่กว่า · ประตูรั้วแสดงแบบเปิดอยู่ ทางเข้าจึงโล่ง
+function fence3d(Z, real) {
+  const g = new THREE.Group(), F = fenceOf(Z), S = Z.S, wall = M(real ? 0xe6dfd2 : 0xc9ccd0), cap = M(real ? 0xa79f92 : 0x9a9fa5), iron = M(real ? 0x33373a : 0x7c8288, { metalness: 0.35, roughness: 0.5 });
+  const box = (mt, w, h, d, x, y, z, turn = 0) => { const o = new THREE.Mesh(GEO.box, mt); o.scale.set(w, h, d); o.position.copy(V(x, y, z)); o.rotation.y = turn; o.castShadow = o.receiveShadow = true; g.add(o); return o; };
+  const bars = [], q0 = new THREE.Quaternion(), bar = (x, y, h, b) => bars.push(new THREE.Matrix4().compose(V(x, b + h / 2, y), q0, new THREE.Vector3(0.022, h, 0.022)));
+  // แผงซี่เหล็กจาก p ถึง q ระดับ b ถึง t
+  const panel = (p, q, b, t, gap = 0.13) => { const L = Math.hypot(q[0] - p[0], q[1] - p[1]), n = Math.max(1, Math.round(L / gap)), turn = Math.atan2(q[1] - p[1], q[0] - p[0]), c = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]; for (const h of [b + 0.05, t - 0.05]) box(iron, L, 0.045, 0.035, c[0], h, c[1], turn); for (let k = 1; k < n; k++) bar(p[0] + ((q[0] - p[0]) * k) / n, p[1] + ((q[1] - p[1]) * k) / n, t - b - 0.06, b + 0.03); };
+  for (const [p, q] of F.runs) { const L = Math.hypot(q[0] - p[0], q[1] - p[1]), turn = Math.atan2(q[1] - p[1], q[0] - p[0]); box(wall, L, 0.38, 0.1, (p[0] + q[0]) / 2, 0.19, (p[1] + q[1]) / 2, turn); panel(p, q, 0.42, 1.5); }
+  for (const p of F.posts) { const w = p.gate ? 0.26 : 0.16, h = p.gate ? 1.8 : 1.58; box(wall, w, h, w, p.at[0], h / 2, p.at[1]); box(cap, w + 0.07, 0.05, w + 0.07, p.at[0], h + 0.025, p.at[1]); }
+  for (const e of F.gates) {
+    const W = e.x1 - e.x0, h = 1.6;
+    if (e.car) { // บานเลื่อน: เปิดไปเก็บหลังรั้วฝั่งที่ยาวกว่า รางฝังพื้น
+      const right = S.x1 - e.x1 > e.x0 - S.x0, room = right ? S.x1 - e.x1 : e.x0 - S.x0, l = Math.min(W, Math.max(room - 0.2, 0.4)), x0 = right ? e.x1 + 0.1 : e.x0 - 0.1 - l, y = S.y0 + 0.24, n = Math.max(1, Math.ceil(W / l));
+      box(iron, W, 0.012, 0.05, (e.x0 + e.x1) / 2, 0.042, y);
+      for (let k = 0; k < Math.min(n, 3); k++) { const z = y + k * 0.09, p = [x0, z], q = [x0 + l, z]; panel(p, q, 0.08, h, 0.11); for (const u of [p, q]) box(iron, 0.05, h - 0.06, 0.05, u[0], h / 2 + 0.03, u[1]); box(iron, l, 0.045, 0.035, x0 + l / 2, 0.8, z); }
+    } else { const p = [e.x0 + 0.16, S.y0 + 0.1], q = [e.x0 + 0.16, S.y0 + 0.1 + W - 0.32]; panel(p, q, 0.08, h, 0.11); for (const u of [p, q]) box(iron, 0.05, h - 0.06, 0.05, u[0], h / 2 + 0.03, u[1]); box(iron, W - 0.32, 0.045, 0.035, p[0], 0.8, (p[1] + q[1]) / 2, Math.PI / 2); } // บานเปิด: เปิดเข้าในที่ดิน
+  }
+  if (bars.length) { const o = new THREE.InstancedMesh(GEO.box, iron, bars.length); bars.forEach((x, i) => o.setMatrixAt(i, x)); o.castShadow = true; g.add(o); }
+  return g;
+}
+
 export function buildGarden(m, sel, real = false) {
   const g = new THREE.Group(), G0 = gardenOf(m), Z = zones(m, G0.style), S = Z.S, sway = [];
   g.add(surfaces(Z, real));
-  // รั้วโปร่งรอบที่ดิน เว้นช่องทางรถเข้าและทางเดิน
-  const gate = (x, y) => Z.lanes.some((r) => x > r.x0 - 0.1 && x < r.x1 + 0.1 && y < S.y0 + 0.3), fence = real ? M(0x7a5c42) : M(0x8e9399, { metalness: 0.3, roughness: 0.5 }), rails = real ? [0.4, 0.75, 1.1] : [0.35, 1.35], rt = real ? 0.09 : 0.05; // สมจริง: รั้วไม้ระแนงนอน
-  const run = (a, b) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(L / 2.5)); for (let k = 0; k < n; k++) { const p = [a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n], q = [a[0] + ((b[0] - a[0]) * (k + 1)) / n, a[1] + ((b[1] - a[1]) * (k + 1)) / n], mid = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]; if (gate(...mid)) continue; for (const h of rails) { const rail = new THREE.Mesh(GEO.box, fence); rail.position.copy(V(mid[0], h, mid[1])); rail.scale.set(Math.abs(q[0] - p[0]) || 0.05, rt, Math.abs(q[1] - p[1]) || 0.05); rail.castShadow = real; g.add(rail); } const post = new THREE.Mesh(GEO.post, fence); post.position.copy(V(p[0], real ? 0.62 : 0.75, p[1])); if (real) post.scale.set(1.15, 0.83, 1.15); post.castShadow = true; g.add(post); } };
-  run([S.x0, S.y0], [S.x1, S.y0]); run([S.x1, S.y0], [S.x1, S.y1]); run([S.x1, S.y1], [S.x0, S.y1]); run([S.x0, S.y1], [S.x0, S.y0]);
+  g.add(fence3d(Z, real));
   for (const p of G0.plants) { const P = PLANTS[p.t]; if (P) { const o = plant(p, P, sel?.kind === 'plant' && sel.id === p.id); o.userData.kind = 'plant'; o.userData.id = p.id; sway.push(o.userData.sway); g.add(o); } }
   // ลม: ทั้งต้นเอนเล็กน้อยตามทิศลม ทรงพุ่มไหวมากกว่าและมีลมกระโชกเป็นระยะ
   g.userData.tick = (t) => {

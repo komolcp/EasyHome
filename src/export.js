@@ -1,6 +1,7 @@
 // ส่งออกแบบ: DXF (AutoCAD), SVG, PDF (ผ่านหน้าพิมพ์), GLB (3 มิติ), JSON (ไฟล์งาน)
 import { planGeometry } from './geometry2d.js';
 import { planMarkup } from './plan2d.js';
+import { tidy } from './tidy.js';
 import { eachStorey, fmt } from './model.js';
 import { systemPrims } from './systems2d.js';
 import { cat } from './catalog.js';
@@ -146,7 +147,8 @@ const PRINT_CSS = `.t-room{font:600 0.3px Sarabun,Tahoma,sans-serif;fill:#222}.t
 export function standaloneSVG(m) {
   const { markup, G } = planMarkup(m, { underlay: false, sel: null });
   const f = G.frame;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${f.x0} ${-f.y1} ${f.x1 - f.x0} ${f.y1 - f.y0}"><style>${PRINT_CSS}</style>${markup}</svg>`;
+  const d = document.createElement('div'); d.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${f.x0} ${-f.y1} ${f.x1 - f.x0} ${f.y1 - f.y0}"><style>${PRINT_CSS}</style>${markup}</svg>`;
+  tidy(d.firstElementChild, { min: 0.19 }); return new XMLSerializer().serializeToString(d.firstElementChild);
 }
 export function exportSVG(m) {
   download(new Blob([standaloneSVG(m)], { type: 'image/svg+xml' }), `${fileBase(m)}_plan_${stamp()}.svg`);

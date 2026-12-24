@@ -1,11 +1,12 @@
 // โหมดสมจริง: ลายกระเบื้องพื้นและผนังห้องน้ำ ผิวปูนฉาบ ลอนและรอยต่อหลังคา ครอบสัน ฝ้าเพดาน บัวเชิงผนัง
 // มือจับประตู ดวงโคมและหลอดไฟ หน้ากากสวิตช์และเต้ารับ · ลายวาดด้วย canvas เป็นสีขาวเทา จึงใช้สีที่เลือก (สีทา สินค้าจริง) ได้
 import * as THREE from 'three';
-import { pt, roofPolys, roofUnderside, OUTDOOR, levelOf, storeyView, eachStorey, inPoly } from './model.js';
+import { pt, OUTDOOR, levelOf, storeyView, eachStorey, inPoly } from './model.js';
 import { context } from './autogen.js';
 import { deviceHeight } from './engineering.js';
+import { ceilingOf, lampLevel, forgetCeilings, voidLids } from './ceiling.js';
 import { cat } from './catalog.js';
-import { V, bar } from './scene3d.js';
+import { V } from './scene3d.js';
 
 const cache = new Map();
 const rnd = (seed) => { let s = 0; for (const ch of String(seed)) s = (s * 31 + ch.charCodeAt(0)) >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); };
@@ -86,15 +87,6 @@ export function roofUV(geo, c, bot) {
   for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = -P.getZ(i); uv.push(x * -g[1] + y * g[0], (x * g[0] + y * g[1]) * k); }
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
 }
-// ครอบสันและครอบตะเฆ่: ขอบที่ผืนหลังคาสองผืนใช้ร่วมกัน
-export function ridgeCaps(m, mat) {
-  const g = new THREE.Group();
-  for (const r of m.roofs) {
-    const P = roofPolys(m, r), seen = new Map(), key = (p) => `${p[0].toFixed(3)},${p[1].toFixed(3)}`, t = r.thick || 0.15;
-    for (const poly of P) poly.forEach((a, i) => { const b = poly[(i + 1) % poly.length], k1 = `${key(a)}|${key(b)}`, k2 = `${key(b)}|${key(a)}`; if (seen.has(k2)) { const h = (p) => roofUnderside(m, r, p[0], p[1]) + t; g.add(bar(V(a[0], h(a) + 0.02, a[1]), V(b[0], h(b) + 0.02, b[1]), 0.1, typeof mat === 'function' ? mat(r) : mat)); } else seen.set(k1, 1); });
-  }
-  return g;
-}
 // แผ่นสี่เหลี่ยมตั้งตามแนวผนัง: จาก (x0,y0) ถึง (x1,y1) ในแปลน สูง h0–h1 · UV เป็นเมตร
 function strip(x0, y0, x1, y1, h0, h1, mat) {
   const L = Math.hypot(x1 - x0, y1 - y0), A = V(x0, h0, y0), B = V(x1, h0, y1), C = V(x1, h1, y1), D = V(x0, h1, y0), geo = new THREE.BufferGeometry();
@@ -110,8 +102,8 @@ export function roomFinish(full, mats, { ceilings = true, only = 0 } = {}) {
     const c = context(v);
     for (const k of c.rooms) {
       const r = k.r; if (k.out || OUTDOOR.test(r.name)) continue;
-      const wet = r.finish === 'wet', H = Number.isFinite(+r.ceiling) && +r.ceiling > 0 ? +r.ceiling : 2.5, top = r.level + H;
-      if (ceilings && !(only && f === only)) { const sh = new THREE.Shape(k.p.map(([x, y]) => new THREE.Vector2(x, y))), geo = new THREE.ShapeGeometry(sh); geo.rotateX(-Math.PI / 2); geo.translate(0, top - 0.002, 0); const o = new THREE.Mesh(geo, wet ? mats.tbar : mats.ceil); o.receiveShadow = true; g.add(o); }
+      const wet = r.finish === 'wet', Q = ceilingOf(full, f, r, c), H = Math.max(2, (Q.cells.length ? Math.min(...Q.cells.map((q) => q.h)) : r.level + 2.7) - r.level);
+      if (ceilings && !(only && f === only)) for (const q of Q.cells) { const sh = new THREE.Shape(q.pts.map(([x, y]) => new THREE.Vector2(x, y))), geo = new THREE.ShapeGeometry(sh); geo.rotateX(-Math.PI / 2); geo.translate(0, q.h - 0.002, 0); const o = new THREE.Mesh(geo, wet ? mats.tbar : mats.ceil); o.receiveShadow = true; o.userData.ceil = r.id; g.add(o); }
       // ผนังรอบห้องทีละด้าน (เฉพาะแนวตั้งฉาก) เว้นช่องเปิด
       const cx = (k.x0 + k.x1) / 2, cy = (k.y0 + k.y1) / 2;
       k.p.forEach((a, i) => {
@@ -136,16 +128,17 @@ export function roomFinish(full, mats, { ceilings = true, only = 0 } = {}) {
       });
     }
   }
+  if (ceilings && !only) { const pos = [], uv = []; for (const { pts, h } of voidLids(full)) { const [a, b, c, d] = pts.map(([x, y]) => V(x, h - 0.004, y)); for (const q of [a, b, c, a, c, d]) { pos.push(q.x, q.y, q.z); uv.push(q.x, q.z); } } if (pos.length) { const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.computeVertexNormals(); const o = new THREE.Mesh(geo, mats.ceil); o.userData.ceil = 'void'; g.add(o); } }
   return g;
 }
 // ดวงโคม หลอดไฟ หน้ากากสวิตช์และเต้ารับ
 export function fixtures(full, mats, only = 0) {
-  const g = new THREE.Group(), { DEVICES } = cat(full);
+  const g = new THREE.Group(), { DEVICES } = cat(full); forgetCeilings(full);
   for (const [v, f] of eachStorey(full)) {
     if (only && f > only) continue;
     const c = context(v);
     for (const d of v.elec.devices) {
-      const k = DEVICES[d.t]; if (!k) continue; const [x, y] = pt(v, d.at), h = deviceHeight(v, d);
+      const k = DEVICES[d.t]; if (!k) continue; const [x, y] = pt(v, d.at), h = d.h === undefined && (d.t === 'down' || d.t === 'batten') ? lampLevel(full, v, f, x, y, deviceHeight(v, d)) : deviceHeight(v, d);
       if (d.t === 'down') { const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.012, 20), mats.white); ring.position.copy(V(x, h - 0.006, y)); g.add(ring); const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.068, 0.006, 20), mats.bulb); lens.position.copy(V(x, h - 0.013, y)); g.add(lens); continue; }
       if (d.t === 'batten') { const along = d.dir && Math.abs(d.dir[1]) > Math.abs(d.dir[0]) ? 'y' : 'x', len = 0.62, hs = new THREE.Mesh(new THREE.BoxGeometry(along === 'x' ? len : 0.07, 0.035, along === 'x' ? 0.07 : len), mats.white); hs.position.copy(V(x, h - 0.02, y)); g.add(hs); const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, len - 0.04, 10), mats.bulb); tube.rotation.set(along === 'x' ? 0 : Math.PI / 2, 0, along === 'x' ? Math.PI / 2 : 0); tube.position.copy(V(x, h - 0.055, y)); g.add(tube); continue; }
       const w = c.onWall(x, y, 0.4); if (!w) continue;
@@ -174,15 +167,17 @@ export function realMats() {
     soffit: new THREE.MeshStandardMaterial({ color: 0xb98250, map: planks('soffit', 0.1, 2.4, 10, 2), roughness: 0.6, side: THREE.DoubleSide }),
     fascia: new THREE.MeshStandardMaterial({ color: 0x4a3a30, roughness: 0.6, side: THREE.DoubleSide }),
     curtain: new THREE.MeshStandardMaterial({ color: 0xf2eee4, roughness: 0.95, side: THREE.DoubleSide, transparent: true, opacity: 0.93 }),
-    ceil: new THREE.MeshStandardMaterial({ color: 0xf7f6f2, map: gypsum(), roughness: 0.95, side: THREE.DoubleSide }),
-    tbar: new THREE.MeshStandardMaterial({ color: 0xf5f5f2, map: tbar(), roughness: 0.9, side: THREE.DoubleSide }),
+    ceil: new THREE.MeshStandardMaterial({ color: 0x7d7a74, emissive: 0xf6f1e8, emissiveIntensity: 0.42, envMapIntensity: 0.2, emissiveMap: gypsum(), // ฝ้าขาวจากแสงสะท้อนในห้อง ไม่ใช่สีเขียวของสนามหญ้า
+      map: gypsum(), roughness: 0.95, side: THREE.DoubleSide }),
+    tbar: new THREE.MeshStandardMaterial({ color: 0x7d7b77, emissive: 0xf4f1ea, emissiveIntensity: 0.42, envMapIntensity: 0.2, emissiveMap: tbar(), map: tbar(), roughness: 0.9, side: THREE.DoubleSide }),
     wallTile: new THREE.MeshStandardMaterial({ color: 0xeeeeea, map: wallTile(), roughness: 0.25, side: THREE.DoubleSide }),
     skirt: new THREE.MeshStandardMaterial({ color: 0x6b5a4a, roughness: 0.6, side: THREE.DoubleSide }),
     white: new THREE.MeshStandardMaterial({ color: 0xf4f4f2, roughness: 0.4 }),
     dark: new THREE.MeshStandardMaterial({ color: 0x3a3d40, roughness: 0.5 }),
     bulb: new THREE.MeshStandardMaterial({ color: 0xfff7e6, emissive: 0xffe2a8, emissiveIntensity: 0.25, roughness: 0.3 }),
     chrome: new THREE.MeshStandardMaterial({ color: 0xd8dbde, metalness: 0.9, roughness: 0.18 }),
-    cap: new THREE.MeshStandardMaterial({ color: 0x8a4b38, roughness: 0.7 }),
+    bed: new THREE.MeshStandardMaterial({ color: 0x6f665d, roughness: 0.95, side: THREE.DoubleSide }), // ปูนทรายใต้ครอบ
+    flash: new THREE.MeshStandardMaterial({ color: 0x7d7f7e, metalness: 0.15, roughness: 0.65, side: THREE.DoubleSide }), // รางตะเข้และแผ่นปิดรอยต่อ
   };
 }
 export { levelOf, storeyView };
