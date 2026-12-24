@@ -34,14 +34,14 @@ export function setupGallery({ dialog, three, current, edited, open }) {
   const src = (id) => pics.get(id) || (isCustomId(id) ? '' : `assets/thumbs/${id}.jpg`);
   const fill = (root) => { for (const i of root.querySelectorAll('img[data-id]')) { const id = i.dataset.id, u = src(id); i.onerror = () => missing(id, i); if (u) i.src = u; else missing(id, i); } };
   const line = (f) => `${f.floors} ชั้น · ${f.beds} นอน · ${f.baths} น้ำ${f.car ? ' · ที่จอดรถ' : ''}`, dims = (f) => `กว้าง ${f.w.toFixed(1)} × ลึก ${f.d.toFixed(1)} ม. · ใช้สอย ${f.area.toFixed(0)} ตร.ม.`;
-  const F = { q: '', floors: '', beds: '', size: '' };
+  const F = { q: '', floors: '', beds: '', size: '', group: '' };
   const ids = () => Object.keys(HOUSES).filter((id) => {
     const f = factsOf(id), h = HOUSES[id];
-    return (!F.q || `${h.label} ${h.name}`.toLowerCase().includes(F.q.toLowerCase())) && (!F.floors || f.floors === +F.floors) && (!F.beds || (F.beds === '4' ? f.beds >= 4 : f.beds === +F.beds)) && (!F.size || (F.size === 's' ? f.area < 100 : F.size === 'm' ? f.area >= 100 && f.area < 180 : f.area >= 180));
+    return (!F.q || `${h.label} ${h.name}`.toLowerCase().includes(F.q.toLowerCase())) && (!F.floors || f.floors === +F.floors) && (!F.beds || (F.beds === '4' ? f.beds >= 4 : f.beds === +F.beds)) && (!F.group || (F.group === 'diy') === (h.group === 'diy')) && (!F.size || (F.size === 's' ? f.area < 100 : F.size === 'm' ? f.area >= 100 && f.area < 180 : f.area >= 180));
   }).sort((a, b) => isCustomId(b) - isCustomId(a) || byName(HOUSES[a].label, HOUSES[b].label));
   const cards = () => {
     const l = ids(); dialog.querySelector('.gn').textContent = `${l.length} แบบ`; const el = dialog.querySelector('.gl');
-    el.innerHTML = l.map((id) => { const f = factsOf(id), n = edited(id); return `<button class="gc ${id === current() ? 'now' : ''}" data-id="${esc(id)}"><span class="gi"><img data-id="${esc(id)}" alt="" loading="lazy" decoding="async"></span><b>${esc(HOUSES[id].label.split(' (')[0])}</b><small>${line(f)}</small><small>${dims(f)}</small>${id === current() ? '<em>เปิดอยู่</em>' : isCustomId(id) ? '<em>แบบของฉัน</em>' : ''}${n ? `<em class="ed">แก้ไว้ ${n} รายการ</em>` : ''}</button>`; }).join('') || '<p class="note">ไม่พบแบบตามเงื่อนไข ลองลดตัวกรอง</p>';
+    el.innerHTML = l.map((id) => { const f = factsOf(id), n = edited(id); return `<button class="gc ${id === current() ? 'now' : ''}" data-id="${esc(id)}"><span class="gi"><img data-id="${esc(id)}" alt="" loading="lazy" decoding="async"></span><b>${esc(HOUSES[id].label.split(' (')[0])}</b><small>${line(f)}</small><small>${dims(f)}</small>${id === current() ? '<em>เปิดอยู่</em>' : isCustomId(id) ? '<em>แบบของฉัน</em>' : HOUSES[id].group === 'diy' ? '<em>ออกแบบเอง</em>' : ''}${n ? `<em class="ed">แก้ไว้ ${n} รายการ</em>` : ''}</button>`; }).join('') || '<p class="note">ไม่พบแบบตามเงื่อนไข ลองลดตัวกรอง</p>';
     queue = []; fill(el);
   };
   const detail = (id) => {
@@ -54,10 +54,10 @@ export function setupGallery({ dialog, three, current, edited, open }) {
   };
   const sel = (k, l, o) => `<label>${l} <select data-k="${k}"><option value="">ทั้งหมด</option>${o.map(([v, n]) => `<option value="${v}">${n}</option>`).join('')}</select></label>`;
   return () => {
-    Object.assign(F, { q: '', floors: '', beds: '', size: '' });
+    Object.assign(F, { q: '', floors: '', beds: '', size: '', group: '' });
     dialog.className = 'dlg-g';
     dialog.innerHTML = `<div class="xh"><b>คลังแบบบ้าน</b><span class="gn"></span><button data-x aria-label="ปิด">✕</button></div>
-      <div class="gf"><input type="search" data-k="q" placeholder="ค้นหาชื่อแบบ" aria-label="ค้นหาชื่อแบบ">${sel('floors', 'ชั้น', [[1, '1 ชั้น'], [2, '2 ชั้น']])}${sel('beds', 'ห้องนอน', [[1, '1'], [2, '2'], [3, '3'], [4, '4 ขึ้นไป']])}${sel('size', 'พื้นที่', [['s', 'ไม่ถึง 100 ตร.ม.'], ['m', '100–180 ตร.ม.'], ['l', '180 ตร.ม. ขึ้นไป']])}</div>
+      <div class="gf"><input type="search" data-k="q" placeholder="ค้นหาชื่อแบบ" aria-label="ค้นหาชื่อแบบ">${sel('group', 'กลุ่ม', [['diy', 'ออกแบบเอง'], ['std', 'แบบมาตรฐาน']])}${sel('floors', 'ชั้น', [[1, '1 ชั้น'], [2, '2 ชั้น']])}${sel('beds', 'ห้องนอน', [[1, '1'], [2, '2'], [3, '3'], [4, '4 ขึ้นไป']])}${sel('size', 'พื้นที่', [['s', 'ไม่ถึง 100 ตร.ม.'], ['m', '100–180 ตร.ม.'], ['l', '180 ตร.ม. ขึ้นไป']])}</div>
       <div class="gb"><div class="gl"></div><aside class="gd" hidden></aside></div>`;
     dialog.oninput = (e) => { if (e.target.dataset.k) { F[e.target.dataset.k] = e.target.value.trim(); cards(); } };
     dialog.onclick = (e) => {

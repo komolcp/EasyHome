@@ -61,6 +61,13 @@ import { smile021Text } from './houses/smile021.js';
 import { smile022Text } from './houses/smile022.js';
 import { smile023Text } from './houses/smile023.js';
 import { smile024Text } from './houses/smile024.js';
+import { diy01Text } from './houses/diy01.js';
+import { diy02Text } from './houses/diy02.js';
+import { diy03Text } from './houses/diy03.js';
+import { diy04Text } from './houses/diy04.js';
+import { diy05Text } from './houses/diy05.js';
+import { diy06Text } from './houses/diy06.js';
+import { diy07Text } from './houses/diy07.js';
 import { cleanProducts } from './products.js';
 import { cleanBrief } from './design.js';
 
@@ -133,6 +140,16 @@ export function registerBuiltins() {
     ['smile023', smile023Text, 'บ้านกฤษณา (2 ชั้น 3 ห้องนอน 3 ห้องน้ำ ที่จอดรถ)'],
     ['smile024', smile024Text, 'บ้านสุพรรณิการ์ (2 ชั้น 3 ห้องนอน 3 ห้องน้ำ ที่จอดรถ)'],
   ]) { const h = parseHouse(text, id).def; HOUSES[id] = { ...h, name: h.name, label }; }
+  // กลุ่ม ออกแบบเอง: แบบที่ออกแบบเองด้วย skill house-plan-3d
+  for (const [id, text, label] of [
+    ['diy01', diy01Text, 'บ้านนอร์ดิก S13 (ชั้นเดียว 3 ห้องนอน 2 ห้องน้ำ ที่จอดรถ 2 คัน)'],
+    ['diy02', diy02Text, 'บ้านคอทเทจ C01 (ชั้นเดียว 4 ห้องนอน 3 ห้องน้ำ)'],
+    ['diy03', diy03Text, 'บ้านมินิมอล N30 (ชั้นเดียว 3 ห้องนอน 2 ห้องน้ำ ที่จอดรถ)'],
+    ['diy04', diy04Text, 'บ้าน Muji นอร์ดิกพาสเทล S07 (ชั้นเดียว 3 ห้องนอน 2 ห้องน้ำ ที่จอดรถ)'],
+    ['diy05', diy05Text, 'บ้าน Muji นอร์ดิกบ้านสวน S03 (ชั้นเดียว 3 ห้องนอน 2 ห้องน้ำ ที่จอดรถ 2 คัน)'],
+    ['diy06', diy06Text, 'บ้านจั่วโมเดิร์น ส้ม–ขาว SM (ชั้นเดียว 3 ห้องนอน 2 ห้องน้ำ ที่จอดรถ)'],
+    ['diy07', diy07Text, 'บ้านโมเดิร์นทรอปิคอล TR1 (ชั้นเดียว 2 ห้องนอน 2 ห้องน้ำ)'],
+  ]) { const h = parseHouse(text, id).def; HOUSES[id] = { ...h, name: h.name, label, group: 'diy' }; }
 }
 export function registerCustom(id, text) {
   if (!isCustomId(id)) throw new Error('รหัสบ้านนำเข้าไม่ถูกต้อง');
