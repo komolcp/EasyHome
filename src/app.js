@@ -1,5 +1,5 @@
 import {
-  clone, wallInfo, snap, fmt, pt, rx, ry, refNear, refsOnAxis, storeyView, storeys, levelOf, moveAlignment, nextId, KIND_LABEL,
+  clone, wallInfo, snap, fmt, pt, rx, ry, refNear, refsOnAxis, storeyView, storeys, levelOf, moveAlignment, nextId, KIND_LABEL, refAt, fmtL,
 } from './model.js';
 import { HOUSES, cat, defaultHouse, normalize, registerCustom, registerBuiltins, isCustomId } from './catalog.js';
 import { setupImport } from './importui.js';
@@ -26,8 +26,12 @@ import * as EX from './export.js';
 import { structuralReview, permitChecks, quantities, deviceHeight } from './engineering.js';
 import { DISCIPLINES } from './systems2d.js';
 import { hhmm } from './sun.js';
-import { openSheetSet } from './sheets.js';
+import { openSheetSet, drawViews } from './sheets.js';
 import { setupRibbon } from './ribbon.js';
+import { setupExport } from './exportui.js';
+import { setupGallery, renderThumb } from './galleryui.js';
+import { reviewOriginal } from './confirmui.js';
+import * as PR from './precise.js';
 
 // งานที่แก้ไว้เก็บแยกตามบ้าน (บ้านอารยสถาปัตย์ 1 ใช้ชื่อเดิมเพื่อเปิดงานเก่าได้)
 const keyOf = (id) => (id === 'araya1' ? 'home_project.v1' : `home_project.v1.${id}`), CURRENT = 'home_project.current';
@@ -80,6 +84,7 @@ function commit(desc, before) {
   if (S.undo.length > 200) S.undo.shift();
   S.redo = [];
   S.log.push({ t: Date.now(), desc });
+  if (!isCustomId(S.model.houseId)) waiting(S.model.houseId, true);
   save();
   refresh();
   toast(desc);
@@ -122,22 +127,58 @@ const hooks = {
     S.sel = info;
     refresh();
   },
-  snapPoint(w) {
-    return [rx(S.model, refNear(S.model, 'x', w[0])), ry(S.model, refNear(S.model, 'y', w[1]))];
+  snapPoint: (w, from) => PR.snapPoint(vw(), w, { step: step(), tol: 10 / plan.view.s, from }),
+  hover(w) { $('#coords').textContent = `x ${w[0].toFixed(3)}  y ${w[1].toFixed(3)} ม.`; },
+  // ระยะชั่วคราว ปลายผนัง จุดจับ และเส้นร่าง
+  overlay({ k, tool, draft, at }) {
+    const m = vw(); let s = '';
+    if (tool === 'select') { if (['wall', 'opening', 'grid'].includes(S.sel?.kind) && plan.opts.disc === 'arch') s = (S.edit ? PR.wallHandles(m, S.sel, k) : '') + PR.tempDims(m, S.sel).map((d) => PR.dimMark(d, k, S.edit)).join(''); return s; }
+    if (tool === 'align' || tool === 'trim') { if (pick1) { const G = m.grids[pick1.i ? 'x' : 'y'].map((g) => g.pos), a = Math.min(...G) - 2, b = Math.max(...G) + 2; s += PR.guide(pick1.i ? [a, pick1.v] : [pick1.v, a], pick1.i ? [b, pick1.v] : [pick1.v, b], 1.5, '8 4'); } return s; }
+    if (tool === 'measure') {
+      const show = (a, b) => PR.dimMark({ key: '', a, b, v: Math.hypot(a[0] - b[0], a[1] - b[1]), off: 0 }, k, false) + (Math.abs(a[0] - b[0]) > 0.001 && Math.abs(a[1] - b[1]) > 0.001 ? PR.label([b[0], b[1] + 24 * k], `Δx ${fmtL(Math.abs(a[0] - b[0]))}  Δy ${fmtL(Math.abs(a[1] - b[1]))}`, k) : '');
+      if (ruler?.b) s += show(ruler.a, ruler.b);
+      if (at) { const q = hooks.snapPoint(at); if (ruler && !ruler.b) s += show(ruler.a, q.p); s += PR.snapMark(q, k); }
+      return s;
+    }
+    if (tool === 'wall' && at) { const q = hooks.snapPoint(at, draft?.a); if (draft) s += PR.guide(draft.a, q.p, 3, '6 4') + PR.dimMark({ key: '', a: draft.a, b: q.p, v: Math.hypot(q.p[0] - draft.a[0], q.p[1] - draft.a[1]), off: 0.05 }, k, false); s += PR.snapMark(q, k); }
+    if (tool === 'beam' && draft && at) { const a = snapStruct(draft.a), b = snapStruct(at); if (Math.abs(b[0] - a[0]) < Math.abs(b[1] - a[1])) b[0] = a[0]; else b[1] = a[1]; s += PR.guide(a, b, 3, '6 4') + PR.dimMark({ key: '', a, b, v: Math.hypot(b[0] - a[0], b[1] - a[1]), off: 0.05 }, k, false); }
+    return s;
   },
-  hover(w) { $('#coords').textContent = `x ${w[0].toFixed(2)}  y ${w[1].toFixed(2)} ม.`; },
+  // คลิกตัวเลขระยะแล้วพิมพ์ค่าจริง
+  editDim(key, e) {
+    if (!needEdit()) return; const sel = S.sel, d = PR.tempDims(vw(), sel).find((q) => q.key === key); if (!d) return;
+    askLength(e.clientX, e.clientY, String(d.v), (v) => setDim(sel, key, d.v, v));
+  },
+  toolClick(tool, info, w) {
+    if (tool === 'measure') { const p = hooks.snapPoint(w).p; ruler = ruler && !ruler.b ? { a: ruler.a, b: p } : { a: p }; if (ruler.b) $('#hint').textContent = `ระยะ ${Math.hypot(ruler.a[0] - p[0], ruler.a[1] - p[1]).toFixed(3)} ม. · คลิกเพื่อวัดใหม่ · Esc = เลิก`; return; }
+    const m = S.model; if (info?.kind === 'opening') info = { kind: 'wall', id: m.openings.find((o) => o.id === info.id)?.wall }; // คลิกโดนประตูหน้าต่าง = ผนังที่มันอยู่
+    const L = PR.pickLine(m, info, w);
+    if (!L) { toast(tool === 'align' ? 'คลิกที่ผนังหรือเส้นกริด' : pick1 ? 'คลิกที่ผนังที่จะตัดหรือต่อ' : 'คลิกผนังหรือเส้นกริดที่เป็นขอบ'); return; }
+    if (!pick1) { pick1 = L; $('#hint').textContent = tool === 'align' ? `เส้นอ้างอิง: ${L.name} · คลิกผนังที่จะย้ายมาให้ตรงแนว` : `ขอบ: ${L.name} · คลิกผนังที่จะตัด/ต่อ (คลิกฝั่งที่จะเก็บไว้)`; return; }
+    if (!L.id || L.id === pick1.id) { toast('เลือกผนังอีกเส้นหนึ่ง'); return; }
+    const before = state(), name = wallName(L.id);
+    if (tool === 'align') {
+      if (L.i !== pick1.i) { toast('ผนังต้องขนานกับเส้นอ้างอิง'); return; }
+      const to = L.c + pick1.v - L.v; if (Math.abs(to - L.c) < 5e-4) { toast('ตรงแนวอยู่แล้ว'); return; }
+      const ref = pick1; pick1 = null; PR.moveWall(m, L.id, to); S.sel = { kind: 'wall', id: L.id }; commit(`จัดแนวผนัง "${name}" ให้ตรงกับ${ref.name} (เลื่อน ${fmtL(Math.abs(to - L.c))} ม.)`, before);
+    } else {
+      const line = pick1, bad = PR.trimTo(m, L.id, line, w); if (bad) { S.model = before.model; toast(bad); refresh(); return; }
+      pick1 = null; S.sel = { kind: 'wall', id: L.id }; commit(`ตัด/ต่อผนัง "${name}" ให้ชน${line.name.replace(/^(ผิว|แนวกลาง)/, '')}`, before);
+    }
+    setTool(tool);
+  },
   addWall(a, b) {
     const m = S.model, before = state();
-    const A = [refNear(m, 'x', a[0]), refNear(m, 'y', a[1])];
-    const B = [refNear(m, 'x', b[0]), refNear(m, 'y', b[1])];
+    const A = [refAt(m, 'x', a[0]), refAt(m, 'y', a[1])];
+    const B = [refAt(m, 'x', b[0]), refAt(m, 'y', b[1])];
     const dx = Math.abs(rx(m, B[0]) - rx(m, A[0])), dy = Math.abs(ry(m, B[1]) - ry(m, A[1]));
     if (dx < dy) B[0] = { ...A[0] }; else B[1] = { ...A[1] };
     const L = Math.max(dx, dy);
-    if (L < 0.2) return;
+    if (L < 0.1) return;
     const id = nextId(m.walls, 'w');
     m.walls.push({ id, name: `ผนังใหม่ ${id}`, a: A, b: B, t: 0.12, kind: 'int', ...(S.f > 1 ? { f: S.f } : {}) });
     S.sel = { kind: 'wall', id };
-    commit(`เพิ่มผนัง ${id} ยาว ${fmt(L)} ม.`, before);
+    commit(`เพิ่มผนัง ${id} ยาว ${fmtL(L)} ม.`, before);
   },
   addOpening(wallId, w, kind) {
     const m = S.model, before = state();
@@ -149,7 +190,7 @@ const hooks = {
     d.w = Math.min(d.w, Math.max(0.3, I.L - 0.1));
     const u = (w[0] - I.ax) * I.ux + (w[1] - I.ay) * I.uy;
     const id = nextId(m.openings, 'o');
-    m.openings.push({ id, wall: wallId, side: 1, hinge: 'start', at: Math.max(0, Math.min(I.L - d.w, snap(u - d.w / 2))), ...d, tag: d.tag + id.slice(1) });
+    m.openings.push({ id, wall: wallId, side: 1, hinge: 'start', at: Math.max(0, Math.min(I.L - d.w, snap(u - d.w / 2, step()))), ...d, tag: d.tag + id.slice(1) });
     S.sel = { kind: 'opening', id };
     setTool('select');
     commit(`เพิ่ม${KIND_LABEL[kind]} ที่${wallName(wallId)}`, before);
@@ -160,6 +201,7 @@ const hooks = {
     if (d.info.kind === 'plant') ownGarden();
     if (d.info.kind === 'furn') ownInterior();
     d.base = clone(S.model);
+    if (d.info.kind === 'wend') { const w = S.model.walls.find((q) => q.id === d.info.id), I = wallInfo(S.model, w); d.I = I; return; }
     const m = S.model, k = d.info.kind;
     if (k === 'grid') {
       const idx = d.info.axis === 'x' ? 0 : 1, g = findSel(d.info);
@@ -186,34 +228,42 @@ const hooks = {
     if (d.locked && !d.told) { d.told = true; needEdit(); }
     if (d.nodrag) return;
     const m = clone(d.base), k = d.info.kind;
-    if (k === 'grid' || (k === 'wall' && Math.abs(d.ref.o) < 0.06 && !d.alt)) {
+    const q5 = (v) => (d.exact ? Math.round(v * 1000) / 1000 : snap(v, step())), fmt = fmtL;
+    if (k === 'wend') { // ลากปลายผนัง: จับจุดของผนังอื่นและกริด
+      const e = d.info.axis, I = d.I, from = e === 'b' ? [I.ax, I.ay] : [I.bx, I.by], s = e === 'b' ? 1 : -1, tol = 10 * d.k, base = storeyView(d.base, S.f);
+      const p = PR.snapPoint({ ...base, walls: base.walls.filter((q) => q.id !== d.info.id) }, w, { step: step(), tol, from }).p, L = ((p[0] - from[0]) * I.ux + (p[1] - from[1]) * I.uy) * s;
+      const got = PR.setEnd(m, d.info.id, e, L); d.desc = `ปรับความยาวผนัง "${wallName(d.info.id, m)}": ${fmt(I.L)} → ${fmt(got)} ม.`;
+    } else if (k === 'wall' && (d.exact || d.alt)) {
+      const c = (d.axis === 'x' ? rx : ry)(d.base, d.ref), v = d.exact ? q5(c + w[d.idx] - d.start[d.idx]) : PR.snapPoint({ ...m, walls: m.walls.filter((q) => q.id !== d.info.id && (q.f || 1) === S.f) }, d.idx ? [1e6, c + w[1] - d.start[1]] : [c + w[0] - d.start[0], 1e6], { step: step(), tol: 6 * d.k }).p[d.idx];
+      PR.moveWall(m, d.info.id, v); d.desc = `ย้ายผนัง "${wallName(d.info.id, m)}" (${d.axis}) ${fmt(c)} → ${fmt(v)} ม. ปลายผนังที่ชนกันตามไปด้วย`;
+    } else if (k === 'grid' || (k === 'wall' && Math.abs(d.ref.o) < 0.06)) {
       const axis = k === 'grid' ? d.info.axis : d.axis, id = k === 'grid' ? d.info.id : d.ref.g, idx = axis === 'x' ? 0 : 1;
       const g = m.grids[axis].find((x) => x.id === id), old = d.base.grids[axis].find((x) => x.id === id).pos;
       const others = m.grids[axis].filter((x) => x.id !== id).map((x) => x.pos);
       const lo = Math.max(-Infinity, ...others.filter((p) => p < old)) + 0.3, hi = Math.min(Infinity, ...others.filter((p) => p > old)) - 0.3;
       const raw = k === 'grid' ? w[idx] - d.grab : old + (w[idx] - d.start[idx]);
-      g.pos = Math.max(lo, Math.min(hi, snap(raw)));
+      g.pos = Math.max(lo, Math.min(hi, q5(raw)));
       d.desc = k === 'grid'
         ? `ย้ายกริด ${id}: ${fmt(old)} → ${fmt(g.pos)} ม. (ทุกอย่างที่ผูกกับกริดนี้เลื่อนตาม)`
         : `ย้ายผนัง "${wallName(d.info.id, m)}" ไปกับกริด ${id}: ${fmt(old)} → ${fmt(g.pos)} ม.`;
     } else if (k === 'opening') {
       const o = findSel(d.info, m), I = wallInfo(m, m.walls.find((x) => x.id === o.wall));
       const u = (w[0] - I.ax) * I.ux + (w[1] - I.ay) * I.uy;
-      o.at = Math.max(0, Math.min(Math.max(0, I.L - o.w), snap(u - d.grab)));
+      o.at = Math.max(0, Math.min(Math.max(0, I.L - o.w), q5(u - d.grab)));
       d.desc = `เลื่อน${KIND_LABEL[o.kind]} ${o.tag} บน${wallName(o.wall, m)}: ${fmt(d.old)} → ${fmt(o.at)} ม. จากต้นผนัง`;
     } else if (k === 'plant' || k === 'furn') {
-      const o = findSel(d.info, m), q = [0, 1].map((i) => Math.round((d.old[i] + w[i] - d.start[i]) * 20) / 20); o.at = q;
+      const o = findSel(d.info, m), q = [0, 1].map((i) => q5(d.old[i] + w[i] - d.start[i])); o.at = q;
       d.desc = `ย้าย${selLabel(d.info, m)}: (${fmt(d.old[0])}, ${fmt(d.old[1])}) → (${fmt(q[0])}, ${fmt(q[1])}) ม.`;
     } else if (k === 'device') {
-      const o = findSel(d.info, m), q = [0, 1].map((i) => Math.round((d.old[i] + w[i] - d.start[i]) * 20) / 20);
+      const o = findSel(d.info, m), q = [0, 1].map((i) => q5(d.old[i] + w[i] - d.start[i]));
       o.at = [refNear(m, 'x', q[0]), refNear(m, 'y', q[1])].map((r, i) => ({ g: r.g, o: Math.round((q[i] - m.grids[i ? 'y' : 'x'].find((g) => g.id === r.g).pos) * 1000) / 1000 }));
       d.desc = `ย้าย${selLabel(d.info, m)}: (${fmt(d.old[0])}, ${fmt(d.old[1])}) → (${fmt(q[0])}, ${fmt(q[1])}) ม.`;
     } else if (k === 'wall') {
-      const newO = snap(d.ref.o + (w[d.idx] - d.start[d.idx]));
+      const newO = q5(d.ref.o + (w[d.idx] - d.start[d.idx]));
       const wall = findSel(d.info, m);
-      if (d.alt) { wall.a[d.idx].o = newO; wall.b[d.idx].o = newO; } else moveAlignment(m, d.axis, d.ref.g, d.ref.o, newO);
+      moveAlignment(m, d.axis, d.ref.g, d.ref.o, newO);
       const from = (d.axis === 'x' ? rx : ry)(d.base, d.ref), to = from + (newO - d.ref.o);
-      d.desc = `ย้ายแนวผนัง "${wall.name || wall.id}" (${d.axis}) ${fmt(from)} → ${fmt(to)} ม.` + (d.alt ? ' เฉพาะผนังนี้' : ' พร้อมผนัง/ห้องที่อยู่แนวเดียวกัน');
+      d.desc = `ย้ายแนวผนัง "${wall.name || wall.id}" (${d.axis}) ${fmt(from)} → ${fmt(to)} ม.` + ' พร้อมผนัง/ห้องที่อยู่แนวเดียวกัน';
     }
     S.model = m;
     plan.render(vw(m), S.sel);
@@ -226,15 +276,50 @@ const hooks = {
   },
 };
 
+// ---------------- ความแม่นยำ: ขั้นระยะ พิมพ์ค่าจริง ขยับด้วยลูกศร ----------------
+let pick1 = null, ruler = null, nudged = null;
+const step = () => +$('#snapStep').value || 0.01;
+{ const v = localStorage.getItem('home_project.step'); if ([...$('#snapStep').options].some((o) => o.value === v)) $('#snapStep').value = v; $('#snapStep').onchange = (e) => { try { localStorage.setItem('home_project.step', e.target.value); } catch { /* ไม่จำก็ใช้ได้ */ } }; }
+function askLength(x, y, value, done) {
+  document.querySelector('.lenbox')?.remove();
+  const el = document.createElement('input'); el.className = 'lenbox'; el.inputMode = 'decimal'; el.value = value; el.setAttribute('aria-label', 'ระยะ (เมตร)');
+  el.style.left = `${Math.max(4, Math.min(innerWidth - 100, x - 44))}px`; el.style.top = `${Math.max(4, Math.min(innerHeight - 40, y - 15))}px`; document.body.append(el);
+  let shut = false; const close = () => { if (!shut) { shut = true; el.remove(); } };
+  el.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Escape') close(); if (e.key === 'Enter') { const v = parseFloat(el.value.replace(',', '.')); close(); if (v > 0 && v < 200) done(Math.round(v * 1000) / 1000); else toast('ใส่ระยะเป็นเมตร เช่น 3.25'); } };
+  el.onblur = close; setTimeout(() => { el.focus(); if (value.length > 1) el.select(); });
+}
+// ย้ายชิ้นที่เลือกตามระยะจริง โดยใช้ทางเดียวกับการลาก
+function shiftSel(info, dx, dy, before) {
+  const d = { info, start: [0, 0], exact: true, k: 1 / plan.view.s }; hooks.dragStart(d); if (d.nodrag) return false; if (before) d.before = before;
+  d.moved = true; hooks.dragMove(d, [dx, dy]); hooks.dragEnd(d); return true;
+}
+function setDim(sel, key, old, v) {
+  if (Math.abs(v - old) < 5e-4) return; const m = S.model, before = state();
+  if (sel.kind === 'wall' && key === 'len') { const got = PR.setEnd(m, sel.id, 'b', v); commit(`ปรับความยาวผนัง "${wallName(sel.id)}": ${fmtL(old)} → ${fmtL(got)} ม.`, before); if (Math.abs(got - v) > 5e-4) toast(`สั้นได้แค่ ${fmtL(got)} ม. เพราะมีประตูหรือหน้าต่างบนผนัง`); return; }
+  if (sel.kind === 'opening') {
+    const o = findSel(sel), I = wallInfo(m, m.walls.find((w) => w.id === o.wall));
+    if (key === 'w') { const w = Math.min(v, I.L - o.at); o.w = Math.round(w * 1000) / 1000; commit(`${selLabel(sel)}: กว้าง ${fmtL(old)} → ${fmtL(o.w)} ม.`, before); return; }
+    const s = key === 'before' ? v - old : old - v; shiftSel(sel, I.ux * s, I.uy * s); return;
+  }
+  const s = key === 'neg' ? v - old : old - v, x = sel.kind === 'grid' ? sel.axis === 'x' : Math.abs(wallInfo(m, findSel(sel)).ux) < 1e-3; shiftSel(sel, x ? s : 0, x ? 0 : s);
+}
+function nudge(dx, dy) { // กดติดกันนับเป็นการแก้ครั้งเดียว
+  const key = JSON.stringify(S.sel), now = Date.now(), n = nudged && nudged.key === key && now - nudged.t < 1500 && S.undo.at(-1) === nudged.before ? nudged : null, sel = S.sel;
+  if (n) { S.undo.pop(); S.model = clone(n.before.model); S.log = [...n.before.log]; }
+  const x = (n?.x || 0) + dx, y = (n?.y || 0) + dy, len = S.undo.length; shiftSel(sel, x, y); nudged = S.undo.length > len ? { key, t: now, x, y, before: S.undo.at(-1) } : null; if (n && !nudged) { save(); refresh(); }
+}
+
 const plan = new Plan2D($('#plan'), hooks);
 
 function setTool(t) {
-  if (t !== 'select' && !needEdit()) return;
+  if (t !== 'select' && t !== 'measure' && !needEdit()) return;
+  pick1 = null; if (t !== 'measure') ruler = null;
   plan.setTool(t);
   document.querySelectorAll('[data-tool]').forEach((b) => b.classList.toggle('on', b.dataset.tool === t));
   $('#hint').textContent = {
-    select: 'คลิกเลือก · ลากวงกลมกริด/ผนัง/ประตูหน้าต่างเพื่อย้าย (Alt+ลากผนัง = ย้ายผนังเดียว) · ลากพื้นที่ว่าง/คลิกขวา = เลื่อนจอ · ล้อเมาส์ = ซูม',
-    wall: 'คลิกจุดเริ่ม แล้วคลิกจุดปลาย (ผนังตั้งฉากเสมอ ผูกกับกริดที่ใกล้ที่สุด) · Esc = เลิก',
+    select: 'คลิกเลือก · คลิกตัวเลขสีน้ำเงินเพื่อพิมพ์ระยะจริง · ลาก หรือกดลูกศร (Shift = 10 เท่า) เพื่อย้าย · Alt+ลากผนัง = ย้ายผนังเดียว ไม่ย้ายกริด · ลากพื้นที่ว่าง/คลิกขวา = เลื่อนจอ · ล้อเมาส์ = ซูม',
+    wall: 'คลิกจุดเริ่ม แล้วคลิกจุดปลาย หรือพิมพ์ความยาวแล้วกด Enter · จับปลาย กึ่งกลาง จุดตัด และกริดให้เอง · Esc = เลิก',
+    align: 'จัดแนว: คลิกเส้นอ้างอิง (ผนังหรือกริด) แล้วคลิกผนังที่จะย้ายมาให้ตรงแนว', trim: 'ตัด/ต่อ: คลิกผนังหรือกริดที่เป็นขอบ แล้วคลิกผนังที่จะตัดหรือต่อให้ชน', measure: 'วัดระยะ: คลิกสองจุด · Esc = เลิก',
     col: 'คลิกตำแหน่งที่ต้องการลงเสา (ผูกกับกริดใกล้ที่สุด) โปรแกรมจะจัดคานและฐานรากใหม่ให้', beam: 'คลิกจุดเริ่ม แล้วคลิกจุดปลายของคาน (แนวตั้งฉากเสมอ) · Esc = เลิก', cut: 'คลิกที่เสาหรือคานที่ต้องการเอาออก โปรแกรมจะจัดช่วงคานและขนาดใหม่ให้',
     window: 'คลิกที่ผนังเพื่อใส่หน้าต่าง', door: 'คลิกที่ผนังเพื่อใส่ประตูบานเปิด', slide: 'คลิกที่ผนังเพื่อใส่ประตูบานเลื่อน',
   }[t];
@@ -246,13 +331,13 @@ const RISE = { '+x': 'ลาดขึ้นไปทางขวา (x+)', '-x':
 
 function fieldsFor(kind, o) {
   const { FINISHES, FOOTINGS, BEAMS, outlets } = cat(S.model);
-  if (kind === 'grid') return [['id', 'ชื่อกริด', 'text'], ['pos', 'ตำแหน่ง (ม.)', 'num', 0.05]];
+  if (kind === 'grid') return [['id', 'ชื่อกริด', 'text'], ['pos', 'ตำแหน่ง (ม.)', 'num', 0.01]];
   if (kind === 'wall') return [['name', 'ชื่อ', 'text'], ['a', 'จุดเริ่ม', 'pt'], ['b', 'จุดปลาย', 'pt'], ['t', 'ความหนา (ม.)', 'num', 0.01], ['kind', 'ชนิด', 'select', { ext: 'ผนังภายนอก', int: 'ผนังภายใน' }], ...(S.model.walls.some((w) => w.fin === 'siding') ? [['fin', 'วัสดุผนัง', 'select', { brick: 'ก่ออิฐฉาบปูน', siding: 'ไม้ฝาตีซ้อนเกล็ด' }]] : [])];
   if (kind === 'room') return [['name', 'ชื่อห้อง', 'text'], ['level', 'ระดับพื้น (ม.)', 'num', 0.01], ['ceiling', 'ความสูงฝ้า (ม.)', 'num', 0.05], ['finish', 'วัสดุพื้น', 'select', FINISHES]];
   if (kind === 'roof') return [['name', 'ชื่อ', 'text'], ['pitch', 'ความลาด (องศา)', 'num', 1], ['eaveH', 'ระดับหลังอะเส (ม.)', 'num', 0.05], ...(o.pieces ? [] : [['rise', 'ทิศลาด', 'select', RISE]]),
     ['eaveRef', 'แนวหลังอะเส', 'ref', o.rise.endsWith('x') ? 'x' : 'y'], ['x0', 'ขอบซ้าย', 'ref', 'x'], ['x1', 'ขอบขวา', 'ref', 'x'], ['y0', 'ขอบหน้า', 'ref', 'y'], ['y1', 'ขอบหลัง', 'ref', 'y'], ['thick', 'ความหนา (ม.)', 'num', 0.01]];
   if (kind === 'opening') {
-    const f = [['tag', 'รหัส', 'text'], ['kind', 'ชนิด', 'select', KIND_LABEL], ['at', 'ระยะจากต้นผนัง (ม.)', 'num', 0.05], ['w', 'กว้าง (ม.)', 'num', 0.05], ['h', 'สูง (ม.)', 'num', 0.05], ['sill', 'ขอบล่างสูงจากพื้น (ม.)', 'num', 0.05]];
+    const f = [['tag', 'รหัส', 'text'], ['kind', 'ชนิด', 'select', KIND_LABEL], ['at', 'ระยะจากต้นผนัง (ม.)', 'num', 0.01], ['w', 'กว้าง (ม.)', 'num', 0.01], ['h', 'สูง (ม.)', 'num', 0.01], ['sill', 'ขอบล่างสูงจากพื้น (ม.)', 'num', 0.05]];
     if (o.kind !== 'door') f.push(['panels', 'จำนวนบาน', 'int', 1]);
     if (o.kind === 'slide') f.push(['glass', 'บานกระจก', 'check']);
     if (o.kind === 'door') f.push(['side', 'เปิดไปทาง', 'select', SIDE], ['hinge', 'บานพับ', 'select', { start: 'ฝั่งต้นผนัง', end: 'ฝั่งปลายผนัง' }]);
@@ -269,7 +354,7 @@ function fieldsFor(kind, o) {
 
 function refInputs(path, ref, axis) {
   const opts = S.model.grids[axis].map((g) => `<option ${g.id === ref.g ? 'selected' : ''}>${esc(g.id)}</option>`).join('');
-  return `<span class="ref">กริด <select data-f="${path}.g" data-t="text">${opts}</select> + <input type="number" step="0.05" data-f="${path}.o" data-t="num" value="${+(ref.o || 0).toFixed(3)}"> ม.</span>`;
+  return `<span class="ref">กริด <select data-f="${path}.g" data-t="text">${opts}</select> + <input type="number" step="0.01" data-f="${path}.o" data-t="num" value="${+(ref.o || 0).toFixed(3)}"> ม.</span>`;
 }
 
 function fieldHTML(obj, [key, label, type, arg]) {
@@ -343,7 +428,7 @@ function renderPanel() {
       <label class="f"><span>ชื่อแบบ</span><input data-root="1" data-f="name" data-t="text" value="${esc(m.name)}"></label>
       <label class="f"><span>ระดับพื้นภายใน (ม.)</span><input data-root="1" data-f="floorLevel" data-t="num" type="number" step="0.01" value="${m.floorLevel}"></label>
       <h4>เส้นกริด (ลากวงกลมในแปลนได้)</h4>
-      <div class="grids">${['x', 'y'].map((ax) => m.grids[ax].map((g, i) => `<label class="f sm"><span>กริด ${esc(g.id)}</span><input data-root="1" data-f="grids.${ax}.${i}.pos" data-t="num" type="number" step="0.05" value="${g.pos}"></label>`).join('')).join('')}</div>
+      <div class="grids">${['x', 'y'].map((ax) => m.grids[ax].map((g, i) => `<label class="f sm"><span>กริด ${esc(g.id)}</span><input data-root="1" data-f="grids.${ax}.${i}.pos" data-t="num" type="number" step="0.01" value="${g.pos}"></label>`).join('')).join('')}</div>
       <h4>หลังคา</h4>${m.roofs.map((r) => `<button class="link" data-pick="roof:${r.id}">${esc(r.name)} · ${r.pitch}° · หลังอะเส +${fmt(r.eaveH)}</button>`).join('')}
       <h4>พื้นที่ห้อง</h4><table>${G.rooms.map((r, i) => `${m.upper && (m.rooms[i].f || 1) !== (i ? m.rooms[i - 1].f || 1 : 0) ? `<tr><th colspan="2">ชั้น ${m.rooms[i].f || 1}</th></tr>` : ''}<tr data-pick="room:${r.id}"><td>${esc(r.name)}</td><td>${r.area.toFixed(2)} ตร.ม.</td></tr>`).join('')}
       <tr><th>รวม</th><th>${total.toFixed(2)} ตร.ม.</th></tr></table>
@@ -407,7 +492,7 @@ $('#props').addEventListener('change', (e) => {
   if (el.dataset.root && key === 'floorLevel') m.rooms.forEach((r) => { if (!(r.f > 1) && Math.abs(r.level - old) < 1e-6) r.level = v; });
   tgt[key] = v;
   if (!el.dataset.root && S.sel.kind === 'opening' && key === 'tag' && cat(m).OPENING_TYPES[v]) Object.assign(tgt, { fix: undefined, fixTop: undefined, peak: undefined, louver: undefined, wood: undefined, pvc: undefined }, cat(m).OPENING_TYPES[v]); // เปลี่ยนรหัส = ใช้ขนาดตามตาราง
-  const show = (x) => (x === undefined || x === '' ? 'ค่าตั้งต้น' : typeof x === 'number' ? fmt(x) : x);
+  const show = (x) => (x === undefined || x === '' ? 'ค่าตั้งต้น' : typeof x === 'number' ? fmtL(x) : x);
   const desc = el.dataset.root && path[0] === 'grids'
     ? `ย้ายกริด ${m.grids[path[1]][path[2]].id}: ${fmt(old)} → ${fmt(v)} ม. (ทุกอย่างที่ผูกกับกริดนี้เลื่อนตาม)`
     : `${el.dataset.root ? 'ทั้งหลัง' : selLabel()}: ${label} ${show(old)} → ${show(v)}`;
@@ -499,7 +584,7 @@ function refresh() {
   $('#undo').disabled = !S.edit || !S.undo.length;
   $('#redo').disabled = !S.edit || !S.redo.length;
   $('#reset').disabled = $('#aiEdit').disabled = !S.edit;
-  document.querySelectorAll('[data-tool]:not([data-tool=select])').forEach((b) => { b.disabled = !S.edit; });
+  document.querySelectorAll('[data-tool]:not([data-tool=select], [data-tool=measure])').forEach((b) => { b.disabled = !S.edit; });
   syncRibbon?.();
 }
 
@@ -512,6 +597,7 @@ const byName = new Intl.Collator('th', { numeric: true }).compare; // เรี�
 const listHouses = () => { $('#house').innerHTML = Object.values(HOUSES).sort((a, b) => byName(a.label, b.label)).map((h) => `<option value="${h.id}">${esc(h.label)}</option>`).join(''); };
 listHouses();
 const openHouse = (id) => {
+  setTool('select');
   loadHouse(id);
   localStorage.setItem(CURRENT, S.model.houseId);
   three.opts.storey = S.f;
@@ -522,7 +608,28 @@ const openHouse = (id) => {
   toast(`เปิด${S.model.name}${S.log.length ? ` (มีงานที่แก้ไว้ ${S.log.length} รายการ)` : ''}`);
 };
 
-$('#house').onchange = (e) => openHouse(e.target.value);
+// แก้แบบหลักในคลัง: ก่อนจบการแก้หรือออกจากบ้านหลังนี้ แสดงต้นฉบับให้ยืนยันอีกครั้ง
+const waiting = (id, on) => { const k = 'home_project.unconfirmed'; let l = []; try { l = JSON.parse(localStorage.getItem(k)) || []; } catch { /* เริ่มใหม่ */ } if (on !== undefined) localStorage.setItem(k, JSON.stringify(on ? [...new Set([...l, id])] : l.filter((x) => x !== id))); return l.includes(id); }; // แบบหลักที่แก้แล้วยังไม่ได้ยืนยัน (เช่น ปิดหน้าไปก่อน)
+async function confirmOriginal() {
+  const r = S.round, id = S.model.houseId;
+  if (!S.edit || isCustomId(id) || !r || (JSON.stringify(r.model) === JSON.stringify(S.model) && !(waiting(id) && S.log.length))) return true;
+  if ($('#confirmDlg').open) return false;
+  const ans = await reviewOriginal({ dialog: $('#confirmDlg'), orig: defaultHouse(id), now: S.model, log: S.log, canCopy: !!cat(S.model).text, structural: structuralReview(S.model).length });
+  if (!ans) return false;
+  waiting(id, false);
+  if (ans === 'revert') { restore(r); S.undo = []; S.redo = []; if (!S.log.length) localStorage.removeItem(keyOf(id)); }
+  if (ans === 'copy') { // แบบหลักกลับเป็นอย่างเดิม งานที่แก้ไปอยู่ในแบบใหม่ของผู้ใช้
+    const mine = clone(S.model), log = [...S.log], C = cat(S.model), name = `${C.name} (แก้ไข)`;
+    if (r.log.length) localStorage.setItem(keyOf(id), JSON.stringify({ model: r.model, log: r.log })); else localStorage.removeItem(keyOf(id));
+    if (!createHouse(C.text.replace(/^(\s*H\s[^\n]*?name=")([^"]*)"/m, (_, a) => `${a}${name}"`))) { save(); return false; }
+    S.model = { ...mine, houseId: S.model.houseId, name: S.model.name }; S.log = log; save(); refresh(); toast(`บันทึกเป็น "${S.model.name}" แล้ว แบบหลักไม่เปลี่ยน`);
+  }
+  return true;
+}
+const switchHouse = async (id) => { if (await confirmOriginal()) openHouse(id); else $('#house').value = S.model.houseId; };
+$('#house').onchange = (e) => switchHouse(e.target.value);
+const openGallery = setupGallery({ dialog: $('#galleryDlg'), three, current: () => S.model.houseId, edited: (id) => (id === S.model.houseId ? S.log : savedOf(id).log || []).length, open: switchHouse });
+$('#gallery').onclick = $('#gallery2').onclick = () => openGallery();
 
 // ---------------- นำเข้าบ้านด้วย AI ----------------
 const openImport = setupImport({
@@ -647,7 +754,7 @@ function regen(desc, change, parts = ['struct']) {
   return true;
 }
 const P2 = (p) => `(${fmt(p[0])}, ${fmt(p[1])})`, near = (a, b, d) => Math.hypot(a[0] - b[0], a[1] - b[1]) < d;
-const snapStruct = (w) => hooks.snapPoint(w).map((v) => Math.round(v * 20) / 20);
+const snapStruct = (w) => [rx(S.model, refNear(S.model, 'x', w[0])), ry(S.model, refNear(S.model, 'y', w[1]))].map((v) => Math.round(v * 20) / 20);
 const structFloor = () => (plan.opts.disc === 'roofbeam' ? storeys(S.model).at(-1) : plan.opts.disc === 'found' ? 1 : S.f);
 hooks.structClick = (tool, w) => {
   const f = structFloor(), m = S.model;
@@ -788,13 +895,13 @@ $('#fileIn').onchange = async (e) => {
     alert('เปิดไฟล์ไม่ได้: ' + err.message);
   }
 };
-$('#exDXF').onclick = () => { EX.download(EX.makeDXF(S.model, S.log), `${EX.fileBase(S.model)}_plan.dxf`); toast('ส่งออก DXF แล้ว (หน่วยมิลลิเมตร)'); };
+$('#exDXF').onclick = () => { EX.download(EX.makeDXF(S.model, S.log, drawViews(S.model, three)), `${EX.fileBase(S.model)}_plan.dxf`); toast('ส่งออก DXF แล้ว (หน่วยมิลลิเมตร)'); };
 $('#exSVG').onclick = () => EX.exportSVG(vw());
 $('#exGLB').onclick = () => EX.exportGLB(S.model, three).then(() => toast('ส่งออกโมเดล 3 มิติ (.glb) แล้ว'));
-$('#exSet').onclick = () => openSheetSet(S.model, S.log, three, () => refresh());
+$('#exSet').onclick = setupExport({ dialog: $('#exportDlg'), toast: (t) => toast(t), model: () => S.model, log: () => S.log, print: (o) => openSheetSet(S.model, S.log, three, () => refresh(), o) });
 $('#exPDF').onclick = () => EX.printSheet(vw(), S.log, three.snapshot());
 $('#editOn').onclick = () => setEdit(true);
-$('#editDone').onclick = () => setEdit(false);
+$('#editDone').onclick = async () => { if (await confirmOriginal()) setEdit(false); };
 $('#editCancel').onclick = () => {
   const r = S.round; if (r && JSON.stringify(r.model) !== JSON.stringify(S.model)) { if (!confirm('ทิ้งการแก้ไขทั้งหมดของรอบนี้ แล้วกลับไปเป็นแบบก่อนเริ่มแก้?')) return; restore(r); S.undo = []; S.redo = []; }
   setEdit(false);
@@ -812,9 +919,22 @@ $('#reset').onclick = () => {
   toast('กลับเป็นแบบเดิมแล้ว');
 };
 
+let keys = { k: '', t: 0 };
 document.addEventListener('keydown', (e) => {
-  if (e.target.closest('input, select, textarea')) return;
+  if (e.target.closest('input, select, textarea, dialog')) return;
   const k = e.key.toLowerCase();
+  if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+    if (/^[0-9.]$/.test(k) && plan.tool === 'wall' && plan.draft && plan.at) { // พิมพ์ความยาวผนังตามทิศที่ชี้อยู่
+      e.preventDefault(); const a = plan.draft.a, q = hooks.snapPoint(plan.at, a).p, L = Math.hypot(q[0] - a[0], q[1] - a[1]), i = Math.abs(plan.at[0] - a[0]) >= Math.abs(plan.at[1] - a[1]) ? 0 : 1, u = L ? [(q[0] - a[0]) / L, (q[1] - a[1]) / L] : i ? [0, Math.sign(plan.at[1] - a[1]) || 1] : [Math.sign(plan.at[0] - a[0]) || 1, 0], [x, y] = plan.last;
+      return askLength(x, y + 34, k, (v) => { const b = [a[0] + u[0] * v, a[1] + u[1] * v]; hooks.addWall(a, b); plan.draft = { a: b }; plan.overlay(); });
+    }
+    const arrow = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, 1], arrowdown: [0, -1] }[k];
+    if (arrow && S.sel && plan.tool === 'select' && ['wall', 'opening', 'grid', 'device', 'plant', 'furn'].includes(S.sel.kind)) { e.preventDefault(); if (needEdit()) nudge(...arrow.map((v) => v * step() * (e.shiftKey ? 10 : 1))); return; }
+    if (/^[a-z]$/.test(k)) { // ปุ่มลัดสองตัวอักษรแบบ Revit
+      const now = Date.now(), t = { wa: 'wall', dr: 'door', sl: 'slide', wn: 'window', al: 'align', tr: 'trim', di: 'measure', be: 'beam' }[now - keys.t < 900 ? keys.k + k : '']; keys = { k, t: now };
+      if (t) { keys.k = ''; const b = [...document.querySelectorAll(`[data-tool=${t}]`)].some((x) => !x.hidden && x.closest('.rg')?.style.display !== 'none'); if (b) setTool(t); return; }
+    }
+  }
   if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
   else if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); redo(); }
   else if (k === 'delete' || k === 'backspace') deleteSel();
@@ -835,6 +955,7 @@ $('#disc').onchange = (e) => {
   plan.opts.disc = d;
   setTool('select');
   $('#archTools').style.display = d === 'arch' ? '' : 'none';
+  for (const t of ['align', 'trim']) $(`#modTools [data-tool=${t}]`).hidden = d !== 'arch';
   $('#structTools').style.display = ['found', 'floor', 'roofbeam'].includes(d) ? '' : 'none';
   S.sel = null;
   if (d === 'interior') { three.opts.furn = true; $('#lyFurn').checked = true; }
@@ -904,7 +1025,11 @@ $('#sunPlay').onclick = () => {
 };
 if (S.old) toast('เปิดงานที่แก้ไว้จากรุ่นก่อน: กด "กลับเป็นแบบเดิม" เพื่อใช้แบบที่ถอดละเอียดรุ่นใหม่');
 
-window.homeProject = { S, three, plan, openSheetSet, HOUSES }; // สำหรับตรวจสอบใน DevTools
+const makeThumbs = async (all) => { // ใช้กับ tools/thumbs.py เท่านั้น
+  const done = []; for (const id of Object.keys(HOUSES)) if (!isCustomId(id) && (all || !(await fetch(`assets/thumbs/${id}.jpg`, { method: 'HEAD' })).ok)) { const b = await (await fetch(renderThumb(three, defaultHouse(id)))).blob(); if ((await fetch(`/thumbs/${id}.jpg`, { method: 'POST', body: b })).ok) done.push(id); }
+  return done;
+};
+window.homeProject = { S, three, plan, openSheetSet, HOUSES, makeThumbs }; // สำหรับตรวจสอบใน DevTools
 for (const id of Object.keys(HOUSES)) if (!HOUSES[id].generated) try { remember(defaultHouse(id)); } catch (e) { console.warn('เก็บความรู้จากแบบไม่ได้', id, e.message); } // คลังความรู้จากแบบ
 // ---------------- แจ้งเมื่อมีรุ่นใหม่ ----------------
 // เทียบเลขรุ่นของหน้าที่เปิดอยู่กับบนเว็บ (tools/stamp.py เป็นผู้ใส่) ตอนเปิดและเมื่อกลับมาที่แท็บ

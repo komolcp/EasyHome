@@ -1,5 +1,5 @@
 // คำนวณรูปทรง 2 มิติของแปลน (ใช้ร่วมกันทั้งหน้าจอ SVG และไฟล์ DXF)
-import { pt, rx, ry, wallInfo, onWall, polyArea, polyCenter, rectOf, rectPts, fmt, roofPolys, roofEdges, stairTreads, freePosts } from './model.js';
+import { pt, rx, ry, wallInfo, onWall, polyArea, polyCenter, rectOf, rectPts, fmt, fmtL, roofPolys, roofEdges, stairTreads, freePosts } from './model.js';
 import { cat } from './catalog.js';
 
 // ช่วงผนังทึบ (ตัดช่องเปิดออก) ตามแนวผนัง
@@ -109,8 +109,8 @@ export function planGeometry(m) {
 
   // เส้นบอกระยะระหว่างกริด
   const xs = [...m.grids.x].sort((a, b) => a.pos - b.pos), ys = [...m.grids.y].sort((a, b) => a.pos - b.pos);
-  const dimH = (a, b, y) => G.dims.push({ a: [a, y], b: [b, y], text: fmt(b - a), at: [(a + b) / 2, y + 0.12], rot: 0 });
-  const dimV = (a, b, x) => G.dims.push({ a: [x, a], b: [x, b], text: fmt(b - a), at: [x - 0.12, (a + b) / 2], rot: 90 });
+  const dimH = (a, b, y) => G.dims.push({ a: [a, y], b: [b, y], text: fmtL(b - a), at: [(a + b) / 2, y + 0.12], rot: 0 });
+  const dimV = (a, b, x) => G.dims.push({ a: [x, a], b: [x, b], text: fmtL(b - a), at: [x - 0.12, (a + b) / 2], rot: 90 });
   for (let i = 1; i < xs.length; i++) dimH(xs[i - 1].pos, xs[i].pos, dimTop);
   if (xs.length > 2) dimH(xs[0].pos, xs[xs.length - 1].pos, dimTop2);
   for (let i = 1; i < ys.length; i++) dimV(ys[i - 1].pos, ys[i].pos, dimLeft);

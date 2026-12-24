@@ -37,7 +37,7 @@ function encodeTIS620(src) {
   return out;
 }
 
-export function makeDXF(m, log = []) {
+export function makeDXF(m, log = [], views = []) {
   const V = eachStorey(m), GG = V.map(([v]) => planGeometry(v)), G = GG[0]; let DX = 0; // DX = ระยะเลื่อนของแปลนชั้นบน
   const S = 1000, X = (v) => (v * S).toFixed(1);
   const o = [];
@@ -65,7 +65,7 @@ export function makeDXF(m, log = []) {
   add(0, 'LTYPE', 2, 'DASHED', 70, 0, 3, '__ __ __', 72, 65, 73, 2, 40, 18, 49, 12, 49, -6);
   add(0, 'LTYPE', 2, 'CENTER', 70, 0, 3, '____ _ ____', 72, 65, 73, 4, 40, 50, 49, 32, 49, -6, 49, 6, 49, -6);
   add(0, 'ENDTAB');
-  const layers = [['A-WALL', 7, 'CONTINUOUS'], ['A-DOOR', 3, 'CONTINUOUS'], ['A-WIND', 4, 'CONTINUOUS'], ['A-GRID', 1, 'CENTER'], ['A-DIMS', 2, 'CONTINUOUS'],
+  const layers = [['0', 7, 'CONTINUOUS'], ['A-ELEV', 7, 'CONTINUOUS'], ['A-ELEV-THIN', 8, 'CONTINUOUS'], ['A-SECT', 7, 'CONTINUOUS'], ['A-WALL', 7, 'CONTINUOUS'], ['A-DOOR', 3, 'CONTINUOUS'], ['A-WIND', 4, 'CONTINUOUS'], ['A-GRID', 1, 'CENTER'], ['A-DIMS', 2, 'CONTINUOUS'],
     ['A-TEXT', 7, 'CONTINUOUS'], ['A-ROOF', 30, 'DASHED'], ['A-COLS', 7, 'CONTINUOUS'], ['A-RAIL', 5, 'CONTINUOUS'], ['A-SLAB', 8, 'CONTINUOUS'],
     ...Object.entries({ 'S-FNDN': 4, 'S-PILE': 8, 'S-COLS': 7, 'S-BEAM': 3, 'S-SLAB': 8, 'S-STEL': 30, 'S-TEXT': 2, 'E-LITE': 2, 'E-POWR': 1, 'P-WATR': 5, 'P-SANR': 34, 'P-VENT': 6, 'P-STRM': 8, 'P-FIXT': 4, 'M-HVAC': 140, 'C-PROP': 1, 'L-ZONE': 8, 'L-PLNT': 3, 'L-TEXT': 3 }).map(([n, c]) => [n, c, 'CONTINUOUS'])];
   add(0, 'TABLE', 2, 'LAYER', 70, layers.length);
@@ -124,6 +124,17 @@ export function makeDXF(m, log = []) {
     }
     text('A-TEXT', [(f.x0 + f.x1) / 2 + dx, f.y0 - 2.2], 0.35, name);
   });
+  // รูปด้านและรูปตัด: เส้นจริงขนาด 1:1 วางเรียงเป็นแถวใต้แปลน
+  let vx = f.x0; for (const w of views) {
+    const dy = f.y0 - 6 - w.box.y1, dx = vx - w.box.x0, mv = (p) => [p[0] + dx, p[1] + dy]; vx += w.box.x1 - w.box.x0 + 3;
+    for (const p of w.prims) {
+      const L = p.L || 'A-SECT';
+      if (p.k === 'seg') p.segs.forEach((l) => line(L, mv([l[0], l[1]]), mv([l[2], l[3]])));
+      else if (p.k === 'pl') p.close ? poly(L, p.pts.map(mv), p.dash && 'DASHED') : p.pts.slice(1).forEach((q, j) => line(L, mv(p.pts[j]), mv(q), p.dash && 'DASHED'));
+      else if (p.k === 'ci') circle(L, mv(p.at), p.r); else text(L, mv(p.at), p.h * 0.8, p.s, p.rot || 0);
+    }
+    text('A-TEXT', [dx + (w.box.x0 + w.box.x1) / 2, dy + w.box.y0 - 0.6], 0.35, w.title);
+  }
   text('A-TEXT', [(f.x0 + f.x1) / 2, f.y0 - 0.6], 0.35, `${m.name} - แปลนพื้นชั้นล่าง (แก้ไขแล้ว ${log.length} รายการ)`);
   add(0, 'ENDSEC', 0, 'EOF');
   return new Blob([encodeTIS620(o.join('\r\n') + '\r\n')], { type: 'application/dxf' });

@@ -29,12 +29,13 @@ export function planMarkup(m, opts = {}) {
     s += `<image href="${esc(u.src)}" x="${n3(u.x)}" y="${n3(-u.y)}" width="${n3(u.w)}" height="${n3(u.h)}" opacity="${opts.underlayOpacity ?? 0.45}" preserveAspectRatio="none" pointer-events="none"/>`;
   }
   const fillOp = under ? 0.35 : 1;
+  const cad = !!opts.cad; // แบบพิมพ์: เส้นดำ ผนังแรเงาอิฐ ไม่ระบายสีห้อง
   const disc = opts.disc && opts.disc !== 'arch' ? opts.disc : null; // แบบงานวิศวกรรม: สถาปัตย์เป็นพื้นหลังจาง
   if (disc) s += `<g opacity="${opts.ghost ?? 0.3}" pointer-events="none">`;
 
   for (const r of G.rooms)
-    s += `<polygon data-kind="room" data-id="${r.id}" points="${pts(r.pts)}" fill="${ROOM_FILL[r.finish] || '#f4eddd'}" fill-opacity="${fillOp}" stroke="${isSel('room', r.id) ? '#2f6fed' : 'none'}" stroke-width="3" ${NS}/>`;
-  for (const sl of G.slabs) s += `<polygon points="${pts(sl.pts)}" fill="#efebe4" fill-opacity="${fillOp}" stroke="#777" stroke-width="0.8" ${NS} pointer-events="none"/>`;
+    s += `<polygon data-kind="room" data-id="${r.id}" points="${pts(r.pts)}" fill="${cad ? (r.finish === 'wet' ? 'url(#tile)' : 'none') : ROOM_FILL[r.finish] || '#f4eddd'}" fill-opacity="${fillOp}" stroke="${isSel('room', r.id) ? '#2f6fed' : 'none'}" stroke-width="3" ${NS}/>`;
+  for (const sl of G.slabs) s += `<polygon points="${pts(sl.pts)}" fill="${cad ? 'none' : '#efebe4'}" fill-opacity="${fillOp}" stroke="#777" stroke-width="0.8" ${NS} pointer-events="none"/>`;
   for (const rp of G.ramps) {
     s += `<polygon points="${pts(rp.pts)}" fill="url(#hatch)" stroke="#666" stroke-width="0.8" ${NS} pointer-events="none"/>`;
     const [a, b] = rp.arrow;
@@ -42,7 +43,7 @@ export function planMarkup(m, opts = {}) {
     s += `<text x="${n3((a[0] + b[0]) / 2)}" y="${n3(-(a[1] + b[1]) / 2 - 0.12)}" class="t-small" text-anchor="middle">${rp.text}</text>`;
   }
   for (const st of G.stairs) {
-    for (const t of st.treads) s += `<polygon points="${pts(t)}" fill="#f3e3cc" fill-opacity="${fillOp}" stroke="#777" stroke-width="0.8" ${NS} pointer-events="none"/>`;
+    for (const t of st.treads) s += `<polygon points="${pts(t)}" fill="${cad ? '#fff' : '#f3e3cc'}" fill-opacity="${fillOp}" stroke="#777" stroke-width="0.8" ${NS} pointer-events="none"/>`;
     const [a, b] = st.arrow;
     s += `<line x1="${n3(a[0])}" y1="${n3(-a[1])}" x2="${n3(b[0])}" y2="${n3(-b[1])}" stroke="#444" stroke-width="1" ${NS} marker-end="url(#arr)" pointer-events="none"/><text x="${n3(a[0])}" y="${n3(-a[1] + 0.3)}" class="t-small" text-anchor="middle">${st.text}</text>`;
   }
@@ -54,44 +55,51 @@ export function planMarkup(m, opts = {}) {
       else s += `<polygon data-kind="roof" data-id="${r.id}" points="${pts(r.pts)}" fill="none" stroke="${isSel('roof', r.id) ? '#2f6fed' : '#9b6a2f'}" stroke-width="${isSel('roof', r.id) ? 2.5 : 1}" stroke-dasharray="7 4" ${NS} pointer-events="${disc ? 'none' : 'stroke'}"/>`;
 
   s += '<!--grid-->';
+  if (cad) { // เส้นรอบผนังรวมเป็นผืนเดียว: วาดเส้นหนาก่อน แล้วทับด้วยเนื้อผนังและลายอิฐ
+    const W = G.walls.filter((w) => w.kind !== 'high').flatMap((w) => w.parts.map((p) => pts(p))), all = (a) => W.map((p) => `<polygon points="${p}" ${a}/>`).join('');
+    s = s.replace('</defs>', '<pattern id="cadbrick" patternUnits="userSpaceOnUse" width="0.07" height="0.07" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="0.07" stroke="#444" stroke-width="0.011"/></pattern><pattern id="tile" patternUnits="userSpaceOnUse" width="0.3" height="0.3"><path d="M0,0H0.3M0,0V0.3" fill="none" stroke="#c4c4c4" stroke-width="0.008"/></pattern></defs>');
+    s += all(`fill="#fff" stroke="#000" stroke-width="2.6" stroke-linejoin="miter" ${NS}`) + all('fill="#fff"') + all('fill="url(#cadbrick)"');
+  }
   for (const w of G.walls) {
     const on = isSel('wall', w.id);
     const fill = on ? '#2f6fed' : w.kind === 'ext' ? '#3b3b3b' : '#5a5a5a';
     s += `<g data-kind="wall" data-id="${w.id}">`;
     if (w.kind === 'high') { for (const p of w.parts) s += `<polygon points="${pts(p)}" fill="transparent" stroke="${on ? '#2f6fed' : '#9b6a2f'}" stroke-width="0.8" stroke-dasharray="4 3" ${NS}/>`; s += '</g>'; continue; }
-    for (const p of w.parts) s += `<polygon points="${pts(p)}" fill="${fill}" fill-opacity="${under ? 0.85 : 1}" stroke="${fill}" stroke-width="0.5" ${NS}/>`;
+    if (!cad) for (const p of w.parts) s += `<polygon points="${pts(p)}" fill="${fill}" fill-opacity="${under ? 0.85 : 1}" stroke="${fill}" stroke-width="0.5" ${NS}/>`;
     s += `</g>`;
   }
 
   for (const o of G.openings) {
     const on = isSel('opening', o.id);
-    const c = on ? '#2f6fed' : '#222';
+    const c = on ? '#2f6fed' : cad ? '#000' : '#222';
     s += `<g data-kind="opening" data-id="${o.id}" class="opening">`;
     s += `<polygon points="${pts(o.hit)}" fill="${on ? 'rgba(47,111,237,.12)' : 'transparent'}"/>`;
     for (const r of o.rects) s += `<polygon points="${pts(r)}" fill="${o.high ? 'none' : '#fff'}"${o.high ? ' stroke-dasharray="4 3"' : ''} stroke="${c}" stroke-width="${on ? 1.6 : 0.9}" ${NS}/>`;
     for (const [a, b] of o.lines) s += `<line x1="${n3(a[0])}" y1="${n3(-a[1])}" x2="${n3(b[0])}" y2="${n3(-b[1])}" stroke="${c}" stroke-width="${on ? 1.6 : 0.9}" ${NS}/>`;
-    for (const a of o.arcs) s += `<path d="${arcPath(a)}" fill="none" stroke="${c}" stroke-width="0.7" stroke-dasharray="3 2" ${NS}/>`;
-    if (opts.tags !== false) s += `<text x="${n3(o.tagAt[0])}" y="${n3(-o.tagAt[1] + 0.06)}" class="t-tag" text-anchor="middle" fill="${on ? '#2f6fed' : '#7a4a14'}">${esc(o.tag)}</text>`;
+    for (const a of o.arcs) s += `<path d="${arcPath(a)}" fill="none" stroke="${c}" stroke-width="${cad ? 0.5 : 0.7}"${cad ? '' : ' stroke-dasharray="3 2"'} ${NS}/>`;
+    if (cad && opts.tags !== false) { const [x, y] = [o.tagAt[0], -o.tagAt[1]], r = 0.21; s += (o.kind === 'window' || o.kind === 'vent' ? `<polygon points="${[0, 1, 2, 3, 4, 5].map((i) => `${n3(x + r * Math.cos((i * Math.PI) / 3))},${n3(y + r * Math.sin((i * Math.PI) / 3))}`).join(' ')}"` : `<circle cx="${n3(x)}" cy="${n3(y)}" r="${r - 0.01}"`) + ` fill="#fff" stroke="#000" stroke-width="0.6" ${NS}/><text x="${n3(x)}" y="${n3(y + 0.055)}" class="t-tag" text-anchor="middle" fill="#000"${o.tag.length > 3 ? ' style="font-size:.12px"' : ''}>${esc(o.tag)}</text>`; }
+    else if (opts.tags !== false) s += `<text x="${n3(o.tagAt[0])}" y="${n3(-o.tagAt[1] + 0.06)}" class="t-tag" text-anchor="middle" fill="${on ? '#2f6fed' : '#7a4a14'}">${esc(o.tag)}</text>`;
     s += `</g>`;
   }
 
   for (const c of G.columns) s += `<polygon points="${pts(c.pts)}" fill="#222" pointer-events="none"/>`;
-  for (const r of G.railings) s += `<polyline points="${pts(r.pts)}" fill="none" stroke="#3d6e8c" stroke-width="1.6" ${NS} pointer-events="none"/>`;
+  for (const r of G.railings) s += `<polyline points="${pts(r.pts)}" fill="none" stroke="${cad ? '#222' : '#3d6e8c'}" stroke-width="${cad ? 1 : 1.6}" ${NS} pointer-events="none"/>`;
 
   for (const r of G.rooms) {
     const [x, y] = r.center;
+    if (opts.names === 'small') { s += `<text x="${n3(x)}" y="${n3(-y)}" class="t-tag" text-anchor="middle" fill="#666">${esc(r.name)}</text>`; continue; }
     s += `<text x="${n3(x)}" y="${n3(-y - 0.05)}" class="t-room" text-anchor="middle">${esc(r.name)}</text>`;
     s += `<text x="${n3(x)}" y="${n3(-y + 0.32)}" class="t-small" text-anchor="middle">${r.area.toFixed(2)} ตร.ม. · +${fmt(r.level)}</text>`;
   }
   if (disc) s += '</g>';
   let front = s;
   s = '';
-  for (const g of G.grids) {
+  if (!(cad && disc === 'site')) for (const g of G.grids) {
     const [a, b] = g.line, on = isSel('grid', g.id, g.axis);
-    const color = on ? '#2f6fed' : '#d9822b';
+    const color = on ? '#2f6fed' : cad ? '#444' : '#d9822b';
     s += `<g data-kind="grid" data-id="${esc(g.id)}" data-axis="${g.axis}" class="grid">`;
     s += `<line x1="${n3(a[0])}" y1="${n3(-a[1])}" x2="${n3(b[0])}" y2="${n3(-b[1])}" stroke="transparent" stroke-width="12" ${NS}/>`;
-    s += `<line x1="${n3(a[0])}" y1="${n3(-a[1])}" x2="${n3(b[0])}" y2="${n3(-b[1])}" stroke="${color}" stroke-width="${on ? 2 : 0.9}" stroke-dasharray="14 4 2 4" ${NS}/>`;
+    s += `<line x1="${n3(a[0])}" y1="${n3(-a[1])}" x2="${n3(b[0])}" y2="${n3(-b[1])}" stroke="${color}" stroke-width="${on ? 2 : cad ? 0.45 : 0.9}" stroke-dasharray="14 4 2 4" ${NS}/>`;
     s += `<circle cx="${n3(g.bubble[0])}" cy="${n3(-g.bubble[1])}" r="0.42" fill="${on ? '#e8efff' : '#fff'}" stroke="${color}" stroke-width="1.3" ${NS}/>`;
     s += `<text x="${n3(g.bubble[0])}" y="${n3(-g.bubble[1] + 0.13)}" class="t-grid" text-anchor="middle">${esc(g.id)}</text></g>`;
   }
@@ -141,13 +149,20 @@ export class Plan2D {
     const w = this.svg.clientWidth || 1, h = this.svg.clientHeight || 1, v = this.view;
     const vw = w / v.s, vh = h / v.s;
     this.svg.setAttribute('viewBox', `${v.cx - vw / 2} ${-v.cy - vh / 2} ${vw} ${vh}`);
+    this.overlay();
   }
 
   render(m, sel) {
     this.m = m;
     const { markup } = planMarkup(m, { ...this.opts, sel });
-    this.svg.innerHTML = markup + `<line id="draft" stroke="#2f6fed" stroke-width="3" stroke-dasharray="6 4" ${NS} visibility="hidden"/>`;
-    if (!this.view) this.fit(m);
+    this.svg.innerHTML = markup + '<g id="ov"></g>';
+    if (!this.view) this.fit(m); else this.overlay();
+  }
+
+  // ชั้นบนสุด: ระยะชั่วคราว จุดจับ เส้นร่าง (ขนาดคงที่บนจอ จึงวาดใหม่ทุกครั้งที่ซูม)
+  overlay() {
+    const g = this.svg.querySelector('#ov');
+    if (g && this.view) g.innerHTML = this.hooks.overlay({ k: 1 / this.view.s, tool: this.tool, draft: this.draft, at: this.at });
   }
 
   toWorld(e) {
@@ -162,8 +177,8 @@ export class Plan2D {
     this.tool = t;
     this.draft = null;
     this.svg.dataset.tool = t;
-    const d = this.svg.querySelector('#draft');
-    if (d) d.setAttribute('visibility', 'hidden');
+    this.at = null;
+    this.overlay();
   }
 
   bind() {
@@ -183,7 +198,8 @@ export class Plan2D {
     }, { passive: false });
 
     svg.addEventListener('pointerdown', (e) => {
-      const w = this.toWorld(e);
+      const w = this.toWorld(e), td = e.target.closest('[data-td]');
+      if (td && e.button === 0) { e.preventDefault(); this.hooks.editDim(td.dataset.td, e); return; }
       const tgt = e.target.closest('[data-kind]');
       const info = tgt ? { kind: tgt.dataset.kind, id: tgt.dataset.id, axis: tgt.dataset.axis } : null;
       if (e.button === 1 || e.button === 2 || (!info && this.tool === 'select')) {
@@ -193,26 +209,27 @@ export class Plan2D {
         return;
       }
       if (this.tool === 'wall') {
-        if (!this.draft) this.draft = { a: w };
-        else {
-          this.hooks.addWall(this.draft.a, w);
-          this.draft = { a: w };
-        }
+        const p = this.hooks.snapPoint(w, this.draft?.a).p;
+        if (this.draft) this.hooks.addWall(this.draft.a, p);
+        this.draft = { a: p };
+        this.overlay();
         return;
       }
       if (this.tool === 'beam') { // คานที่เพิ่มเอง: คลิกจุดเริ่ม แล้วคลิกจุดปลาย
         if (!this.draft) this.draft = { a: w };
-        else { const a = this.draft.a; this.draft = null; svg.querySelector('#draft').setAttribute('visibility', 'hidden'); this.hooks.addBeam(a, w); }
+        else { const a = this.draft.a; this.draft = null; this.hooks.addBeam(a, w); }
+        this.overlay();
         return;
       }
+      if (['align', 'trim', 'measure'].includes(this.tool)) { this.hooks.toolClick(this.tool, info, w); this.overlay(); return; }
       if (this.tool === 'col' || this.tool === 'cut') { this.hooks.structClick(this.tool, w); return; }
       if (this.tool === 'window' || this.tool === 'door' || this.tool === 'slide') {
         if (info && info.kind === 'wall') this.hooks.addOpening(info.id, w, this.tool);
         return;
       }
       if (!info) return;
-      this.hooks.select(info);
-      if (['grid', 'opening', 'wall', 'device', 'plant'].includes(info.kind)) {
+      if (info.kind !== 'wend') this.hooks.select(info);
+      if (['grid', 'opening', 'wall', 'wend', 'device', 'plant', 'furn'].includes(info.kind)) {
         drag = { info, start: w, moved: false, alt: e.altKey };
         this.hooks.dragStart(drag);
         capture(e);
@@ -232,15 +249,11 @@ export class Plan2D {
       if (drag) {
         if (!drag.moved && Math.hypot(w[0] - drag.start[0], w[1] - drag.start[1]) * this.view.s < 3) return;
         drag.moved = true;
+        drag.k = 1 / this.view.s;
         this.hooks.dragMove(drag, w);
         return;
       }
-      if ((this.tool === 'wall' || this.tool === 'beam') && this.draft) {
-        const d = svg.querySelector('#draft'), a = this.hooks.snapPoint(this.draft.a), b = this.hooks.snapPoint(w);
-        if (this.tool === 'beam') { if (Math.abs(b[0] - a[0]) < Math.abs(b[1] - a[1])) b[0] = a[0]; else b[1] = a[1]; }
-        d.setAttribute('x1', a[0]); d.setAttribute('y1', -a[1]); d.setAttribute('x2', b[0]); d.setAttribute('y2', -b[1]);
-        d.setAttribute('visibility', 'visible');
-      }
+      if (this.tool !== 'select') { this.at = w; this.last = [e.clientX, e.clientY]; this.overlay(); }
     });
 
     const end = (e) => {

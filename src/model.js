@@ -11,6 +11,7 @@ export const clone = (o) => JSON.parse(JSON.stringify(o));
 export const round = (v, d = 2) => Math.round(v * 10 ** d) / 10 ** d;
 export const snap = (v, s = 0.05) => Math.round(Math.round(v / s) * s * 1000) / 1000;
 export const fmt = (v) => (+v).toFixed(2);
+export const fmtL = (v) => (Math.abs(v * 100 - Math.round(v * 100)) > 0.04 ? (+v).toFixed(3) : (+v).toFixed(2)); // ระยะที่ละเอียดถึงมิลลิเมตรแสดง 3 ตำแหน่ง
 
 export function gridPos(m, axis, id) {
   const g = m.grids[axis].find((g) => g.id === id);
@@ -265,6 +266,12 @@ export function refNear(m, axis, v) {
   for (const g of m.grids[axis]) if (Math.abs(g.pos - v) < Math.abs(best.pos - v)) best = g;
   const d = v - best.pos;
   return R(best.id, Math.abs(d) < 0.15 ? 0 : snap(d));
+}
+
+// ตำแหน่งตรงตามค่าที่ให้ (ละเอียด 1 มม.) ผูกกับกริดที่ใกล้ที่สุด
+export function refAt(m, axis, v) {
+  const g = m.grids[axis].reduce((a, q) => (Math.abs(q.pos - v) < Math.abs(a.pos - v) ? q : a)), d = Math.round((v - g.pos) * 1000) / 1000;
+  return R(g.id, Math.abs(d) < 0.0015 ? 0 : d);
 }
 
 export const KIND_LABEL = { window: 'หน้าต่าง', door: 'ประตูบานเปิด', slide: 'ประตูบานเลื่อน', vent: 'ช่องระบายอากาศ' };

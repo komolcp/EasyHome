@@ -321,11 +321,12 @@ export function primsToSVG(prims, sel) {
     }
     const on = sel && p.sel && sel.kind === p.sel.kind && sel.id === p.sel.id, c = on ? '#2f6fed' : p.c, w = on ? p.w * 1.8 : p.w;
     const st = `stroke="${c}" stroke-width="${w}" ${p.dash ? `stroke-dasharray="${p.dash}"` : ''} ${NS}`;
-    if (p.hit) s += `<circle cx="${n3(p.at[0])}" cy="${n3(-p.at[1])}" r="${p.r}" fill="transparent"/>`;
+    if (p.k === 'seg') s += `<path d="${p.segs.map((l) => `M${n3(l[0])},${n3(-l[1])}L${n3(l[2])},${n3(-l[3])}`).join('')}" fill="none" stroke-linecap="round" ${st}/>`;
+    else if (p.hit) s += `<circle cx="${n3(p.at[0])}" cy="${n3(-p.at[1])}" r="${p.r}" fill="transparent"/>`;
     else if (p.k === 'pl') s += `<poly${p.close ? 'gon' : 'line'} points="${p.pts.map((q) => `${n3(q[0])},${n3(-q[1])}`).join(' ')}" fill="${p.fill || 'none'}" ${st}/>`;
     else if (p.k === 'ci') s += `<circle cx="${n3(p.at[0])}" cy="${n3(-p.at[1])}" r="${n3(p.r)}" fill="${p.fill || 'none'}" ${st}/>`;
-    else s += `<text x="${n3(p.at[0])}" y="${n3(-p.at[1])}" ${p.rot ? `transform="rotate(${-p.rot} ${n3(p.at[0])} ${n3(-p.at[1])})"` : ''} text-anchor="${p.anchor}" fill="${c}" style="font-size:${p.h}px;font-family:Sarabun,Tahoma,sans-serif;font-weight:${p.bold ? 600 : 400}">${esc(p.s)}</text>`;
+    else s += `<text x="${n3(p.at[0])}" y="${n3(-p.at[1])}" ${p.rot ? `transform="rotate(${-p.rot} ${n3(p.at[0])} ${n3(-p.at[1])})"` : ''} text-anchor="${p.anchor}" fill="${c}"${p.halo ? ' stroke="#fff" stroke-width="${n3(p.h * 0.35)}" paint-order="stroke"' : ''} style="font-size:${p.h}px;font-family:Sarabun,Tahoma,sans-serif;font-weight:${p.bold ? 600 : 400}">${esc(p.s)}</text>`;
   }
   return s + (cur ? '</g>' : '');
 }
-export { pl, ci, tx, rc, shift, polyCenter, rx, ry };
+export { columns as columnPrims, pl, ci, tx, rc, shift, polyCenter, rx, ry };
