@@ -69,6 +69,14 @@ import { smile029Text } from './houses/smile029.js';
 import { smile031Text } from './houses/smile031.js';
 import { smile032Text } from './houses/smile032.js';
 import { smile033Text } from './houses/smile033.js';
+import { smile034Text } from './houses/smile034.js';
+import { smile035Text } from './houses/smile035.js';
+import { smile036Text } from './houses/smile036.js';
+import { smile037Text } from './houses/smile037.js';
+import { smile038Text } from './houses/smile038.js';
+import { smile039Text } from './houses/smile039.js';
+import { smile040Text } from './houses/smile040.js';
+import { smile041Text } from './houses/smile041.js';
 import { diy01Text } from './houses/diy01.js';
 import { diy02Text } from './houses/diy02.js';
 import { diy03Text } from './houses/diy03.js';
@@ -155,6 +163,14 @@ export function registerBuiltins() {
     ['smile031', smile031Text, 'บ้านสร้อยแสงจันทร์ (2 ชั้น 3 ห้องนอน 3 ห้องน้ำ ที่จอดรถ)'],
     ['smile032', smile032Text, 'บ้านพุดพิชญา (2 ชั้น 3 ห้องนอน 2 ห้องน้ำ ที่จอดรถ)'],
     ['smile033', smile033Text, 'บ้านมณีรัตนา (2 ชั้น 3 ห้องนอน 3 ห้องน้ำ ที่จอดรถ)'],
+    ['smile034', smile034Text, 'บ้านกาญจนิกา (2 ชั้น 3 ห้องนอน 2 ห้องน้ำ ที่จอดรถ)'],
+    ['smile035', smile035Text, 'บ้านอรุณเบิกฟ้า (2 ชั้น 3 ห้องนอน 2 ห้องน้ำ ห้องพักผ่อนเล่นระดับ)'],
+    ['smile036', smile036Text, 'บ้านชมพูนุช (2 ชั้น 3 ห้องนอน 4 ห้องน้ำ ห้องพระเล่นระดับ ที่จอดรถ)'],
+    ['smile037', smile037Text, 'บ้านจามจุรี (2 ชั้น 3 ห้องนอน 3 ห้องน้ำ ที่จอดรถ)'],
+    ['smile038', smile038Text, 'บ้านพลอยไข่มุก (2 ชั้น 3 ห้องนอน 2 ห้องน้ำ ที่จอดรถ)'],
+    ['smile039', smile039Text, 'บ้านยลดา (2 ชั้น 3 ห้องนอน 3 ห้องน้ำ ที่จอดรถ)'],
+    ['smile040', smile040Text, 'บ้านลีลาวดี (2 ชั้น 3 ห้องนอน 3 ห้องน้ำ ที่จอดรถ)'],
+    ['smile041', smile041Text, 'บ้านสนฉัตร (2 ชั้น 3 ห้องนอน 3 ห้องน้ำ ที่จอดรถ)'],
   ]) { const h = parseHouse(text, id).def; HOUSES[id] = { ...h, name: h.name, label }; }
   // กลุ่ม ออกแบบเอง: แบบที่ออกแบบเองด้วย skill house-plan-3d
   for (const [id, text, label] of [
