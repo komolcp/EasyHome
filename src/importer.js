@@ -153,6 +153,7 @@ export function parseHouse(text, id = 'custom') {
     p.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
     const w = { id: wid, name: r.txt[0] || `ผนัง ${wid}`, a: ref(p[0]), b: ref(p[1]), t: num(r.kv.t) || 0.1, kind, fin };
     if (num(r.kv.top)) w.top = +r.kv.top;
+    if (num(r.kv.base)) w.base = +r.kv.base; // ผนังที่ตั้งบนคานหรืออะเส เช่น จั่วเหนือที่จอดรถ
     walls[wid] = { w, p, v, n: r.n, s: v ? p[0][1] : p[0][0], L: v ? p[1][1] - p[0][1] : p[1][0] - p[0][0] }; Object.assign(w, r.F); m.walls.push(w);
   });
   each('O', (r) => {

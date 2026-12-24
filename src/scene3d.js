@@ -376,7 +376,7 @@ export class House3D {
         if (o.fixTop) box(iw, 0.05, D * 0.9, 0, hh / 2 - o.fixTop, 0, fm);
         if (o.fix) box(iw, 0.04, D * 0.9, 0, -hh / 2 + o.fix, 0, fm);
         box(iw, ih, 0.01, 0, cy, 0, M.glass, false);
-      } else if (o.kind === 'door') {
+      } else if (o.kind === 'door' && (this.opts.openDoors || !(o.glass && o.panels > 1))) {
         if (this.opts.openDoors) { // ทัวร์: บานหมุนรอบบานพับได้ เริ่มจากปิด
           const hx = o.hinge === 'end' ? iw / 2 : -iw / 2, pv = new THREE.Group(), lf = new THREE.Mesh(new THREE.BoxGeometry(iw, ih, 0.04), leaf);
           lf.position.set(-hx, 0, 0); lf.castShadow = true; pv.add(lf); pv.position.set(hx, cy, 0); grp.add(pv);

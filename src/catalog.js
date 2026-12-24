@@ -37,6 +37,14 @@ import { happy5Text } from './houses/happy5.js';
 import { happy6Text } from './houses/happy6.js';
 import { happy7Text } from './houses/happy7.js';
 import { happy8Text } from './houses/happy8.js';
+import { smile001Text } from './houses/smile001.js';
+import { smile002Text } from './houses/smile002.js';
+import { smile003Text } from './houses/smile003.js';
+import { smile004Text } from './houses/smile004.js';
+import { smile005Text } from './houses/smile005.js';
+import { smile006Text } from './houses/smile006.js';
+import { smile007Text } from './houses/smile007.js';
+import { smile008Text } from './houses/smile008.js';
 import { cleanProducts } from './products.js';
 import { cleanBrief } from './design.js';
 
@@ -84,6 +92,14 @@ export function registerBuiltins() {
     ['happy6', happy6Text, 'บ้านครอบครัวไทยเป็นสุข 6 (2 ชั้น 3 ห้องนอน 3 ห้องน้ำ เฉลียงข้าง ที่จอดรถ)'],
     ['happy7', happy7Text, 'บ้านครอบครัวไทยเป็นสุข 7 (2 ชั้น 3 ห้องนอน 5 ห้องน้ำ ห้องทำงาน ที่จอดรถ 2 คัน)'],
     ['happy8', happy8Text, 'บ้านครอบครัวไทยเป็นสุข 8 (2 ชั้น 3 ห้องนอน 5 ห้องน้ำ ห้องพระ ดาดฟ้าเหนือที่จอดรถ)'],
+    ['smile001', smile001Text, 'บ้านงามพิศ (2 ชั้น 3 ห้องนอน 2 ห้องน้ำ ที่จอดรถ)'],
+    ['smile002', smile002Text, 'บ้านชิดชม (2 ชั้น 3 ห้องนอน 4 ห้องน้ำ ห้องแม่บ้าน ที่จอดรถ)'],
+    ['smile003', smile003Text, 'บ้านแสงดาว (2 ชั้น 3 ห้องนอน 2 ห้องน้ำ ที่จอดรถ)'],
+    ['smile004', smile004Text, 'บ้านสกาวรัตน์ (2 ชั้น 3 ห้องนอน 3 ห้องน้ำ ห้องคนใช้ ที่จอดรถ 2 คัน)'],
+    ['smile005', smile005Text, 'บ้านสราญรมย์ 2 (2 ชั้น 4 ห้องนอน 3 ห้องน้ำ)'],
+    ['smile006', smile006Text, 'บ้านภัทรวรรณ (2 ชั้น 3 ห้องนอน 4 ห้องน้ำ ห้องคนใช้ ที่จอดรถ 2 คัน)'],
+    ['smile007', smile007Text, 'บ้านนวสถาน 2 (2 ชั้น 3 ห้องนอน 4 ห้องน้ำ ห้องคนใช้ ที่จอดรถ)'],
+    ['smile008', smile008Text, 'บ้านสราญจิต 2 (2 ชั้น 3 ห้องนอน 4 ห้องน้ำ ห้องคนใช้ โรงจอดรถแยก 2 คัน)'],
   ]) { const h = parseHouse(text, id).def; HOUSES[id] = { ...h, name: h.name, label }; }
 }
 export function registerCustom(id, text) {

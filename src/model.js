@@ -131,7 +131,7 @@ export function wallTop(m, w, x, y) {
   if (!m.upper?.length) return m.storey ? w.top > m.defaultWallTop + 0.5 ? w.top : Math.min(wallTopAt(m, x, y), m.storey > 1 || w.top === undefined ? Infinity : w.top) : Math.min(wallTopAt(m, x, y, !!w.base), w.top ?? Infinity);
   const f = w.f || 1, lv = levelOf(m, f), next = nextLevel(m, f);
   if (w.top !== undefined) return w.top; // ผนังที่ระบุยอดเอง เช่น ผนังโถงบันไดสูงสองชั้น
-  const hs = m.roofs.filter((r) => r.eaveH > lv + 0.5 && roofCovers(m, r, x, y)).map((r) => roofUnderside(m, r, x, y)), cap = next === undefined ? (hs.length ? Infinity : m.defaultWallTop) : next - SLAB;
+  const hs = m.roofs.filter((r) => r.eaveH > lv + 0.5 && roofCovers(m, r, x, y)).map((r) => roofUnderside(m, r, x, y)), cap = next === undefined || (w.base && hs.length) ? (hs.length ? Infinity : m.defaultWallTop) : next - SLAB;
   return Math.min(cap, ...hs);
 }
 // ฐานผนัง: บ้านยกพื้นเริ่มที่ระดับพื้นภายใน · บ้านติดดินเริ่มที่ ±0.00
