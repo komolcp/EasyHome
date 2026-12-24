@@ -77,6 +77,12 @@ import { smile038Text } from './houses/smile038.js';
 import { smile039Text } from './houses/smile039.js';
 import { smile040Text } from './houses/smile040.js';
 import { smile041Text } from './houses/smile041.js';
+import { smile042Text } from './houses/smile042.js';
+import { smile043Text } from './houses/smile043.js';
+import { smile044Text } from './houses/smile044.js';
+import { smile045Text } from './houses/smile045.js';
+import { smile046Text } from './houses/smile046.js';
+import { smile047Text } from './houses/smile047.js';
 import { diy01Text } from './houses/diy01.js';
 import { diy02Text } from './houses/diy02.js';
 import { diy03Text } from './houses/diy03.js';
@@ -171,6 +177,12 @@ export function registerBuiltins() {
     ['smile039', smile039Text, 'บ้านยลดา (2 ชั้น 3 ห้องนอน 3 ห้องน้ำ ที่จอดรถ)'],
     ['smile040', smile040Text, 'บ้านลีลาวดี (2 ชั้น 3 ห้องนอน 3 ห้องน้ำ ที่จอดรถ)'],
     ['smile041', smile041Text, 'บ้านสนฉัตร (2 ชั้น 3 ห้องนอน 3 ห้องน้ำ ที่จอดรถ)'],
+    ['smile042', smile042Text, 'บ้านออมทอง (2 ชั้น 3 ห้องนอน 5 ห้องน้ำ ห้องแม่บ้าน ที่จอดรถ)'],
+    ['smile043', smile043Text, 'บ้านชมพูพันธุ์ทิพย์ (2 ชั้น 3 ห้องนอน 5 ห้องน้ำ ห้องแม่บ้าน ที่จอดรถ)'],
+    ['smile044', smile044Text, 'บ้านราชาวดี (2 ชั้น 3 ห้องนอน 3 ห้องน้ำ ที่จอดรถ)'],
+    ['smile045', smile045Text, 'บ้านการเวก (2 ชั้น 3 ห้องนอน 4 ห้องน้ำ ห้องแม่บ้าน ศาลา ที่จอดรถ)'],
+    ['smile046', smile046Text, 'บ้านออมเงิน (2 ชั้น 3 ห้องนอน 3 ห้องน้ำ ที่จอดรถ)'],
+    ['smile047', smile047Text, 'บ้านออมเพชร (2 ชั้น 3 ห้องนอน 2 ห้องน้ำ ที่จอดรถ)'],
   ]) { const h = parseHouse(text, id).def; HOUSES[id] = { ...h, name: h.name, label }; }
   // กลุ่ม ออกแบบเอง: แบบที่ออกแบบเองด้วย skill house-plan-3d
   for (const [id, text, label] of [
