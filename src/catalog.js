@@ -53,6 +53,14 @@ import { smile013Text } from './houses/smile013.js';
 import { smile014Text } from './houses/smile014.js';
 import { smile015Text } from './houses/smile015.js';
 import { smile016Text } from './houses/smile016.js';
+import { smile017Text } from './houses/smile017.js';
+import { smile018Text } from './houses/smile018.js';
+import { smile019Text } from './houses/smile019.js';
+import { smile020Text } from './houses/smile020.js';
+import { smile021Text } from './houses/smile021.js';
+import { smile022Text } from './houses/smile022.js';
+import { smile023Text } from './houses/smile023.js';
+import { smile024Text } from './houses/smile024.js';
 import { cleanProducts } from './products.js';
 import { cleanBrief } from './design.js';
 
@@ -116,6 +124,14 @@ export function registerBuiltins() {
     ['smile014', smile014Text, 'บ้านพญาสัตบรรณ (2 ชั้น 3 ห้องนอน 4 ห้องน้ำ ห้องคนใช้ โถงสูง ที่จอดรถ 2 คัน)'],
     ['smile015', smile015Text, 'บ้านภูมิฐาน 5 (2 ชั้น 4 ห้องนอน 4 ห้องน้ำ ห้องคนใช้ โถงสูง ที่จอดรถ 2 คัน)'],
     ['smile016', smile016Text, 'บ้านชวนชม (2 ชั้น 3 ห้องนอน 4 ห้องน้ำ ห้องคนใช้ โถงสูง ที่จอดรถ 2 คัน)'],
+    ['smile017', smile017Text, 'บ้านพรอำไพ (2 ชั้น 3 ห้องนอน 3 ห้องน้ำ ห้องคนใช้)'],
+    ['smile018', smile018Text, 'บ้านคฑาเงิน (2 ชั้น 3 ห้องนอน 3 ห้องน้ำ ที่จอดรถ 2 คัน)'],
+    ['smile019', smile019Text, 'บ้านคฑาทอง (2 ชั้น 3 ห้องนอน 3 ห้องน้ำ ที่จอดรถ)'],
+    ['smile020', smile020Text, 'บ้านคฑาเพชร (2 ชั้น 3 ห้องนอน 2 ห้องน้ำ ที่จอดรถ)'],
+    ['smile021', smile021Text, 'บ้านเฟืองฟ้า (2 ชั้น 3 ห้องนอน 3 ห้องน้ำ ที่จอดรถ)'],
+    ['smile022', smile022Text, 'บ้านกรรณิการ์ (2 ชั้น 3 ห้องนอน 3 ห้องน้ำ ที่จอดรถ)'],
+    ['smile023', smile023Text, 'บ้านกฤษณา (2 ชั้น 3 ห้องนอน 3 ห้องน้ำ ที่จอดรถ)'],
+    ['smile024', smile024Text, 'บ้านสุพรรณิการ์ (2 ชั้น 3 ห้องนอน 3 ห้องน้ำ ที่จอดรถ)'],
   ]) { const h = parseHouse(text, id).def; HOUSES[id] = { ...h, name: h.name, label }; }
 }
 export function registerCustom(id, text) {
