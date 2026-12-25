@@ -177,7 +177,7 @@ export function roofPolys(m, r) {
 }
 // ขอบจริงของหลังคา (ตัดรอยต่อระหว่างรูปย่อยของผืนเดียวกันออก) · to = ผืนที่ต่อกันตรงขอบนั้น (สัน/ตะเฆ่)
 export function roofEdges(m) {
-  const same = (a, b) => a.rise === b.rise && a.pitch === b.pitch && Math.abs(a.eaveH - b.eaveH) < 1e-6 && Math.abs((a.rise[1] === 'x' ? rx : ry)(m, a.eaveRef) - (b.rise[1] === 'x' ? rx : ry)(m, b.eaveRef)) < 1e-6;
+  const same = (a, b) => a.rise === b.rise && a.pitch === b.pitch; // เรียกเฉพาะเมื่อความสูงตรงกัน ทิศและลาดเท่ากันจึงเป็นระนาบเดียวกัน
   const all = m.roofs.map((r) => [r, roofPolys(m, r)]), V = all.flatMap(([, ps]) => ps.flat()), out = [];
   for (const [r, ps] of all) for (const P of ps) {
     const s = P.reduce((a, p, i) => { const q = P[(i + 1) % P.length]; return a + p[0] * q[1] - q[0] * p[1]; }, 0) > 0 ? 1 : -1;

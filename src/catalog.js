@@ -98,6 +98,14 @@ import { smile067Text } from './houses/smile067.js';
 import { smile068Text } from './houses/smile068.js';
 import { smile069Text } from './houses/smile069.js';
 import { smile070Text } from './houses/smile070.js';
+import { smile071Text } from './houses/smile071.js';
+import { smile072Text } from './houses/smile072.js';
+import { smile073Text } from './houses/smile073.js';
+import { smile074Text } from './houses/smile074.js';
+import { smile075Text } from './houses/smile075.js';
+import { smile076Text } from './houses/smile076.js';
+import { smile077Text } from './houses/smile077.js';
+import { smile078Text } from './houses/smile078.js';
 import { diy01Text } from './houses/diy01.js';
 import { diy02Text } from './houses/diy02.js';
 import { diy03Text } from './houses/diy03.js';
@@ -213,6 +221,14 @@ export function registerBuiltins() {
     ['smile068', smile068Text, 'ตึกแถวอนุรักษ์ ภาคใต้ (2 ชั้นมีชั้นลอย 4 คูหา)'],
     ['smile069', smile069Text, 'ตึกแถวอนุรักษ์ ภาคเหนือ (2 ชั้นมีชั้นลอย 4 คูหา)'],
     ['smile070', smile070Text, 'ตึกแถวอนุรักษ์ ภาคอีสาน (2 ชั้นมีชั้นลอย 4 คูหา)'],
+    ['smile071', smile071Text, 'บ้านพวงแก้ว (ชั้นเดียว 2 ห้องนอน 2 ห้องน้ำ)'],
+    ['smile072', smile072Text, 'บ้านแววมยุรา (ชั้นเดียว 2 ห้องนอน 1 ห้องน้ำ)'],
+    ['smile073', smile073Text, 'บ้านการะเกด (ชั้นเดียว 2 ห้องนอน 1 ห้องน้ำ ที่จอดรถ)'],
+    ['smile074', smile074Text, 'บ้านรสสุคนธ์ (ชั้นเดียว 2 ห้องนอน 1 ห้องน้ำ)'],
+    ['smile075', smile075Text, 'บ้านนนทรี (ชั้นเดียว 2 ห้องนอน 1 ห้องน้ำ)'],
+    ['smile076', smile076Text, 'บ้านราชพฤกษ์ (ชั้นเดียว 3 ห้องนอน 2 ห้องน้ำ)'],
+    ['smile077', smile077Text, 'บ้านพุดซ้อน (ชั้นเดียว 3 ห้องนอน 2 ห้องน้ำ ที่จอดรถ)'],
+    ['smile078', smile078Text, 'บ้านอรพินท์ (ชั้นเดียวยกพื้น 1 ห้องนอน 1 ห้องน้ำ)'],
   ]) { const h = parseHouse(text, id).def; HOUSES[id] = { ...h, name: h.name, label }; }
   // กลุ่ม ออกแบบเอง: แบบที่ออกแบบเองด้วย skill house-plan-3d
   for (const [id, text, label] of [
