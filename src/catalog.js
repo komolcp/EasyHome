@@ -128,6 +128,8 @@ import { smile097Text } from './houses/smile097.js';
 import { smile098Text } from './houses/smile098.js';
 import { smile099Text } from './houses/smile099.js';
 import { smile100Text } from './houses/smile100.js';
+import { qd2Text } from './houses/qd2.js';
+import { eq8Text } from './houses/eq8.js';
 import { eq5Text } from './houses/eq5.js';
 import { eq4Text } from './houses/eq4.js';
 import { eq1Text } from './houses/eq1.js';
@@ -293,6 +295,8 @@ export function registerBuiltins() {
     ['smile098', smile098Text, 'บ้านกัลปพฤกษ์ (บ้าน 3 ชั้น 5 ห้องนอน 3 ห้องน้ำ ห้องพระ ระเบียงดาดฟ้า ที่จอดรถ หลังคาปั้นหยา)'],
     ['smile099', smile099Text, 'บ้านทองกวาว (บ้าน 3 ชั้น 4 ห้องนอน 3 ห้องน้ำ ห้องพระ ห้องนั่งเล่น ระเบียง 6 จุด ที่จอดรถ หลังคาปั้นหยา)'],
     ['smile100', smile100Text, 'บ้านบานบุรี (บ้านแถวหน้าแคบ 3 ชั้น 3 ห้องนอน 3 ห้องน้ำ ห้องนั่งเล่น ระเบียง 2 จุด แผงระแนงไม้บังแดด หลังคาเพิงหมาแหงน)'],
+    ['qd2', qd2Text, 'บ้านต้านภัยพิบัติแผ่นดินไหว 2 (2 ชั้น 3 ห้องนอน 2 ห้องน้ำ ระเบียง ที่จอดรถ พื้นที่ 158 ตร.ม.)'],
+    ['eq8', eq8Text, 'บ้านครอบครัวไทยร่วมสมัย 8 (ต้านทานแผ่นดินไหว)'],
     ['eq5', eq5Text, 'บ้านครอบครัวไทยร่วมสมัย 5 (ต้านทานแผ่นดินไหว)'],
     ['eq4', eq4Text, 'บ้านครอบครัวไทยร่วมสมัย 4 (ต้านทานแผ่นดินไหว)'],
     ['eq1', eq1Text, 'บ้านครอบครัวไทยร่วมสมัย 1 (ต้านทานแผ่นดินไหว)'],
