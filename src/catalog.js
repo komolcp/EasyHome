@@ -128,6 +128,10 @@ import { smile097Text } from './houses/smile097.js';
 import { smile098Text } from './houses/smile098.js';
 import { smile099Text } from './houses/smile099.js';
 import { smile100Text } from './houses/smile100.js';
+import { eco3Text } from './houses/eco3.js';
+import { eco2Text } from './houses/eco2.js';
+import { relief3bText } from './houses/relief3b.js';
+import { relief3Text } from './houses/relief3.js';
 import { relief2Text } from './houses/relief2.js';
 import { relief1Text } from './houses/relief1.js';
 import { reliefCText } from './houses/reliefC.js';
@@ -281,6 +285,10 @@ export function registerBuiltins() {
     ['smile098', smile098Text, 'บ้านกัลปพฤกษ์ (บ้าน 3 ชั้น 5 ห้องนอน 3 ห้องน้ำ ห้องพระ ระเบียงดาดฟ้า ที่จอดรถ หลังคาปั้นหยา)'],
     ['smile099', smile099Text, 'บ้านทองกวาว (บ้าน 3 ชั้น 4 ห้องนอน 3 ห้องน้ำ ห้องพระ ห้องนั่งเล่น ระเบียง 6 จุด ที่จอดรถ หลังคาปั้นหยา)'],
     ['smile100', smile100Text, 'บ้านบานบุรี (บ้านแถวหน้าแคบ 3 ชั้น 3 ห้องนอน 3 ห้องน้ำ ห้องนั่งเล่น ระเบียง 2 จุด แผงระแนงไม้บังแดด หลังคาเพิงหมาแหงน)'],
+    ['eco3', eco3Text, 'บ้านพักอาศัยแบบประหยัด 3 (บ้าน 2 ชั้น 2 ห้องนอน 1 ห้องน้ำ ห้องรับแขก ครัว ห้องเก็บของ หลังคาจั่ว)'],
+    ['eco2', eco2Text, 'บ้านพักอาศัยแบบประหยัด 2 (บ้านยกพื้นสูง 1.50 ม. 1 ห้องนอน 1 ห้องน้ำ ห้องรับแขก ครัว ลานซักล้าง หลังคาจั่วมีกันสาดข้าง)'],
+    ['relief3b', relief3bText, 'บ้านไทยช่วยไทย บ้านผู้ประสบภัย 3 อาคารสุขา (อาคารสุขารวม ส้วม 6 ห้อง อาบน้ำ 6 ห้อง ใช้คู่กับอาคารที่พัก 10 ห้อง)'],
+    ['relief3', relief3Text, 'บ้านไทยช่วยไทย บ้านผู้ประสบภัย 3 (อาคารที่พักรวมยกพื้นโครงเหล็ก 10 ห้องนอน)'],
     ['relief2', relief2Text, 'บ้านไทยช่วยไทย บ้านผู้ประสบภัย 2 (บ้านใต้ถุนสูง เสาคาน ค.ส.ล. ห้องครัวและห้องน้ำชั้นล่าง 1 ห้องนอนและพื้นที่เอนกประสงค์ชั้นบน)'],
     ['relief1', relief1Text, 'บ้านไทยช่วยไทย บ้านผู้ประสบภัย 1 (บ้านไม้ยกพื้น 1 ห้องนอน 1 ห้องน้ำ ชานเอนกประสงค์ หลังคาจั่วต่อเพิง)'],
     ['reliefC', reliefCText, 'บ้านผู้ประสบภัย type C (บ้านไม้ยกพื้นใต้ถุนโล่ง 2 ห้องนอน 1 ห้องน้ำ ชานเอนกประสงค์ หลังคาจั่วต่อเพิง)'],
