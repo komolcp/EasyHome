@@ -106,6 +106,11 @@ import { smile075Text } from './houses/smile075.js';
 import { smile076Text } from './houses/smile076.js';
 import { smile077Text } from './houses/smile077.js';
 import { smile078Text } from './houses/smile078.js';
+import { smile079Text } from './houses/smile079.js';
+import { smile080Text } from './houses/smile080.js';
+import { smile081Text } from './houses/smile081.js';
+import { smile082Text } from './houses/smile082.js';
+import { smile083Text } from './houses/smile083.js';
 import { diy01Text } from './houses/diy01.js';
 import { diy02Text } from './houses/diy02.js';
 import { diy03Text } from './houses/diy03.js';
@@ -229,6 +234,11 @@ export function registerBuiltins() {
     ['smile076', smile076Text, 'บ้านราชพฤกษ์ (ชั้นเดียว 3 ห้องนอน 2 ห้องน้ำ)'],
     ['smile077', smile077Text, 'บ้านพุดซ้อน (ชั้นเดียว 3 ห้องนอน 2 ห้องน้ำ ที่จอดรถ)'],
     ['smile078', smile078Text, 'บ้านอรพินท์ (ชั้นเดียวยกพื้น 1 ห้องนอน 1 ห้องน้ำ)'],
+    ['smile079', smile079Text, 'บ้านลินจง (2 ชั้น 3 ห้องนอน 2 ห้องน้ำ ที่จอดรถ)'],
+    ['smile080', smile080Text, 'บ้านพุดตาน (2 ชั้น 2 ห้องนอน 2 ห้องน้ำ)'],
+    ['smile081', smile081Text, 'บ้านตันหยง (2 ชั้น 2 ห้องนอน 2 ห้องน้ำ ที่จอดรถ)'],
+    ['smile082', smile082Text, 'บ้านชงโค (2 ชั้น 2 ห้องนอน 2 ห้องน้ำ)'],
+    ['smile083', smile083Text, 'บ้านโกสุม (2 ชั้น 3 ห้องนอน 2 ห้องน้ำ ที่จอดรถ)'],
   ]) { const h = parseHouse(text, id).def; HOUSES[id] = { ...h, name: h.name, label }; }
   // กลุ่ม ออกแบบเอง: แบบที่ออกแบบเองด้วย skill house-plan-3d
   for (const [id, text, label] of [
