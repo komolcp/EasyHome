@@ -113,6 +113,11 @@ import { smile082Text } from './houses/smile082.js';
 import { smile083Text } from './houses/smile083.js';
 import { smile084Text } from './houses/smile084.js';
 import { smile085Text } from './houses/smile085.js';
+import { smile086Text } from './houses/smile086.js';
+import { smile087Text } from './houses/smile087.js';
+import { smile088Text } from './houses/smile088.js';
+import { smile089Text } from './houses/smile089.js';
+import { smile090Text } from './houses/smile090.js';
 import { diy01Text } from './houses/diy01.js';
 import { diy02Text } from './houses/diy02.js';
 import { diy03Text } from './houses/diy03.js';
@@ -243,6 +248,11 @@ export function registerBuiltins() {
     ['smile083', smile083Text, 'บ้านโกสุม (2 ชั้น 3 ห้องนอน 2 ห้องน้ำ ที่จอดรถ)'],
     ['smile084', smile084Text, 'บ้านมณฑา (2 ชั้น 3 ห้องนอน 2 ห้องน้ำ ที่จอดรถ)'],
     ['smile085', smile085Text, 'บ้านเพชรมณี (บ้านประหยัดพลังงาน ชั้นเดียว 1 ห้องนอน 1 ห้องน้ำ มีสวนในบ้าน)'],
+    ['smile086', smile086Text, 'บ้านเพชรไพลิน (บ้านประหยัดพลังงาน 2 ชั้น 2 ห้องนอน 2 ห้องน้ำ)'],
+    ['smile087', smile087Text, 'บ้านเพชรชมพู (บ้านประหยัดพลังงาน 2 ชั้น 3 ห้องนอน 2 ห้องน้ำ)'],
+    ['smile088', smile088Text, 'บ้านเพชรรัตน์ (บ้านประหยัดพลังงาน ชั้นเดียว 32 ตร.ม. 1 ห้องนอน 1 ห้องน้ำ)'],
+    ['smile089', smile089Text, 'บ้านเพชรพวงทอง (บ้านประหยัดพลังงาน 2 ชั้น 100 ตร.ม. 3 ห้องนอน 2 ห้องน้ำ)'],
+    ['smile090', smile090Text, 'บ้านจันทร์ผา (บ้านชั้นเดียว 8x8 ม. 3 ห้องนอน 2 ห้องน้ำ หลังคาปั้นหยา)'],
   ]) { const h = parseHouse(text, id).def; HOUSES[id] = { ...h, name: h.name, label }; }
   // กลุ่ม ออกแบบเอง: แบบที่ออกแบบเองด้วย skill house-plan-3d
   for (const [id, text, label] of [
