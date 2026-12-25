@@ -133,9 +133,9 @@ import { relief1Text } from './houses/relief1.js';
 import { reliefCText } from './houses/reliefC.js';
 import { reliefBText } from './houses/reliefB.js';
 import { reliefAText } from './houses/reliefA.js';
-import { unity3Text } from './houses/unity3.js';
-import { unity2Text } from './houses/unity2.js';
-import { unity1Text } from './houses/unity1.js';
+import { namjai3Text } from './houses/namjai3.js';
+import { namjai2Text } from './houses/namjai2.js';
+import { namjai1Text } from './houses/namjai1.js';
 import { diy01Text } from './houses/diy01.js';
 import { diy02Text } from './houses/diy02.js';
 import { diy03Text } from './houses/diy03.js';
@@ -286,9 +286,9 @@ export function registerBuiltins() {
     ['reliefC', reliefCText, 'บ้านผู้ประสบภัย type C (บ้านไม้ยกพื้นใต้ถุนโล่ง 2 ห้องนอน 1 ห้องน้ำ ชานเอนกประสงค์ หลังคาจั่วต่อเพิง)'],
     ['reliefB', reliefBText, 'บ้านผู้ประสบภัย type B (บ้านไม้ชั้นเดียวพื้นติดดิน 2 ห้องนอน 1 ห้องน้ำ หลังคาจั่ว)'],
     ['reliefA', reliefAText, 'บ้านผู้ประสบภัย type A (บ้านไม้ยกพื้นใต้ถุนโล่ง 2 ห้องนอน 1 ห้องน้ำ เสาสำเร็จรูป หลังคาจั่ว)'],
-    ['unity3', unity3Text, 'บ้านรวมน้ำใจไทย สำหรับผู้ประสบภัย 3 (บ้านไม้ยกพื้นชั้นเดียว 1 ห้องนอน 1 ห้องน้ำ โถงโล่ง หลังคาปั้นหยามีจั่วเล็ก)'],
-    ['unity2', unity2Text, 'บ้านรวมน้ำใจไทย สำหรับผู้ประสบภัย 2 (บ้านไม้ยกพื้นชั้นเดียว ห้องอเนกประสงค์ 1 ห้อง ห้องน้ำแยกภายนอก หลังคาจั่ว)'],
-    ['unity1', unity1Text, 'บ้านรวมน้ำใจไทย สำหรับผู้ประสบภัย 1 (บ้านไม้ยกพื้นชั้นเดียว 1 ห้องนอน ห้องน้ำแยกภายนอก หลังคาปั้นหยา)'],
+    ['namjai3', namjai3Text, 'บ้านรวมน้ำใจไทย สำหรับผู้ประสบภัย 3 (บ้านไม้ยกพื้นชั้นเดียว 1 ห้องนอน 1 ห้องน้ำ โถงโล่ง หลังคาปั้นหยามีจั่วเล็ก)'],
+    ['namjai2', namjai2Text, 'บ้านรวมน้ำใจไทย สำหรับผู้ประสบภัย 2 (บ้านไม้ยกพื้นชั้นเดียว ห้องอเนกประสงค์ 1 ห้อง ห้องน้ำแยกภายนอก หลังคาจั่ว)'],
+    ['namjai1', namjai1Text, 'บ้านรวมน้ำใจไทย สำหรับผู้ประสบภัย 1 (บ้านไม้ยกพื้นชั้นเดียว 1 ห้องนอน ห้องน้ำแยกภายนอก หลังคาปั้นหยา)'],
   ]) { const h = parseHouse(text, id).def; HOUSES[id] = { ...h, name: h.name, label }; }
   // กลุ่ม ออกแบบเอง: แบบที่ออกแบบเองด้วย skill house-plan-3d
   for (const [id, text, label] of [
