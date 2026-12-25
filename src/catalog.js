@@ -89,6 +89,10 @@ import { smile050Text } from './houses/smile050.js';
 import { smile051Text } from './houses/smile051.js';
 import { smile052Text } from './houses/smile052.js';
 import { smile053Text } from './houses/smile053.js';
+import { smile062Text } from './houses/smile062.js';
+import { smile063Text } from './houses/smile063.js';
+import { smile064Text } from './houses/smile064.js';
+import { smile065Text } from './houses/smile065.js';
 import { diy01Text } from './houses/diy01.js';
 import { diy02Text } from './houses/diy02.js';
 import { diy03Text } from './houses/diy03.js';
@@ -195,6 +199,10 @@ export function registerBuiltins() {
     ['smile051', smile051Text, 'บ้านช้อนทอง (2 ชั้น 3 ห้องนอน 3 ห้องน้ำ ที่จอดรถ)'],
     ['smile052', smile052Text, 'บ้านพรประภา (2 ชั้น 3 ห้องนอน 5 ห้องน้ำ ห้องคนใช้ ที่จอดรถ)'],
     ['smile053', smile053Text, 'บ้านร่วมสมัย (2 ชั้น 3 ห้องนอน 3 ห้องน้ำ ที่จอดรถ 2 คัน)'],
+    ['smile062', smile062Text, 'บ้านไทยอนุรักษ์ไทย ภาคเหนือ (2 ชั้น 3 ห้องนอน 3 ห้องน้ำ ใต้ถุนจอดรถ)'],
+    ['smile063', smile063Text, 'บ้านไทยอนุรักษ์ไทย ภาคกลาง (2 ชั้น 2 ห้องนอน 2 ห้องน้ำ ใต้ถุนจอดรถ)'],
+    ['smile064', smile064Text, 'บ้านไทยอนุรักษ์ไทย ภาคอีสาน (2 ชั้น 2 ห้องนอน 2 ห้องน้ำ ใต้ถุนเอนกประสงค์)'],
+    ['smile065', smile065Text, 'บ้านไทยอนุรักษ์ไทย ภาคใต้ (2 ชั้น 2 ห้องนอน 1 ห้องน้ำ จอดรถ 2 คัน)'],
   ]) { const h = parseHouse(text, id).def; HOUSES[id] = { ...h, name: h.name, label }; }
   // กลุ่ม ออกแบบเอง: แบบที่ออกแบบเองด้วย skill house-plan-3d
   for (const [id, text, label] of [
