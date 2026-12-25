@@ -118,6 +118,11 @@ import { smile087Text } from './houses/smile087.js';
 import { smile088Text } from './houses/smile088.js';
 import { smile089Text } from './houses/smile089.js';
 import { smile090Text } from './houses/smile090.js';
+import { smile091Text } from './houses/smile091.js';
+import { smile092Text } from './houses/smile092.js';
+import { smile093Text } from './houses/smile093.js';
+import { smile094Text } from './houses/smile094.js';
+import { smile095Text } from './houses/smile095.js';
 import { diy01Text } from './houses/diy01.js';
 import { diy02Text } from './houses/diy02.js';
 import { diy03Text } from './houses/diy03.js';
@@ -253,6 +258,11 @@ export function registerBuiltins() {
     ['smile088', smile088Text, 'บ้านเพชรรัตน์ (บ้านประหยัดพลังงาน ชั้นเดียว 32 ตร.ม. 1 ห้องนอน 1 ห้องน้ำ)'],
     ['smile089', smile089Text, 'บ้านเพชรพวงทอง (บ้านประหยัดพลังงาน 2 ชั้น 100 ตร.ม. 3 ห้องนอน 2 ห้องน้ำ)'],
     ['smile090', smile090Text, 'บ้านจันทร์ผา (บ้านชั้นเดียว 8x8 ม. 3 ห้องนอน 2 ห้องน้ำ หลังคาปั้นหยา)'],
+    ['smile091', smile091Text, 'บ้านถุงเงินถุงทอง (บ้านชั้นเดียว 30.75 ตร.ม. 1 ห้องนอน 1 ห้องน้ำ หลังคาเพิงหมาแหงน)'],
+    ['smile092', smile092Text, 'บ้านทรงบาดาล (บ้านชั้นเดียว 6x10 ม. 2 ห้องนอน 1 ห้องน้ำ ที่จอดรถ 1 คัน)'],
+    ['smile093', smile093Text, 'บ้านทองหลาง (บ้าน 2 ชั้น 3 ห้องนอน 2 ห้องน้ำ ที่จอดรถ 1 คัน)'],
+    ['smile094', smile094Text, 'บ้านธรรมรักษา (บ้าน 2 ชั้น 3 ห้องนอน 3 ห้องน้ำ ที่จอดรถ 1 คัน)'],
+    ['smile095', smile095Text, 'บ้านเงินไหลมา (บ้าน 2 ชั้น 4 ห้องนอน 3 ห้องน้ำ ห้องทำงาน ห้องพระ ที่จอดรถ 1 คัน)'],
   ]) { const h = parseHouse(text, id).def; HOUSES[id] = { ...h, name: h.name, label }; }
   // กลุ่ม ออกแบบเอง: แบบที่ออกแบบเองด้วย skill house-plan-3d
   for (const [id, text, label] of [
