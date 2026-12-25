@@ -128,6 +128,14 @@ import { smile097Text } from './houses/smile097.js';
 import { smile098Text } from './houses/smile098.js';
 import { smile099Text } from './houses/smile099.js';
 import { smile100Text } from './houses/smile100.js';
+import { relief2Text } from './houses/relief2.js';
+import { relief1Text } from './houses/relief1.js';
+import { reliefCText } from './houses/reliefC.js';
+import { reliefBText } from './houses/reliefB.js';
+import { reliefAText } from './houses/reliefA.js';
+import { unity3Text } from './houses/unity3.js';
+import { unity2Text } from './houses/unity2.js';
+import { unity1Text } from './houses/unity1.js';
 import { diy01Text } from './houses/diy01.js';
 import { diy02Text } from './houses/diy02.js';
 import { diy03Text } from './houses/diy03.js';
@@ -273,6 +281,14 @@ export function registerBuiltins() {
     ['smile098', smile098Text, 'บ้านกัลปพฤกษ์ (บ้าน 3 ชั้น 5 ห้องนอน 3 ห้องน้ำ ห้องพระ ระเบียงดาดฟ้า ที่จอดรถ หลังคาปั้นหยา)'],
     ['smile099', smile099Text, 'บ้านทองกวาว (บ้าน 3 ชั้น 4 ห้องนอน 3 ห้องน้ำ ห้องพระ ห้องนั่งเล่น ระเบียง 6 จุด ที่จอดรถ หลังคาปั้นหยา)'],
     ['smile100', smile100Text, 'บ้านบานบุรี (บ้านแถวหน้าแคบ 3 ชั้น 3 ห้องนอน 3 ห้องน้ำ ห้องนั่งเล่น ระเบียง 2 จุด แผงระแนงไม้บังแดด หลังคาเพิงหมาแหงน)'],
+    ['relief2', relief2Text, 'บ้านไทยช่วยไทย บ้านผู้ประสบภัย 2 (บ้านใต้ถุนสูง เสาคาน ค.ส.ล. ห้องครัวและห้องน้ำชั้นล่าง 1 ห้องนอนและพื้นที่เอนกประสงค์ชั้นบน)'],
+    ['relief1', relief1Text, 'บ้านไทยช่วยไทย บ้านผู้ประสบภัย 1 (บ้านไม้ยกพื้น 1 ห้องนอน 1 ห้องน้ำ ชานเอนกประสงค์ หลังคาจั่วต่อเพิง)'],
+    ['reliefC', reliefCText, 'บ้านผู้ประสบภัย type C (บ้านไม้ยกพื้นใต้ถุนโล่ง 2 ห้องนอน 1 ห้องน้ำ ชานเอนกประสงค์ หลังคาจั่วต่อเพิง)'],
+    ['reliefB', reliefBText, 'บ้านผู้ประสบภัย type B (บ้านไม้ชั้นเดียวพื้นติดดิน 2 ห้องนอน 1 ห้องน้ำ หลังคาจั่ว)'],
+    ['reliefA', reliefAText, 'บ้านผู้ประสบภัย type A (บ้านไม้ยกพื้นใต้ถุนโล่ง 2 ห้องนอน 1 ห้องน้ำ เสาสำเร็จรูป หลังคาจั่ว)'],
+    ['unity3', unity3Text, 'บ้านรวมน้ำใจไทย สำหรับผู้ประสบภัย 3 (บ้านไม้ยกพื้นชั้นเดียว 1 ห้องนอน 1 ห้องน้ำ โถงโล่ง หลังคาปั้นหยามีจั่วเล็ก)'],
+    ['unity2', unity2Text, 'บ้านรวมน้ำใจไทย สำหรับผู้ประสบภัย 2 (บ้านไม้ยกพื้นชั้นเดียว ห้องอเนกประสงค์ 1 ห้อง ห้องน้ำแยกภายนอก หลังคาจั่ว)'],
+    ['unity1', unity1Text, 'บ้านรวมน้ำใจไทย สำหรับผู้ประสบภัย 1 (บ้านไม้ยกพื้นชั้นเดียว 1 ห้องนอน ห้องน้ำแยกภายนอก หลังคาปั้นหยา)'],
   ]) { const h = parseHouse(text, id).def; HOUSES[id] = { ...h, name: h.name, label }; }
   // กลุ่ม ออกแบบเอง: แบบที่ออกแบบเองด้วย skill house-plan-3d
   for (const [id, text, label] of [
