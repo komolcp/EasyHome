@@ -93,6 +93,11 @@ import { smile062Text } from './houses/smile062.js';
 import { smile063Text } from './houses/smile063.js';
 import { smile064Text } from './houses/smile064.js';
 import { smile065Text } from './houses/smile065.js';
+import { smile066Text } from './houses/smile066.js';
+import { smile067Text } from './houses/smile067.js';
+import { smile068Text } from './houses/smile068.js';
+import { smile069Text } from './houses/smile069.js';
+import { smile070Text } from './houses/smile070.js';
 import { diy01Text } from './houses/diy01.js';
 import { diy02Text } from './houses/diy02.js';
 import { diy03Text } from './houses/diy03.js';
@@ -203,6 +208,11 @@ export function registerBuiltins() {
     ['smile063', smile063Text, 'บ้านไทยอนุรักษ์ไทย ภาคกลาง (2 ชั้น 2 ห้องนอน 2 ห้องน้ำ ใต้ถุนจอดรถ)'],
     ['smile064', smile064Text, 'บ้านไทยอนุรักษ์ไทย ภาคอีสาน (2 ชั้น 2 ห้องนอน 2 ห้องน้ำ ใต้ถุนเอนกประสงค์)'],
     ['smile065', smile065Text, 'บ้านไทยอนุรักษ์ไทย ภาคใต้ (2 ชั้น 2 ห้องนอน 1 ห้องน้ำ จอดรถ 2 คัน)'],
+    ['smile066', smile066Text, 'บ้านพักอาศัยแบบประหยัด 1 (ชั้นเดียว 1 ห้องนอน 1 ห้องน้ำ)'],
+    ['smile067', smile067Text, 'ตึกแถวอนุรักษ์ ภาคกลาง (2 ชั้นมีชั้นลอย 4 คูหา)'],
+    ['smile068', smile068Text, 'ตึกแถวอนุรักษ์ ภาคใต้ (2 ชั้นมีชั้นลอย 4 คูหา)'],
+    ['smile069', smile069Text, 'ตึกแถวอนุรักษ์ ภาคเหนือ (2 ชั้นมีชั้นลอย 4 คูหา)'],
+    ['smile070', smile070Text, 'ตึกแถวอนุรักษ์ ภาคอีสาน (2 ชั้นมีชั้นลอย 4 คูหา)'],
   ]) { const h = parseHouse(text, id).def; HOUSES[id] = { ...h, name: h.name, label }; }
   // กลุ่ม ออกแบบเอง: แบบที่ออกแบบเองด้วย skill house-plan-3d
   for (const [id, text, label] of [
