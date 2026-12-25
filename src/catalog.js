@@ -111,6 +111,8 @@ import { smile080Text } from './houses/smile080.js';
 import { smile081Text } from './houses/smile081.js';
 import { smile082Text } from './houses/smile082.js';
 import { smile083Text } from './houses/smile083.js';
+import { smile084Text } from './houses/smile084.js';
+import { smile085Text } from './houses/smile085.js';
 import { diy01Text } from './houses/diy01.js';
 import { diy02Text } from './houses/diy02.js';
 import { diy03Text } from './houses/diy03.js';
@@ -239,6 +241,8 @@ export function registerBuiltins() {
     ['smile081', smile081Text, 'บ้านตันหยง (2 ชั้น 2 ห้องนอน 2 ห้องน้ำ ที่จอดรถ)'],
     ['smile082', smile082Text, 'บ้านชงโค (2 ชั้น 2 ห้องนอน 2 ห้องน้ำ)'],
     ['smile083', smile083Text, 'บ้านโกสุม (2 ชั้น 3 ห้องนอน 2 ห้องน้ำ ที่จอดรถ)'],
+    ['smile084', smile084Text, 'บ้านมณฑา (2 ชั้น 3 ห้องนอน 2 ห้องน้ำ ที่จอดรถ)'],
+    ['smile085', smile085Text, 'บ้านเพชรมณี (บ้านประหยัดพลังงาน ชั้นเดียว 1 ห้องนอน 1 ห้องน้ำ มีสวนในบ้าน)'],
   ]) { const h = parseHouse(text, id).def; HOUSES[id] = { ...h, name: h.name, label }; }
   // กลุ่ม ออกแบบเอง: แบบที่ออกแบบเองด้วย skill house-plan-3d
   for (const [id, text, label] of [
