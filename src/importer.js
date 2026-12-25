@@ -246,6 +246,7 @@ export function parseHouse(text, id = 'custom') {
     B.b = { x0: q.x0 - ov.x0, x1: q.x1 + ov.x1, y0: q.y0 - ov.y0, y1: q.y1 + ov.y1 };
     const t = Math.tan((B.pitch * Math.PI) / 180); B.low = B.eaveH - B.o1 * t;
   }
+  const planes = { ...m, roofs: blocks.flatMap((B) => B.p) };
   for (const B of blocks) {
     const other = blocks.filter((t) => t !== B && Math.abs(t.eaveH - B.eaveH) < 1.5 /* กันสาดชั้นล่างกับหลังคาชั้นบนไม่ต่อกัน */ && B.b.x0 < t.b.x1 - 0.01 && B.b.x1 > t.b.x0 + 0.01 && B.b.y0 < t.b.y1 - 0.01 && B.b.y1 > t.b.y0 + 0.01);
     for (const P of B.p) {
@@ -260,8 +261,9 @@ export function parseHouse(text, id = 'custom') {
         const win = [];
         for (const x of T.p) { alt.push([...inside, ...win, [x.id, P.id, e]]); win.push([P.id, x.id, -e]); } // ผืนของชุดอื่นต่ำกว่า = ชุดนี้อยู่บน
         pcs = pcs.flatMap((a) => alt.map((b) => [...a, ...b]));
+        if (pcs.length > 64) pcs = pcs.filter((q) => roofPolys(planes, { ...P, pieces: [q] }).length); // หลังคาซ้อนกันหลายชุด: ตัดรูปย่อยที่ว่างทิ้งทันที ไม่ให้จำนวนคูณกันจนหน่วยความจำหมด
       }
-      if (pcs.length > 1 || pcs[0].length) P.pieces = pcs;
+      if (pcs.length !== 1 || pcs[0].length) P.pieces = pcs;
       if (other.length) P.split = true; // ผืนเดียวแบ่งเป็นหลายรูปย่อย: วาดเฉพาะขอบจริง
       m.roofs.push(P);
     }
