@@ -123,6 +123,11 @@ import { smile092Text } from './houses/smile092.js';
 import { smile093Text } from './houses/smile093.js';
 import { smile094Text } from './houses/smile094.js';
 import { smile095Text } from './houses/smile095.js';
+import { smile096Text } from './houses/smile096.js';
+import { smile097Text } from './houses/smile097.js';
+import { smile098Text } from './houses/smile098.js';
+import { smile099Text } from './houses/smile099.js';
+import { smile100Text } from './houses/smile100.js';
 import { diy01Text } from './houses/diy01.js';
 import { diy02Text } from './houses/diy02.js';
 import { diy03Text } from './houses/diy03.js';
@@ -263,6 +268,11 @@ export function registerBuiltins() {
     ['smile093', smile093Text, 'บ้านทองหลาง (บ้าน 2 ชั้น 3 ห้องนอน 2 ห้องน้ำ ที่จอดรถ 1 คัน)'],
     ['smile094', smile094Text, 'บ้านธรรมรักษา (บ้าน 2 ชั้น 3 ห้องนอน 3 ห้องน้ำ ที่จอดรถ 1 คัน)'],
     ['smile095', smile095Text, 'บ้านเงินไหลมา (บ้าน 2 ชั้น 4 ห้องนอน 3 ห้องน้ำ ห้องทำงาน ห้องพระ ที่จอดรถ 1 คัน)'],
+    ['smile096', smile096Text, 'บ้านพู่ระพง (บ้าน 2 ชั้น 3 ห้องนอน 2 ห้องน้ำ ที่จอดรถ 1 คัน หลังคาปั้นหยา)'],
+    ['smile097', smile097Text, 'บ้านอินทนิล (บ้าน 2 ชั้น 3 ห้องนอน 2 ห้องน้ำ ที่จอดรถ 1 คัน หลังคาจั่ว)'],
+    ['smile098', smile098Text, 'บ้านกัลปพฤกษ์ (บ้าน 3 ชั้น 5 ห้องนอน 3 ห้องน้ำ ห้องพระ ระเบียงดาดฟ้า ที่จอดรถ หลังคาปั้นหยา)'],
+    ['smile099', smile099Text, 'บ้านทองกวาว (บ้าน 3 ชั้น 4 ห้องนอน 3 ห้องน้ำ ห้องพระ ห้องนั่งเล่น ระเบียง 6 จุด ที่จอดรถ หลังคาปั้นหยา)'],
+    ['smile100', smile100Text, 'บ้านบานบุรี (บ้านแถวหน้าแคบ 3 ชั้น 3 ห้องนอน 3 ห้องน้ำ ห้องนั่งเล่น ระเบียง 2 จุด แผงระแนงไม้บังแดด หลังคาเพิงหมาแหงน)'],
   ]) { const h = parseHouse(text, id).def; HOUSES[id] = { ...h, name: h.name, label }; }
   // กลุ่ม ออกแบบเอง: แบบที่ออกแบบเองด้วย skill house-plan-3d
   for (const [id, text, label] of [
