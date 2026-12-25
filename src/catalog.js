@@ -128,6 +128,10 @@ import { smile097Text } from './houses/smile097.js';
 import { smile098Text } from './houses/smile098.js';
 import { smile099Text } from './houses/smile099.js';
 import { smile100Text } from './houses/smile100.js';
+import { eq5Text } from './houses/eq5.js';
+import { eq4Text } from './houses/eq4.js';
+import { eq1Text } from './houses/eq1.js';
+import { qd1Text } from './houses/qd1.js';
 import { care2qText } from './houses/care2q.js';
 import { care1qText } from './houses/care1q.js';
 import { care2Text } from './houses/care2.js';
@@ -289,6 +293,10 @@ export function registerBuiltins() {
     ['smile098', smile098Text, 'บ้านกัลปพฤกษ์ (บ้าน 3 ชั้น 5 ห้องนอน 3 ห้องน้ำ ห้องพระ ระเบียงดาดฟ้า ที่จอดรถ หลังคาปั้นหยา)'],
     ['smile099', smile099Text, 'บ้านทองกวาว (บ้าน 3 ชั้น 4 ห้องนอน 3 ห้องน้ำ ห้องพระ ห้องนั่งเล่น ระเบียง 6 จุด ที่จอดรถ หลังคาปั้นหยา)'],
     ['smile100', smile100Text, 'บ้านบานบุรี (บ้านแถวหน้าแคบ 3 ชั้น 3 ห้องนอน 3 ห้องน้ำ ห้องนั่งเล่น ระเบียง 2 จุด แผงระแนงไม้บังแดด หลังคาเพิงหมาแหงน)'],
+    ['eq5', eq5Text, 'บ้านครอบครัวไทยร่วมสมัย 5 (ต้านทานแผ่นดินไหว)'],
+    ['eq4', eq4Text, 'บ้านครอบครัวไทยร่วมสมัย 4 (ต้านทานแผ่นดินไหว)'],
+    ['eq1', eq1Text, 'บ้านครอบครัวไทยร่วมสมัย 1 (ต้านทานแผ่นดินไหว)'],
+    ['qd1', qd1Text, 'บ้านต้านภัยพิบัติแผ่นดินไหว 1 (ชั้นเดียว 3 ห้องนอน 2 ห้องน้ำ เฉลียง ที่จอดรถ พื้นที่ 120 ตร.ม.)'],
     ['care2q', care2qText, 'บ้านห่วงใยไทยประชาสุขใจ 2 (ต้านทานแผ่นดินไหว)'],
     ['care1q', care1qText, 'บ้านห่วงใยไทยประชาสุขใจ 1 (ต้านทานแผ่นดินไหว)'],
     ['care2', care2Text, 'บ้านห่วงใยไทยประชาสุขใจ 2 (บ้านชั้นเดียวสำหรับผู้ใช้รถเข็นและผู้สูงอายุ 2 ห้องนอน 2 ห้องน้ำ ทางลาด 2 ทาง โรงจอดรถ หลังคาปั้นหยา)'],
