@@ -344,7 +344,7 @@ function ventFig(o) { // ช่องบล็อกระบายอากา�
   return svg(primsToSVG(p), { x0: -0.65, x1: w + 0.35, y0: -0.06, y1: Math.max(2.5, y + h + k + 0.35) }, 50);
 }
 const opScale = (o) => (o.shape || o.kind === 'vent' || o.sill + o.h < 3.3 ? 50 : 100); // ช่องสูงมาก: ย่อเป็น 1:100 ให้เห็นครบทั้งช่อง
-function openingFig(o) {
+function openingFig(o, hood = true) {
   const p = [], w = o.w, h = o.h, f = 0.05, y = o.sill, fix = o.fix || 0, fx = o.fixTop || 0;
   if (o.kind === 'vent') return ventFig(o);
   if (o.shape) { // ช่องกลม / ยอดโค้ง
@@ -362,9 +362,27 @@ function openingFig(o) {
     p.push(tx('', [r, y + h + 0.42], o.shape === 'round' ? `กลม Ø${fmt(w)}` : `ยอดโค้ง R${fmt(r)}`, 0.12));
     return svg(primsToSVG(p), { x0: -0.65, x1: w + 0.35, y0: -0.06, y1: Math.max(2.5, y + h + 0.55) }, 50);
   }
-  p.push(pl('', [[-0.3, 0], [w + 0.3, 0]], { w: 1.6 }), pl('', [[0, y], [w, y], [w, y + h], [0, y + h]], { close: true, w: 1.6, fill: '#fff' }), pl('', [[-0.1, y + h], [w + 0.1, y + h], [w + 0.1, y + h + 0.1], [-0.1, y + h + 0.1]], { close: true, w: 1 }));
+  const gridOn = (x0, x1, y0, y1, c, r) => { for (let i = 1; i < c; i++) p.push(pl('', [[x0 + ((x1 - x0) * i) / c, y0], [x0 + ((x1 - x0) * i) / c, y1]], { w: 0.6 })); for (let i = 1; i < r; i++) p.push(pl('', [[x0, y0 + ((y1 - y0) * i) / r], [x1, y0 + ((y1 - y0) * i) / r]], { w: 0.6 })); };
+  if (o.tops) { // ขอบบนเอียงตามหลังคา / ยอดแหลม
+    const T = o.tops, q = opScale(o), D = { h: 0.0026 * q, tick: 0.001 * q }, P = [[0, y], [w, y], ...[...T].reverse().map(([u, v]) => [u, y + v])], n = Math.max(1, o.panels || 1), at = (u) => { const i = Math.max(1, T.findIndex((z) => z[0] >= u - 1e-6)), [a, b] = [T[i - 1], T[i]]; return a[1] + ((b[1] - a[1]) * (u - a[0])) / (b[0] - a[0]); };
+    p.push(pl('', [[-0.3, 0], [w + 0.3, 0]], { w: 1.6 }), pl('', P, { close: true, w: 1.6, fill: '#e6f2f7' })); for (let i = 1; i < n; i++) p.push(pl('', [[(w * i) / n, y], [(w * i) / n, y + at((w * i) / n)]], { w: 1.2 }));
+    p.push(...dim([0, y + h + 0.2], [w, y + h + 0.2], undefined, D), ...dim([-0.2, y], [-0.2, y + T[0][1]], undefined, D), ...dim([w + 0.2, y], [w + 0.2, y + T.at(-1)[1]], undefined, D)); if (y) p.push(...dim([-0.5, 0], [-0.5, y], undefined, D)); p.push(tx('', [w / 2, 0.2], `ติดตาย ขอบล่าง +${fmt(y)} จากพื้น`, 0.0024 * q));
+    return svg(primsToSVG(p), { x0: -0.8, x1: w + 0.5, y0: -0.06, y1: Math.max(2.5, y + h + 0.55) }, opScale(o));
+  }
+  if (o.kind === 'door' && o.panels > 1 && !o.glass) { // บานคู่ กระจกข้าง ช่องกระจกมน
+    const D = { h: 0.13, tick: 0.05 }, sw = o.sideLight || 0, a = sw || f, b = w - (sw || f), c = (a + b) / 2;
+    p.push(pl('', [[-0.3, 0], [w + 0.3, 0]], { w: 1.6 }), pl('', [[0, y], [w, y], [w, y + h], [0, y + h]], { close: true, w: 1.6, fill: '#fff' }));
+    if (sw) for (const x of [f, b]) { p.push(pl('', [[x, y], [x + sw - f, y], [x + sw - f, y + h - f], [x, y + h - f]], { close: true, fill: '#e6f2f7' })); gridOn(x, x + sw - f, y, y + h - f, 2, 4); }
+    for (const [x0, x1] of [[a, c], [c, b]]) { const l = x1 - x0; p.push(pl('', [[x0, y], [x1, y], [x1, y + h - f], [x0, y + h - f]], { close: true, w: 1, fill: '#f3e7d8' })); if (o.oval) { const r = l * 0.24, m1 = (x0 + x1) / 2, lo = y + h * 0.15 + r, hi = y + h * 0.88 - r, Q = Array.from({ length: 33 }, (_, i) => { const t = (Math.PI * i) / 16; return [m1 + r * Math.cos(t), (i <= 16 ? hi : lo) + r * Math.sin(t)]; }); p.push(pl('', Q, { close: true, fill: '#e6f2f7' })); } else for (const [q0, q1] of [[0.08, 0.45], [0.52, 0.92]]) p.push(pl('', [[x0 + l * 0.15, y + h * q0], [x1 - l * 0.15, y + h * q0], [x1 - l * 0.15, y + h * q1], [x0 + l * 0.15, y + h * q1]], { close: true, w: 0.6 })); }
+    p.push(...dim([0, y + h + 0.2], [w, y + h + 0.2], undefined, D), ...dim([-0.2, y], [-0.2, y + h], undefined, D));
+    return svg(primsToSVG(p), { x0: -0.65, x1: w + 0.35, y0: -0.06, y1: Math.max(2.5, y + h + 0.45) }, 50);
+  }
+  p.push(pl('', [[-0.3, 0], [w + 0.3, 0]], { w: 1.6 }), pl('', [[0, y], [w, y], [w, y + h], [0, y + h]], { close: true, w: 1.6, fill: '#fff' }));
+  if (hood && !o.trim) p.push(pl('', [[-0.1, y + h], [w + 0.1, y + h], [w + 0.1, y + h + 0.1], [-0.1, y + h + 0.1]], { close: true, w: 1 }));
+  if (o.trim) p.push(pl('', [[-0.12, y], [-0.12, y + h + 0.12], [w + 0.12, y + h + 0.12], [w + 0.12, y]], { w: 1 })); // คิ้วรอบช่อง
   const n = Math.max(1, o.panels || 1), glass = o.kind === 'window' || o.glass, b = y + fix;
   for (let i = 0; i < n; i++) p.push(pl('', [[(w * i) / n + f, b + f], [(w * (i + 1)) / n - f, b + f], [(w * (i + 1)) / n - f, y + h - fx - f], [(w * i) / n + f, y + h - fx - f]], { close: true, fill: glass ? '#e6f2f7' : '#f3e7d8' }));
+  if (o.grid) gridOn(f, w - f, b + f, y + h - fx - f, o.grid[0], o.grid[1]);
   if (fx) p.push(pl('', [[f, y + h - fx + f / 2], [w - f, y + h - fx + f / 2], [w - f, y + h - f], [f, y + h - f]], { close: true, fill: '#e6f2f7' }), tx('', [w / 2, y + h - fx / 2 - 0.05], 'FIX', 0.13));
   if (fx) for (let i = 0; i < n; i++) { const a = (w * i) / n + f, c = (w * (i + 1)) / n - f, [hx, jx] = i % 2 ? [c, a] : [a, c]; p.push(pl('', [[jx, y + h - fx - f], [hx, (y + y + h - fx) / 2], [jx, y + f]], { dash: '4 3', w: 0.7 })); }
   if (fix) p.push(pl('', [[f, y + f], [w - f, y + f], [w - f, b - f], [f, b - f]], { close: true, fill: '#e6f2f7' }), tx('', [w / 2, y + fix / 2 - 0.05], 'FIX', 0.13));
@@ -480,7 +498,7 @@ export function buildSheetSet(m, log, three, o = {}) {
   add('A-07', 'รูปตัด A-A และ B-B', `1:${ES}`, imgs.sA + imgs.sB);
   addList('A-08', 'แบบขยายประตู–หน้าต่าง', '1:50', (() => {
     const seen = {}; for (const o of m.openings) { const k = `${o.tag}|${fmt(o.w)}|${fmt(o.h)}|${fmt(o.sill)}`; (seen[k] ||= { o, n: 0 }).n++; }
-    return Object.values(seen).sort((a, b) => a.o.tag.localeCompare(b.o.tag)).map(({ o, n }) => { const T = OPENING_TYPES[o.tag], std = T && T.w === o.w && T.h === o.h && T.sill === o.sill; return `<div class="op" style="width:${Math.max(74, (o.w + 1.0) * 20 + 4)}mm"><b style="font-size:13px">${esc(o.tag)}</b> · ${KIND_LABEL[o.kind]} · <b>${n} ชุด</b>${opScale(o) > 50 ? ' · 1:100' : ''}${openingFig(o)}<div>กว้าง ${fmt(o.w)} × สูง ${fmt(o.h)} ม. ขอบล่าง +${fmt(o.sill)} จากพื้น</div><div>${esc(o.spec || T?.spec || 'ไม่มีรายละเอียดในแบบเดิม ผู้ออกแบบต้องกำหนด')}</div>${std ? '' : '<div class="bad">ขนาดต่างจากตารางในแบบเดิม</div>'}</div>`; });
+    return Object.values(seen).sort((a, b) => a.o.tag.localeCompare(b.o.tag)).map(({ o, n }) => { const T = OPENING_TYPES[o.tag], std = T && T.w === o.w && T.h === o.h && T.sill === o.sill; return `<div class="op" style="width:${Math.max(74, (o.w + 1.0) * 20 + 4)}mm"><b style="font-size:13px">${esc(o.tag)}</b> · ${KIND_LABEL[o.kind]} · <b>${n} ชุด</b>${opScale(o) > 50 ? ' · 1:100' : ''}${openingFig(o, m.look?.hood !== 'none')}<div>กว้าง ${fmt(o.w)} × สูง ${fmt(o.h)} ม. ขอบล่าง +${fmt(o.sill)} จากพื้น</div><div>${esc(o.spec || T?.spec || 'ไม่มีรายละเอียดในแบบเดิม ผู้ออกแบบต้องกำหนด')}</div>${std ? '' : '<div class="bad">ขนาดต่างจากตารางในแบบเดิม</div>'}</div>`; });
   })());
   add('A-09', 'ศึกษาแสงแดดและเงา', 'ไม่ตามมาตราส่วน', `<div class="cols" style="gap:3mm;flex-wrap:wrap;justify-content:center">${imgs.shade.map(([n, d, l]) => l.map((x) => `<figure><img src="${x.img}" style="width:101mm;height:61mm;object-fit:cover"><div>${n} เวลา ${hhmm(x.h)} น. · ดวงอาทิตย์สูง ${x.i.alt.toFixed(0)}° ทิศ ${x.i.az.toFixed(0)}°</div></figure>`).join('')).join('')}${imgs.inside.map((x) => `<figure><img src="${x.img}" style="width:84mm;height:50mm;object-fit:cover"><div>แสงเข้าบ้าน 22 ธ.ค. ${hhmm(x.h)} น. (ตัดผนังที่ 1.50 ม.)</div></figure>`).join('')}<div style="width:118mm"><h4>เงื่อนไขการคำนวณ</h4><ul><li>ละติจูด ${m.site.lat}° ลองจิจูด ${m.site.lon}° เวลาไทย UTC+7</li><li>ด้านหลังบ้าน (${notes.back}) หันไปมุมทิศ ${m.site.north}° จากทิศเหนือ</li><li>คิดเฉพาะเงาตัวบ้าน ไม่รวมอาคารและต้นไม้ข้างเคียง</li><li>ให้กรอกพิกัดและทิศของที่ดินจริงก่อนใช้งาน</li></ul></div></div>`, { top: true });
 

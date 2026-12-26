@@ -27,8 +27,8 @@ export const PHASES = [
   ['Y', 'รั้ว งานนอกบ้าน จัดสวน', 1, 0.8, 'ย้ายกองวัสดุและเศษก่อสร้างออกให้หมดก่อนปูหญ้า'],
 ];
 const MAP = [
-  ['P', /^setout$/], ['F', /^(dig|sand|lean|pile)$/], ['G', /^(fill|septic|fco|pipe_[SWK] .*)$/], ['W', /^(brick|brick2|siding|plastIn|plastOut|stiff|conduit)$/], ['R', /^(steel_|rust)/], ['T', /^(tileRoof|fibreRoof|metalRoof|tileCap|metalCap|fascia|gutter|foil)$/],
-  ['D', /^op_/], ['E', /^(dev_|cable|ground|fan|heater|ih|ev|pipe_|tank|pump|meter)/], ['C', /^ceil$/], ['L', /^(fl_|wallTile|fd$|curb|tread|rail)/], ['Z', /^paint/], ['K', /^(wc|lav|sink|sh|tap|glass)$|^acp?_|^furn_/], ['Y', /./],
+  ['P', /^setout$/], ['F', /^(dig|sand|lean|pile)$/], ['G', /^(fill|septic|fco|pipe_[SWK] .*)$/], ['W', /^(brick|brick2|siding|plastIn|plastOut|stiff|conduit)$|^fc_(screen|planter|frame)$/], ['R', /^(steel_|rust)/], ['T', /^(tileRoof|fibreRoof|metalRoof|tileCap|metalCap|fascia|gutter|foil)$/],
+  ['D', /^op_/], ['E', /^(dev_|cable|ground|fan|heater|ih|ev|pipe_|tank|pump|meter)/], ['C', /^ceil$/], ['L', /^(fl_|wallTile|fd$|curb|tread|rail)/], ['Z', /^paint|^fc_/], ['K', /^(wc|lav|sink|sh|tap|glass)$|^acp?_|^furn_/], ['Y', /./],
 ];
 // วิธีสั่งและเก็บ: [รหัสรายการ, สั่งล่วงหน้า (วัน), ส่งก่อนใช้ (วัน), ที่กอง y=ลาน i=ในบ้าน d=ใช้ทันที, ตร.ม. ที่กองต่อหน่วย, วิธีเก็บ, หน่วยซื้อจริง]
 const KEEP = [

@@ -34,6 +34,7 @@ SITE -2.1,-3.1 14.1,14.1 [north=0]   # land corners; north = compass bearing of 
 T D1 door 0.90x2.00 ["spec"]          # opening types: door | window | slide | vent, WxH
 T W1 window 1.10x1.55 sill=0.90 n=2 [fixtop=0.40] [wood] ["spec"]   # sill above room floor, n = panels
 T W9 window 0.60x0.60 sill=1.80 round ["spec"]   # round window: WxH = diameter. arch = door or window with a semicircular top (H includes the arch)
+T W8 window 1.80x1.60 sill=3.00 n=2 top=0.35,1.60 ["spec"]   # fixed glass whose head follows the roof: top = head height above the sill at the left end, right end; three values with a position make a peak: top=1.7,1.9@0.7,1.7. Other modern options: grid=4x3 (muntins, columns x rows), trim or trim=#rrggbb (raised casing), fixtop=, and for double doors n=2 [side=0.45 glass sidelights] [oval]
 W w1 ext 0,0 4,0 [t=0.10] [siding] [top=2.65] [base=3.80] ["name"]   # wall centreline, ext | int, one straight wall per line; angled walls are allowed, draw a curved wall as short straight walls; on an angled wall the opening position in O is the distance along the wall from its end with the smaller x; top/base = absolute levels, only for a wall that stops low or stands on a beam (gable over a carport)
 O w1 W1@1.45 D1@3.00:l+    # openings in wall w1: type@coordinate of the opening's left edge (its x) on a horizontal wall, or bottom edge (its y) on a vertical wall
                            # doors add :l or :h (hinge at lower/higher coordinate) then + or - (leaf swings toward +/- perpendicular axis)
@@ -41,7 +42,9 @@ R "ห้องนอน 1" 1.50 2.80 plank 0,0 4,4 [area=16.0] [size=4.00x4.00]
 SB 0.175 5.35,1.65 6.65,2.65 "ชานพัก"     # extra slab: top level, 2 corners
 STAIR x0=5.55 x1=6.45 y=3.90 down=- n=7 going=0.25 top=1.40 bot=0.175   # stair running along y: y = top edge, down = direction it descends, n = risers
 STAIR y0=6.7 y1=7.6 x=8.35 down=- n=10 going=0.25 top=2.35 bot=0.60   # same but running along x: x = top edge. U-shaped stair = 2 STAIR lines + one SB landing with t=0.15
-RL 0.90 4,4 5.5,4 | 6.5,4 12,4            # railings: height, polylines
+RL 0.90 4,4 5.5,4 | 6.5,4 12,4            # railings: height, polylines; add glass | bars | steel (default wood)
+PN w1 slat 1.20 2.60 0.60 roof [#rrggbb]   # decorative facing on the outdoor face of wall w1: slat (vertical battens) | lap (horizontal boards) | paint (colour band) | wood | trim (pilaster); from, to along the wall (same coordinate as O), bottom level, top level or roof. Without numbers = the whole wall
+FA box 4.40,0.60 4.60,2.50 0 roof [#rrggbb]   # free-standing facade parts: box (gable frame leg, fin wall) | screen (vent-block wall) | fin n=4 | planter, 2 corners, bottom level, top level or roof; FA post x,y 0.30x0.30 3.20 ; FA lamp x,y level ; FA pot x,y level
 N arch wall or ceiling material note in Thai`,
   },
   roof: {
@@ -53,6 +56,7 @@ RF gable 35 4.50 0,0 4,12 ridge=y over=1.25,1.00 [hip=y1] [metal] ["name"]
 # hip=x0|x1|y0|y1 = that end of a gable is hipped. L/T shapes: write 2 overlapping rectangles, hips and valleys are computed
 N roof roofing material note in Thai
 LOOK wall=#f2efe6 int=#f4f0e8 roof=#3d4a5c   # only from a colour perspective picture: main exterior wall colour, interior wall colour if seen, roof colour, as #rrggbb
+# LOOK also takes, when seen in the picture: trim= (roof edge / fascia) soffit= frame= (window frames) door= accent= (slats, siding) base= (plinth band) step= rail= canopy= (flat canopy edge) tile=flat hood=none
 # NO ROOF PLAN, ONLY A PERSPECTIVE OR ELEVATION PICTURE: read the shape (gable | hip | shed; a flat concrete roof = shed 3) and estimate the pitch by eye (shed 5-10, gable or hip 25-35).
 # Eave beam rectangle = outer walls of the floor it covers (use the =ARCH walls), level = wall top of that floor, over=0.60,0.60 unless the picture clearly shows wider eaves.
 # Ground floor parts not under the upper floor (porch, garage, kitchen extension) get their own roof line. Add:  ? roof shape and pitch read from the perspective picture`,

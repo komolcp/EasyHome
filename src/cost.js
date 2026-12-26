@@ -1,5 +1,5 @@
 // ประมาณราคาค่าก่อสร้างจากโมเดล: ปริมาณถอดจากแบบ × ราคาต่อหน่วย แล้วส่งออกเป็น .xls แบบ ปร.4 / ปร.5
-import { pt, rectOf, polyArea, inPoly, wallInfo, wallTop, wallBase, roofEdges, levelOf, KIND_LABEL, OUTDOOR, opArea } from './model.js';
+import { pt, rectOf, polyArea, inPoly, wallInfo, wallTop, wallBase, roofEdges, levelOf, KIND_LABEL, OUTDOOR, opArea, facadeQty } from './model.js';
 import { cat } from './catalog.js';
 import { quantities, deviceHeight } from './engineering.js';
 import { PRICES, pipePrice, factorF, FACTOR_F, SOURCES, LINKS, PRICE_DATE } from './costdata.js';
@@ -71,6 +71,7 @@ export function estimate(m, user = {}) {
     W[sd ? 'siding' : w.t > 0.17 ? 'brick2' : 'brick'] += a; W.in += ext ? a : 2 * a; W.out += ext ? a : 0;
     if (!sd) { W.plastIn += ext ? a : 2 * a; W.plastOut += ext ? a : 0; }
   }
+  { const F = facadeQty(m); for (const k of Object.keys(F)) add(`fc_${k}`, F[k], { note: 'งานตกแต่งหน้าบ้าน' }); }
   const bk = m.brief?.brick; // วัสดุผนังที่ผู้ใช้เลือก
   for (const k of ['brick', 'brick2', 'siding', 'plastIn', 'plastOut']) add(k, W[k], k === 'brick' && PRICES[`brick_${bk}`] ? { price: PRICES[`brick_${bk}`] } : {});
   const tile = inside.filter((r) => /น้ำ/.test(r.name)).reduce((a, r) => { const p = roomPts(m, r); return a + Math.max(0, p.reduce((s, c, i) => { const d = p[(i + 1) % p.length]; return s + Math.hypot(c[0] - d[0], c[1] - d[1]); }, 0) * 1.8 - 1.4); }, 0);

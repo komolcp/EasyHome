@@ -24,7 +24,7 @@ export const IDEA_Q = [
 export const IDEA_DEFAULTS = { floors: '2', beds: '3', baths: '2', land: '80', cars: '1', style: 'hip', extra: [], soil: 'hard', roofMat: 'cpac', brick: 'aac', grade: 'std', garden: 'lawn' };
 export const LAND = { 50: [14, 14], 80: [16, 20], 100: [20, 20] };
 // สีตั้งต้นตามสไตล์ (ใช้กับ m.look)
-export const STYLE_LOOK = { modern: { wallExt: '#f2efe6', wallInt: '#f4f0e8', roof: '#3d4a5c' }, hip: { wallExt: '#e8d8c3', wallInt: '#f4f0e8', roof: '#8a4b38' }, thai: { wallExt: '#efe6d6', wallInt: '#f3e2cf', roof: '#6b4a35' } };
+export const STYLE_LOOK = { modern: { wallExt: '#f4f2ec', wallInt: '#f7f7f5', roof: '#3d4a5c', trim: '#fbfbf8', soffit: '#b07a45', frame: '#1c1e20', door: '#8a5630', step: '#cfcac0', hood: 'none' }, hip: { wallExt: '#e8d8c3', wallInt: '#f4f0e8', roof: '#8a4b38' }, thai: { wallExt: '#efe6d6', wallInt: '#f3e2cf', roof: '#6b4a35' } };
 
 // คำตอบเป็นคำตอบของ "ออกแบบ 13 หมวด" ด้วย จึงไม่ต้องถามซ้ำตอนเติมงาน
 export function briefOf(A) {

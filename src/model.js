@@ -36,7 +36,7 @@ export function storeyView(m, f = 1) {
   return {
     ...m, storey: f, full: m, upper: undefined, floorLevel: level, raised: m.raised || f > 1, defaultWallTop: next === undefined ? m.defaultWallTop : next - SLAB, underlay: f === 1 ? m.underlay : undefined,
     walls, openings: m.openings.filter((o) => wid.has(o.wall)), rooms: m.rooms.filter(in1), roofs: m.roofs.filter((r) => (top ? r.eaveH > level + 0.5 : low(r) && r.eaveH > level + 0.5)), slabs: m.slabs.filter(in1), railings: m.railings.filter(in1),
-    stairs: (m.stairs || []).filter((q) => (q.f || 1) === f || (q.h1 > level - 1.6 && q.h1 < level + 0.1 && f > 1)), ramps: f === 1 ? m.ramps : [], columns: f === 1 ? m.columns : [], porchFrames: f === 1 ? m.porchFrames : [],
+    stairs: (m.stairs || []).filter((q) => (q.f || 1) === f || (q.h1 > level - 1.6 && q.h1 < level + 0.1 && f > 1)), ramps: f === 1 ? m.ramps : [], columns: f === 1 ? m.columns : [], porchFrames: f === 1 ? m.porchFrames : [], ...(m.facade ? { facade: f === 1 ? m.facade : [] } : {}),
     structure: { ...s, footings: f === 1 ? s.footings : [], posts: s.posts.filter((p) => p.top > level + 0.5 && (p.base === undefined ? f === 1 || p.top > level + 0.5 : p.base < level + 0.5)), beams: s.beams.filter((b) => (b.level === 'roof' ? top : in1(b))), panels: s.panels.filter((p) => (p.roof ? top : in1(p))), ties: top ? s.ties : [], rafters: top ? s.rafters : [] },
     elec: { ...e, devices: e.devices.filter(in1), links: e.links.filter(([a, b]) => ids.has(a) && ids.has(b)) },
     sanitary: { ...w, equipment: w.equipment.filter(in1), pipes: w.pipes.filter((p) => in1(p) || p.riser), gutters: f === 1 ? w.gutters : [] }, hvac: { ...h, units: h.units.filter(in1), lines: h.lines.filter(in1) },
@@ -67,7 +67,7 @@ export function freePosts(m, COLUMNS) {
 }
 // จุดบนผนัง: u = ระยะตามแนวผนังจากจุดเริ่ม, n = ระยะตั้งฉาก (ไปทางซ้ายของทิศผนัง)
 // พื้นที่ช่องเปิด (ตร.ม.): ช่องกลม = วงกลม, ยอดโค้ง = สี่เหลี่ยม + ครึ่งวงกลมกว้างเท่าช่อง
-export const opArea = (o) => (o.shape === 'round' ? (Math.PI / 4) * o.w * o.w : o.shape === 'arch' ? o.w * (o.h - o.w / 2) + (Math.PI / 8) * o.w * o.w : o.w * o.h);
+export const opArea = (o) => (o.tops ? polyArea([[0, 0], [o.w, 0], ...[...o.tops].reverse()]) : o.shape === 'round' ? (Math.PI / 4) * o.w * o.w : o.shape === 'arch' ? o.w * (o.h - o.w / 2) + (Math.PI / 8) * o.w * o.w : o.w * o.h);
 export const onWall = (I, u, n = 0) => [I.ax + I.ux * u + I.nx * n, I.ay + I.uy * u + I.ny * n];
 
 export function polyArea(pts) {
@@ -245,10 +245,24 @@ export function refsOnAxis(m, axis) {
   m.railings.forEach((r) => r.pts.forEach(addP));
   const keys = axis === 'x' ? ['x0', 'x1'] : ['y0', 'y1'];
   [...m.slabs, ...m.ramps, ...m.roofs, ...m.porchFrames].forEach((o) => keys.forEach((k) => out.push(o[k])));
+  (m.facade || []).forEach((o) => keys.forEach((k) => out.push(o[k])));
   m.roofs.forEach((r) => { if (r.rise.endsWith(axis)) out.push(r.eaveRef); });
   (m.stairs || []).forEach((s) => (s.axis === 'x' ? (axis === 'x' ? out.push(s.xTop) : out.push(s.y0, s.y1)) : axis === 'x' ? out.push(s.x0, s.x1) : out.push(s.yTop)));
   systemRefs(m).forEach(([ax, r]) => { if (ax === axis) out.push(r); });
   return out.filter((r) => r && typeof r === 'object');
+}
+// ปริมาณงานตกแต่งหน้าบ้าน: พื้นที่ผิวบนผนัง (หักช่องเปิดที่ทับ) และชิ้นลอย
+export function facadeQty(m) {
+  const q = { slat: 0, lap: 0, wood: 0, paint: 0, screen: 0, planter: 0, frame: 0 };
+  for (const w of m.walls) for (const s of w.skin || []) {
+    if (!(s.k in q)) continue; const I = wallInfo(m, w), a = Math.max(0, s.u0 ?? 0), b = Math.min(I.L, s.u1 ?? I.L), fl = levelOf(m, w.f), h0 = s.h0 ?? fl, N = 24;
+    for (let i = 0; i < N; i++) { const u = a + ((b - a) * (i + 0.5)) / N, h1 = Math.min(wallTop(m, w, I.ax + I.ux * u, I.ay + I.uy * u), typeof s.h1 === 'number' ? s.h1 : Infinity); let h = Math.max(0, h1 - h0); for (const o of m.openings) if (o.wall === w.id && u > o.at && u < o.at + o.w) h -= Math.max(0, Math.min(h1, fl + o.sill + o.h) - Math.max(h0, fl + o.sill)); q[s.k] += (Math.max(0, h) * (b - a)) / N; }
+  }
+  for (const f of m.facade || []) {
+    const b = rectOf(m, f), dx = b.x1 - b.x0, dy = b.y1 - b.y0, H = (f.h1 === 'roof' ? Math.min(...m.roofs.filter((r) => roofCovers(m, r, (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2)).map((r) => roofUnderside(m, r, (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2)), 6) : f.h1 || 0) - (f.h0 || 0);
+    if (f.t === 'screen') q.screen += Math.max(dx, dy) * H; else if (f.t === 'planter') q.planter += 2 * (dx + dy); else if (f.t === 'box' && H > 0.5) q.frame += 2 * (dx + dy) * H; else if (f.t === 'fin') q.wood += (f.n || 4) * 2 * (Math.min(dx, dy) + 0.06) * H;
+  }
+  return q;
 }
 export function moveAlignment(m, axis, g, o, newO) {
   for (const r of refsOnAxis(m, axis)) if (r.g === g && Math.abs((r.o || 0) - o) < 1e-6) r.o = newO;

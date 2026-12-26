@@ -38,7 +38,8 @@ function archChecks(m, C, say) {
     if (!own(k.w)) continue;
     const { w, I } = k, low = Math.min(...[0.02, o.w - 0.02].map((d) => wallTop(m, w, I.ax + I.ux * (o.at + d), I.ay + I.uy * (o.at + d)))), top = m.floorLevel + o.sill + o.h;
     if (o.at < -0.02 || o.at + o.w > I.L + 0.02) say('bad', `${o.tag} บน${nm(w)} เลยปลายผนัง`, 'opening', o.id);
-    if (top > low + 0.05 && o.kind !== 'vent') say('bad', `${o.tag} บน${nm(w)} ขอบบน +${fmt(top)} สูงเกินยอดผนัง +${fmt(low)}`, 'opening', o.id);
+    const over = o.tops ? o.tops.some(([d, h]) => { const u = o.at + Math.min(o.w - 0.02, Math.max(0.02, d)); return m.floorLevel + o.sill + h > wallTop(m, w, I.ax + I.ux * u, I.ay + I.uy * u) + 0.05; }) : top > low + 0.05; // ช่องขอบบนเอียงเทียบทีละจุด
+    if (over && o.kind !== 'vent') say('bad', `${o.tag} บน${nm(w)} ขอบบน +${fmt(top)} สูงเกินยอดผนัง +${fmt(low)}`, 'opening', o.id);
     for (const q of m.openings) if (q.wall === o.wall && m.openings.indexOf(q) > m.openings.indexOf(o) && q.at < o.at + o.w - 0.02 && o.at < q.at + q.w - 0.02 && q.sill < o.sill + o.h - 0.02 && o.sill < q.sill + q.h - 0.02) say('bad', `${o.tag} กับ ${q.tag} ซ้อนกันบน${nm(w)}`, 'opening', o.id);
     (size[o.tag] ||= new Map()).set(`${fmt(o.w)}×${fmt(o.h)}`, o.id);
   }

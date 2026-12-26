@@ -20,7 +20,7 @@ export function vectorView(v3, from, b, cut) {
   v3.arch.updateMatrixWorld(true);
   v3.arch.traverse((o) => {
     if (!o.isMesh || o.isInstancedMesh) return;
-    const cls = o.material === M.glass ? 'glass' : o.userData.roof || o.material === M.roof || o.material === M.roofTile || o.material === v3.casterMat ? 'roof' : o.material === M.siding ? 'siding' : 'wall';
+    const cls = o.material === M.glass ? 'glass' : o.userData.roof || o.material === M.roof || o.material === M.roofTile || o.material === v3.casterMat ? 'roof' : o.material === M.siding || o.material.userData?.siding ? 'siding' : 'wall';
     const mesh = new THREE.Mesh(o.geometry, mats[cls]); mesh.matrixAutoUpdate = false; mesh.matrix.copy(o.matrixWorld); mesh.frustumCulled = false; scene.add(mesh); src.push(o);
   });
   const cam = new THREE.OrthographicCamera(-wide / 2, wide / 2, high / 2, -high / 2, NEAR, FAR), cu = (b.u0 + b.u1) / 2, ch = (b.h0 + b.h1) / 2, at = (d) => (ax === 'y' ? new THREE.Vector3(cu, ch, -d) : new THREE.Vector3(d, ch, -cu));

@@ -25,7 +25,7 @@ export function extents(m) {
   const addPts = (pts) => pts.forEach(([x, y]) => { xs.push(x); ys.push(y); });
   if (m.pad) for (const l of [xs, ys]) l.push(Math.min(...l) - m.pad, Math.max(...l) + m.pad); // เว้นที่ให้เส้นระยะช่องเปิด
   m.rooms.forEach((r) => addPts(r.poly.map((p) => pt(m, p))));
-  [...m.slabs, ...m.ramps, ...m.roofs].forEach((o) => addPts(rectPts(rectOf(m, o))));
+  [...m.slabs, ...m.ramps, ...m.roofs, ...(m.facade || [])].forEach((o) => addPts(rectPts(rectOf(m, o))));
   (m.stairs || []).forEach((s) => stairTreads(m, s).forEach((t) => addPts(rectPts(t))));
   return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
 }
@@ -63,12 +63,18 @@ export function planGeometry(m) {
         g.rects.push(quad(I, mid - 0.05, u1, e / 3 - th / 2, e / 3 + th / 2));
       } else {
         const side = o.side >= 0 ? 1 : -1;
+        if (o.panels > 1 && !o.glass) { // บานคู่: วงเปิดสองบาน กระจกข้างเป็นเส้นคู่
+          const sw = o.sideLight || 0, a = u0 + sw, b = u1 - sw, mid = (a + b) / 2, r = (b - a) / 2, J = onWall(I, mid, side * e);
+          if (sw) g.rects.push(quad(I, u0, a, -e * 0.45, e * 0.45), quad(I, b, u1, -e * 0.45, e * 0.45));
+          for (const uh of [a, b]) { const H = onWall(I, uh, side * e), L = [H[0] + I.nx * side * r, H[1] + I.ny * side * r]; g.lines.push([H, L]); g.arcs.push({ c: H, r, from: L, to: J }); }
+        } else {
         const uh = o.hinge === 'end' ? u1 : u0, uj = o.hinge === 'end' ? u0 : u1;
         const H = onWall(I, uh, side * e), J = onWall(I, uj, side * e);
         const width = u1 - u0;
         const L = [H[0] + I.nx * side * width, H[1] + I.ny * side * width];
         g.lines.push([H, L]);
         g.arcs.push({ c: H, r: width, from: L, to: J });
+        }
       }
       g.tagAt = onWall(I, (u0 + u1) / 2, (o.side >= 0 ? -1 : 1) * (e + 0.28) * (g.high ? -1 : 1));
       G.openings.push(g);
@@ -90,6 +96,13 @@ export function planGeometry(m) {
   for (const c of m.columns) {
     const [x, y] = pt(m, c.at), h = c.size / 2;
     G.columns.push({ id: c.id, pts: rectPts({ x0: x - h, x1: x + h, y0: y - h, y1: y + h }) });
+  }
+  for (const f of m.facade || []) { // ชิ้นตกแต่งหน้าบ้าน: ขากรอบ เสา ช่องลม เป็นหน้าตัดทึบ · กระบะเป็นเส้นขอบ
+    const b = rectOf(m, f), tall = f.h1 === 'roof' || f.h1 > (m.floorLevel || 0) + 1.2; if (['lamp', 'down', 'pot'].includes(f.t) || (f.h0 || 0) > (m.floorLevel || 0) + 1) continue;
+    if (f.t === 'planter' || !tall) { G.slabs.push({ id: f.id, pts: rectPts(b) }); continue; }
+    if (Math.min(b.x1 - b.x0, b.y1 - b.y0) < 0.04) continue;
+    if (f.t === 'fin') { const n = f.n || 4, w = f.b || 0.06, x = b.x1 - b.x0 >= b.y1 - b.y0; for (let i = 0; i < n; i++) { const c = { ...b }; if (x) { c.x0 += ((b.x1 - b.x0 - w) * i) / Math.max(1, n - 1); c.x1 = c.x0 + w; } else { c.y0 += ((b.y1 - b.y0 - w) * i) / Math.max(1, n - 1); c.y1 = c.y0 + w; } G.columns.push({ id: `${f.id}_${i}`, pts: rectPts(c) }); } continue; }
+    G.columns.push({ id: f.id, pts: rectPts(b) });
   }
   if (m.structure) for (const p of freePosts(m, cat(m)?.COLUMNS)) G.columns.push({ id: p.id, pts: rectPts({ x0: p.x - p.b / 2, x1: p.x + p.b / 2, y0: p.y - p.h / 2, y1: p.y + p.h / 2 }) });
   for (const r of m.railings) G.railings.push({ id: r.id, pts: r.pts.map((p) => pt(m, p)) });

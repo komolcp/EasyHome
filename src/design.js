@@ -69,7 +69,7 @@ export function extras(m, q) {
 }
 
 // ---------- จัดราคาเป็น 13 หมวด ----------
-const MAP = [[1, /^setout$/], [2, /^(dig|fill|sand|lean|pile)$/], [5, /^(plank|mesh|step)$/], [7, /^(steel_|rust|tileRoof|fibreRoof|metalRoof|tileCap|metalCap|fascia|gutter|foil)/], [6, /^(brick|brick2|siding|plastIn|plastOut|stiff)$/], [12, /^(wc|lav|sink|sh|tap|fd|fan|glass|curb)$/], [10, /^acp?_/], [13, /^(walk|lawn|gravel|shrub|tree|drive|bed|fence)$|^plant_/], [8, /^(dev_|conduit|cable|ground|heater|ih|ev)/], [9, /^(septic|fco|tank|pump|box|mh|meter|drain|pipe_)/], [11, /^(ceil|wallTile|fl_|op_|tread|rail|paintIn|paintOut)/]];
+const MAP = [[1, /^setout$/], [2, /^(dig|fill|sand|lean|pile)$/], [5, /^(plank|mesh|step)$/], [7, /^(steel_|rust|tileRoof|fibreRoof|metalRoof|tileCap|metalCap|fascia|gutter|foil)/], [6, /^(brick|brick2|siding|plastIn|plastOut|stiff)$|^fc_/], [12, /^(wc|lav|sink|sh|tap|fd|fan|glass|curb)$/], [10, /^acp?_/], [13, /^(walk|lawn|gravel|shrub|tree|drive|bed|fence)$|^plant_/], [8, /^(dev_|conduit|cable|ground|heater|ih|ev)/], [9, /^(septic|fco|tank|pump|box|mh|meter|drain|pipe_)/], [11, /^(ceil|wallTile|fl_|op_|tread|rail|paintIn|paintOut)/]];
 export function boq13(m, E) {
   const q = quantities(m), f = facts(m), out = CAT13.map((name, i) => ({ no: i + 1, name, items: [], source: sourceOf(f, i + 1) })), r2 = (v) => Math.round(v * 100) / 100;
   const el = [[2, 'footing'], [3, 'column'], [4, 'beam'], [5, 'slab']], part = { conc: (k) => q.V[k], form: (k) => q.by[k].form, nail: (k) => q.by[k].form, wire: (k) => Object.values(q.by[k].steel).reduce((a, b) => a + b, 0) };

@@ -4,7 +4,7 @@ import { rx, ry, pt, rectOf, polyArea, inPoly, roofUnderside, roofPolys, roofEdg
 
 export const PART = { arch: 'สถาปัตย์', roof: 'หลังคา', struct: 'โครงสร้าง', elec: 'ไฟฟ้า', san: 'สุขาภิบาล' };
 const KEY = {
-  H: 'arch', GX: 'arch', GY: 'arch', SITE: 'arch', LOOK: 'arch', FL: 'arch', V: 'arch', T: 'arch', W: 'arch', O: 'arch', R: 'arch', SB: 'arch', STAIR: 'arch', RL: 'arch',
+  H: 'arch', GX: 'arch', GY: 'arch', SITE: 'arch', LOOK: 'arch', FL: 'arch', V: 'arch', T: 'arch', W: 'arch', O: 'arch', R: 'arch', SB: 'arch', PN: 'arch', FA: 'arch', STAIR: 'arch', RL: 'arch',
   RF: 'roof',
   FDN: 'struct', FT: 'struct', CT: 'struct', BT: 'struct', SL: 'struct', MT: 'struct', F: 'struct', C: 'struct', B: 'struct', S: 'struct', TI: 'struct', CP: 'struct', RS: 'struct', BQ: 'struct',
   DV: 'elec', AC: 'elec', EF: 'elec', CK: 'elec', MN: 'elec', E: 'elec', LK: 'elec',
@@ -138,11 +138,20 @@ export function parseHouse(text, id = 'custom') {
     for (const k of ['wood', 'pvc', 'louver']) if (f.includes(k)) T[k] = true;
     if (f.includes('round')) { if (kind !== 'window') bad(`${tag}: ช่องกลม (round) ใช้ได้กับ window เท่านั้น`); if (Math.abs(w - h) > 0.005) say(r.n, 'warn', `${tag}: ช่องกลมควรกว้างเท่าสูง (${w}×${h}) ใช้ ${Math.min(w, h)}`); T.w = T.h = Math.min(w, h); T.shape = 'round'; }
     else if (f.includes('arch')) { if (kind === 'vent' || kind === 'slide') bad(`${tag}: ยอดโค้ง (arch) ใช้ได้กับ door และ window`); if (h < w / 2 + 0.1) bad(`${tag}: ยอดโค้งต้องสูงกว่าครึ่งความกว้าง (${w}×${h})`); T.shape = 'arch'; }
+    // ช่องเปิดแบบสมัยใหม่: top= ขอบบนเอียง/ยอดแหลม · grid= ตารางกระจก · trim บัวรอบช่อง · side= กระจกข้างประตู · oval ช่องกระจกมน
+    if (r.kv.top) {
+      const q = r.kv.top.split(',').map((s) => s.split('@').map(num)); if (q.length < 2 || q.some((p) => !(p[0] > 0.05))) bad(`${tag}: top=${r.kv.top} ต้องเป็นความสูงขอบบนซ้าย,ขวา หรือ ซ้าย,ยอด@ระยะ,ขวา`);
+      if (kind !== 'window') bad(`${tag}: top= ใช้ได้กับ window เท่านั้น`);
+      T.tops = q.map(([v, u], i) => [Number.isFinite(u) ? u : i === 0 ? 0 : i === q.length - 1 ? w : (w * i) / (q.length - 1), v]); if (T.tops.some((p, i) => i && p[0] <= T.tops[i - 1][0])) bad(`${tag}: ระยะใน top= ต้องเรียงจากซ้ายไปขวา`); T.h = Math.max(...T.tops.map((p) => p[1]));
+    }
+    if (r.kv.grid) { const q = r.kv.grid.match(/^(\d+)x(\d+)$/); if (!q || q[1] > 12 || q[2] > 12) bad(`${tag}: grid=${r.kv.grid} ต้องเป็น คอลัมน์xแถว เช่น 4x3`); T.grid = [+q[1], +q[2]]; }
+    if (f.includes('trim')) T.trim = true; else if (/^#[0-9a-f]{6}$/i.test(r.kv.trim || '')) T.trim = r.kv.trim.toLowerCase();
+    if (num(r.kv.side)) T.sideLight = +r.kv.side; if (f.includes('oval')) T.oval = true;
     if (r.txt[0]) T.spec = r.txt[0];
     if (OPENING_TYPES[tag]) say(r.n, 'warn', `${tag} ประกาศซ้ำ ใช้บรรทัดหลัง`);
     OPENING_TYPES[tag] = T;
   });
-  const walls = {};
+  const walls = {}, HEX = /^#[0-9a-f]{6}$/i, TONES = ['trim', 'case', 'accent', 'frame', 'wall', 'base', 'step', 'door', 'soffit'], hue = (r) => { const c = r.a.find((s) => HEX.test(s) || TONES.includes(s)); if (c) r.a = r.a.filter((s) => s !== c); return c ? { c: c.toLowerCase() } : {}; };
   each('W', (r) => {
     const wid = ident(r.a[0], 'รหัสผนัง'), kind = r.a[1]; if (walls[wid]) bad(`รหัสผนัง ${wid} ซ้ำ`);
     if (!['ext', 'int'].includes(kind)) bad('ผนังต้องระบุ ext หรือ int');
@@ -171,18 +180,32 @@ export function parseHouse(text, id = 'custom') {
       m.openings.push(o);
     }
   });
+  each('PN', (r) => { // ผิวตกแต่งด้านนอกผนัง: PN ผนัง ชนิด [จาก ถึง ล่าง บน|roof] [สี]
+    const W = walls[r.a[0]] || bad(`ไม่พบผนัง "${r.a[0]}"`), k = r.a[1]; r.a = r.a.slice(2); const c = hue(r), v = r.a; if (!['slat', 'lap', 'paint', 'wood', 'trim'].includes(k)) bad('ชนิดผิวต้องเป็น slat, lap, paint, wood หรือ trim');
+    const S = { k, ...c }; if (num(r.kv.gap) >= 0.04) S.gap = +r.kv.gap;
+    if (v.length) { if (v.length !== 4) bad('ผิวบางส่วนต้องระบุ จาก ถึง ระดับล่าง ระดับบน (หรือ roof)'); const [a, b] = v.map(num), r3 = (x) => Math.round(x * 1000) / 1000; if (!(b > a)) bad('ช่วงของผิวต้องเรียงจากน้อยไปมาก'); if (a < W.s - 0.3 || b > W.s + W.L + 0.3) bad(`ผิวช่วง ${a} ถึง ${b} อยู่นอกผนัง ${W.w.id}`); Object.assign(S, { u0: r3(a - W.s), u1: r3(b - W.s), h0: need(num(v[2]), 'ระดับล่าง'), h1: v[3] === 'roof' ? 'roof' : need(num(v[3]), 'ระดับบน') }); }
+    (W.w.skin ||= []).push(S);
+  });
+  each('FA', (r, i) => { // ชิ้นตกแต่งลอย: FA ชนิด มุม มุม ล่าง บน|roof [สี]
+    const t = r.a[0], c = hue(r), one = ['pot', 'lamp', 'down', 'post'].includes(t); if (!['box', 'post', 'fin', 'screen', 'planter', 'pot', 'lamp', 'down'].includes(t)) bad('ชนิดชิ้นตกแต่งต้องเป็น box, post, fin, screen, planter, pot, lamp หรือ down');
+    const a = xy(r.a[1]), [bw, bh] = t === 'post' ? size(r.a[2], 2) : [0.3, 0.3], b = one ? [a[0] + bw / 2, a[1] + bh / 2] : xy(r.a[2]), q = one ? { x0: a[0] - bw / 2, x1: b[0], y0: a[1] - bh / 2, y1: b[1] } : boxOf(a, b), v = r.a.slice(t === 'post' ? 3 : one ? 2 : 3), H = (s) => (s === 'roof' ? 'roof' : need(num(s), 'ระดับ'));
+    const o = { id: `fa${i + 1}`, t: t === 'post' ? 'box' : t, ...(t === 'post' ? { post: true } : {}), x0: near('x', q.x0), x1: near('x', q.x1), y0: near('y', q.y0), y1: near('y', q.y1), h0: v.length > 1 || t === 'pot' ? need(num(v[0]), 'ระดับล่าง') : 0, ...c };
+    if (t !== 'pot') o.h1 = H(v.at(-1)); if (parseInt(r.kv.n, 10) > 0) o.n = Math.min(60, parseInt(r.kv.n, 10)); for (const k of ['b', 'gap', 'solid']) if (num(r.kv[k]) >= 0) o[k] = +r.kv[k]; if (o.gap < 0.08) o.gap = 0.08; if (HEX.test(r.kv.flower || '')) o.flower = r.kv.flower.toLowerCase(); if (r.txt[0]) o.name = r.txt[0];
+    (m.facade ||= []).push(o);
+  });
   each('V', (r) => { // V รหัสผนัง... "เหตุผล" = เทียบแบบแล้วว่าไม่มีคานใต้ผนังจริง · เก็บตำแหน่งไว้ด้วย ย้ายผนังแล้วข้อยืนยันหมดผล
     if (!r.txt[0]) bad('V ต้องมีเหตุผลและเลขหน้าในเครื่องหมายคำพูด');
     for (const q of r.a) { const w = (walls[q] || bad(`ไม่พบผนัง "${q}"`)).w; w.drawn = { note: r.txt[0], at: wallSpot(m, w) }; }
   });
   const scale = []; // อัตราส่วน ขนาดที่เขียนในห้อง / ขนาดในข้อมูล
   each('R', (r, i) => {
-    const name = r.txt[0] || bad('ห้องต้องมีชื่อในเครื่องหมายคำพูด'), out = !!r.a.includes('out'), a = r.a.filter((s) => s !== 'out'), level = need(num(a[0]), 'ระดับพื้นห้อง');
+    const name = r.txt[0] || bad('ห้องต้องมีชื่อในเครื่องหมายคำพูด'), out = !!r.a.includes('out'), a = r.a.filter((s) => s !== 'out' && s !== 'float'), level = need(num(a[0]), 'ระดับพื้นห้อง');
     const c = num(a[1]), k = Number.isFinite(c) || a[1] === '-' ? 2 : 1, fin = FINISHES[a[k]] ? a[k] : null, p = a.slice(k + (fin ? 1 : 0)).map(xy);
     if (p.length < 2) bad('ห้องต้องมี 2 จุด (มุมตรงข้าม) หรือหลายจุดเรียงรอบห้อง');
     const b = boxOf(p[0], p[1]), poly = p.length === 2 ? [[b.x0, b.y0], [b.x1, b.y0], [b.x1, b.y1], [b.x0, b.y1]] : p;
     if (polyArea(poly) < 0.3) bad(`ห้อง ${name} มีพื้นที่ ${polyArea(poly).toFixed(2)} ตร.ม.`);
     const R = { id: 'r' + (i + 1), name, poly: poly.map(ref), level, finish: fin || 'tile' };
+    if (r.a.includes('float')) R.float = true; // ระเบียงยื่นลอยจากพื้น
     if (Number.isFinite(c)) R.ceiling = c;
     if (Number.isFinite(c) && (c < 1.9 || c > 6)) say(r.n, 'warn', `${name}: ความสูงฝ้า ${c} ม. ผิดปกติ (วัดจากพื้นห้อง)`);
     const ar = num(r.kv.area), A = polyArea(poly);
@@ -212,7 +235,7 @@ export function parseHouse(text, id = 'custom') {
     const rise = (s.h1 - s.h0) / n; if (rise < 0.1 || rise > 0.22) say(r.n, 'warn', `ลูกตั้งบันไดได้ ${rise.toFixed(3)} ม. ตรวจ top, bot, n`);
     m.stairs.push(s);
   });
-  each('RL', (r, i) => { const h = pos(num(r.a[0]), 'ความสูงราว'), sl = (r.kv.slope || '').split(',').map(num); for (const [j, l] of runs(r.a.slice(1).filter((s) => s !== 'wood' && s !== 'steel')).entries()) if (l.length > 1) m.railings.push({ id: `rl${i + 1}_${j}`, name: r.txt[0] || 'ราวกันตก', h, pts: l.map(ref), ...r.F, ...(r.a.includes('steel') ? {} : { fin: 'wood' }), ...(sl.length === 2 && sl.every(Number.isFinite) ? { slope: sl } : {}) }); });
+  each('RL', (r, i) => { const h = pos(num(r.a[0]), 'ความสูงราว'), sl = (r.kv.slope || '').split(',').map(num); for (const [j, l] of runs(r.a.slice(1).filter((s) => !['wood', 'steel', 'glass', 'bars'].includes(s))).entries()) if (l.length > 1) m.railings.push({ id: `rl${i + 1}_${j}`, name: r.txt[0] || 'ราวกันตก', h, pts: l.map(ref), ...r.F, ...(r.a.includes('steel') ? {} : { fin: r.a.includes('glass') ? 'glass' : r.a.includes('bars') ? 'bars' : 'wood' }), ...(sl.length === 2 && sl.every(Number.isFinite) ? { slope: sl } : {}) }); });
 
   // ---------- หลังคา: แต่ละบรรทัดเป็นหลังคาหนึ่งชุด โปรแกรมต่อสันและตะเฆ่ให้ ----------
   const blocks = [];
@@ -358,9 +381,9 @@ export function parseHouse(text, id = 'custom') {
   // ---------- ผังบริเวณ ----------
   const R0 = [...m.roofs.map((r) => rectOf(m, r)), ...m.walls.map((w) => { const I = wallInfo(m, w); return boxOf([I.ax, I.ay], [I.bx, I.by]); })], ext = (f, k) => f(...R0.map((b) => b[k]), ...(R0.length ? [] : [0]));
   m.site = { x0: ext(Math.min, 'x0') - 2, x1: ext(Math.max, 'x1') + 2, y0: ext(Math.min, 'y0') - 3, y1: ext(Math.max, 'y1') + 2, north: 0, lat: 13.75, lon: 100.5 };
-  each('SITE', (r) => { const [a, b] = r.a.map(xy); if (a && b) Object.assign(m.site, boxOf(a, b)); for (const k of ['north', 'lat', 'lon']) if (Number.isFinite(num(r.kv[k]))) m.site[k] = +r.kv[k]; });
+  each('SITE', (r) => { const [a, b] = r.a.map(xy); if (a && b) Object.assign(m.site, boxOf(a, b)); for (const k of ['north', 'lat', 'lon']) if (Number.isFinite(num(r.kv[k]))) m.site[k] = +r.kv[k]; if (r.kv.fence === 'open') m.site.fence = 'open'; });
   // สีจากภาพทัศนียภาพ: LOOK wall=#e8e2d6 int=#f4f0e8 roof=#3d4a5c
-  each('LOOK', (r) => { const L = {}; for (const [k, f] of [['wall', 'wallExt'], ['int', 'wallInt'], ['roof', 'roof']]) { const c = r.kv[k]; if (c === undefined) continue; if (/^#[0-9a-f]{6}$/i.test(c)) L[f] = c.toLowerCase(); else say(r.n, 'warn', `สี ${k}=${c} ต้องเป็นรหัสสี #rrggbb ข้ามสีนี้`); } if (Object.keys(L).length) m.look = { ...(m.look || {}), ...L }; });
+  each('LOOK', (r) => { const L = {}; for (const [k, f] of [['wall', 'wallExt'], ['int', 'wallInt'], ['roof', 'roof'], ...['trim', 'soffit', 'frame', 'door', 'accent', 'base', 'step', 'rail', 'canopy', 'under', 'case'].map((k) => [k, k])]) { const c = r.kv[k]; if (c === undefined) continue; if (/^#[0-9a-f]{6}$/i.test(c)) L[f] = c.toLowerCase(); else say(r.n, 'warn', `สี ${k}=${c} ต้องเป็นรหัสสี #rrggbb ข้ามสีนี้`); } if (r.kv.tile === 'flat') L.tile = 'flat'; if (r.kv.hood === 'none') L.hood = 'none'; if (Object.keys(L).length) m.look = { ...(m.look || {}), ...L }; });
   if (!of('SITE').some((r) => r.a.length > 1)) say(0, 'warn', 'ไม่มีแนวเขตที่ดิน (SITE) ใช้ขอบหลังคาบวก 2–3 ม. แทน');
 
   check(m, walls, say);
@@ -443,12 +466,14 @@ export function rescalePlan(text, k) {
   return text.split('\n').map((line) => {
     const t = line.trim(); if (t.startsWith('=')) { blk.now = t.slice(1).trim().toUpperCase(); return line; }
     if (blk.now !== 'ARCH' && blk.now !== 'ROOF') return line;
+    if (/^PN\s/.test(t)) return line.replace(/^(\s*PN\s+\S+\s+\S+\s+)(-?[\d.]+)(\s+)(-?[\d.]+)/, (_, p, a, s, b) => p + f(a) + s + f(b));
     const [body, ...c] = line.split('#'), q = body.split(/("[^"]*")/), key = body.trim().split(/\s+/)[0];
     const map = (s) => s.split(/(\s+)/).map((w) => {
       if (key === 'GX' || key === 'GY') return w.replace(/^([^=\s]+)=(-?[\d.]+)$/, (_, n, v) => `${n}=${f(v)}`);
       if (key === 'O') return w.replace(/@(-?[\d.]+)/, (_, v) => '@' + f(v));
+      if (key === 'PN') return w; // แก้ทั้งบรรทัดด้านล่าง
       if (key === 'STAIR') return w.replace(/^(x0|x1|x|y|y0|y1)=(-?[\d.]+)$/, (_, n, v) => `${n}=${f(v)}`);
-      if (/^(W|SITE|R|SB|RL|RF)$/.test(key)) return w.replace(pt, (_, x, y) => `${f(x)},${f(y)}`);
+      if (/^(W|SITE|R|SB|RL|RF|FA)$/.test(key)) return w.replace(pt, (_, x, y) => `${f(x)},${f(y)}`);
       return w;
     }).join('');
     return [q.map((s, i) => (i % 2 ? s : map(s))).join(''), ...c].join('#');

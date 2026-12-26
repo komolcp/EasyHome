@@ -51,14 +51,14 @@ export function zones(m0, style = 'lawn') {
 const wide = (a, b, w, S) => { const half = Math.max(w, b - a) / 2, lo = S.x0 + 0.3, hi = S.x1 - 0.3; let c = (a + b) / 2; c = Math.min(Math.max(c, Math.min(lo + half, (lo + hi) / 2)), Math.max(hi - half, (lo + hi) / 2)); return { x0: Math.max(lo, c - half), x1: Math.min(hi, c + half) }; };
 // รั้วรอบที่ดิน: ช่องประตูรั้วจากทางเข้าจริง (ช่องที่ห่างกันไม่ถึง 1 ม. รวมเป็นช่องเดียว) และตำแหน่งเสาทุกต้น มีเสาที่มุมและสองข้างประตูเสมอ
 export function fenceOf(Z) {
-  const S = Z.S, gates = [];
-  for (const l of [...Z.lanes].sort((a, b) => a.x0 - b.x0)) { const p = gates.at(-1); if (p && l.x0 < p.x1 + 1) { p.x1 = Math.max(p.x1, l.x1); p.car ||= !!l.car; } else gates.push({ x0: l.x0, x1: l.x1, car: !!l.car }); }
+  const S = Z.S, gates = [], open = S.fence === 'open'; // open = หน้าบ้านโล่งแบบหมู่บ้านสมัยใหม่ มีรั้วเฉพาะด้านข้างและหลัง
+  if (!open) for (const l of [...Z.lanes].sort((a, b) => a.x0 - b.x0)) { const p = gates.at(-1); if (p && l.x0 < p.x1 + 1) { p.x1 = Math.max(p.x1, l.x1); p.car ||= !!l.car; } else gates.push({ x0: l.x0, x1: l.x1, car: !!l.car }); }
   const runs = [], posts = [], run = (a, b) => {
     const L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 0.25) return; const n = Math.max(1, Math.ceil(L / 2.5 - 1e-6)), P = Array.from({ length: n + 1 }, (_, k) => [a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n]);
     for (const p of P) if (!posts.some((q) => Math.hypot(q.at[0] - p[0], q.at[1] - p[1]) < 0.1)) posts.push({ at: p });
     for (let k = 0; k < n; k++) runs.push([P[k], P[k + 1]]);
   };
-  let x = S.x0; for (const g of gates) { run([x, S.y0], [g.x0, S.y0]); x = g.x1; } run([x, S.y0], [S.x1, S.y0]);
+  let x = S.x0; if (!open) for (const g of gates) { run([x, S.y0], [g.x0, S.y0]); x = g.x1; } if (!open) run([x, S.y0], [S.x1, S.y0]);
   run([S.x1, S.y0], [S.x1, S.y1]); run([S.x1, S.y1], [S.x0, S.y1]); run([S.x0, S.y1], [S.x0, S.y0]);
   for (const g of gates) for (const gx of [g.x0, g.x1]) { const p = posts.find((q) => Math.hypot(q.at[0] - gx, q.at[1] - S.y0) < 0.1); if (p) p.gate = true; else posts.push({ at: [gx, S.y0], gate: true }); }
   return { gates, runs, posts, length: runs.reduce((a, [p, q]) => a + Math.hypot(p[0] - q[0], p[1] - q[1]), 0) };

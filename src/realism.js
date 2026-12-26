@@ -58,6 +58,9 @@ export const roofTex = (fin) => (fin === 'tile'
   ? make('roofTile', 256, 256, 0.66, 0.64, (g, w, h, r) => { wave(g, w, h, 128, false); for (const y of [0, 128]) { const gr = g.createLinearGradient(0, y, 0, y + 22); gr.addColorStop(0, 'rgba(40,40,40,0.55)'); gr.addColorStop(1, 'rgba(40,40,40,0)'); g.fillStyle = gr; g.fillRect(0, y, w, 22); } g.globalAlpha = 0.35; speckle(g, w, h, r, 2500, 150, 255); g.globalAlpha = 1; })
   : make('roofMetal', 256, 64, 1.0, 1.0, (g, w, h) => wave(g, w, h, 64, true)));
 const roofBump = (fin) => (fin === 'tile' ? make('roofTileB', 256, 256, 0.66, 0.64, (g, w, h) => { wave(g, w, h, 128, false); g.fillStyle = grey(40); g.fillRect(0, 0, w, 8); g.fillRect(0, 128, w, 8); }, false) : make('roofMetalB', 256, 64, 1.0, 1.0, (g, w, h) => wave(g, w, h, 64, true), false));
+// กระเบื้องแผ่นเรียบ: แถวละ 0.32 ม. สลับแนวครึ่งแผ่น เงาบางใต้ขอบซ้อน
+const flatDraw = (bump) => (g, w, h, r) => { for (const j of [0, 1]) for (let i = -1; i < 2; i++) { const x = (i + j / 2) * 128, y = j * 128, v = bump ? 150 : 214 + Math.floor(r() * 26); g.fillStyle = grey(v); g.fillRect(x, y, 128, 128); g.fillStyle = grey(bump ? 60 : 165); g.fillRect(x, y, 2, 128); } for (const y of [0, 128]) { const q = g.createLinearGradient(0, y, 0, y + 16); q.addColorStop(0, bump ? '#111' : 'rgba(25,25,30,.6)'); q.addColorStop(1, 'rgba(25,25,30,0)'); g.fillStyle = q; g.fillRect(0, y, w, 16); } };
+const flatTile = () => make('roofFlat', 256, 256, 0.66, 0.64, flatDraw(false)), flatBump = () => make('roofFlatB', 256, 256, 0.66, 0.64, flatDraw(true), false);
 // กระเบื้องผนังห้องน้ำ 0.30×0.60 (u ตามผนัง v ตามความสูง)
 const wallTile = () => make('wallTile', 256, 512, 0.6, 1.2, (g, w, h, r) => { g.fillStyle = grey(205); g.fillRect(0, 0, w, h); for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) { g.fillStyle = grey(246 - Math.floor(r() * 8)); g.fillRect(i * 128 + 2, j * 256 + 2, 124, 252); } speckle(g, w, h, r, 900, 228, 255); });
 
@@ -68,12 +71,12 @@ const cladding = () => make('cladding', 512, 512, 2.4, 1.2, (g, w, h, r) => { co
 // สีตั้งต้นของโหมดสมจริง (สีหรือสินค้าที่ผู้ใช้เลือกมาก่อนเสมอ)
 export const REAL = { wallExt: 0xf1ece2, siding: 0xb57a48, roofTile: 0x655249, roof: 0x8d9498, frame: 0x202326, wood: 0x7d4f2d, woodLight: 0xa56c3d, plinth: 0xa8a196, frameBeige: 0xe9e2d5, steel: 0x24272a, porch: 0xbdb6a9 };
 // ใส่หรือถอดลายบนวัสดุหลัก
-export function applyReal(M, on) {
+export function applyReal(M, on, look = {}) {
   const set = (mt, map, bump, bs = 0.02, rough) => { if (!mt) return; mt.userData.rough0 ??= mt.roughness; mt.map = on ? map : null; mt.bumpMap = on ? bump || null : null; mt.bumpScale = bs; mt.roughness = on && rough !== undefined ? rough : mt.userData.rough0; mt.needsUpdate = true; };
   for (const [k, mt] of Object.entries(M.floor)) set(mt, FLOOR[k]?.(), null, 0, k === 'tile' || k === 'wet' ? 0.35 : k === 'vinyl' || k === 'wood' ? 0.55 : undefined);
   set(M.wallExt, plaster(), plasterBump(), 0.35); set(M.wallInt, plaster(), plasterBump(), 0.12); set(M.plinth, concrete());
   M.siding.userData.map0 ??= M.siding.map; M.siding.map = on ? cladding() : M.siding.userData.map0; M.siding.needsUpdate = true;
-  set(M.roofTile, roofTex('tile'), roofBump('tile'), 3); set(M.roof, roofTex('metal'), roofBump('metal'), 2);
+  const flat = look.tile === 'flat'; set(M.roofTile, flat ? flatTile() : roofTex('tile'), flat ? flatBump() : roofBump('tile'), 3); set(M.roof, roofTex('metal'), roofBump('metal'), 2);
 }
 // UV หลังคาเป็นเมตร: u ขวางความลาด v ตามความลาด (ลอนวิ่งลงตามน้ำ)
 export function roofUV(geo, c, bot) {
