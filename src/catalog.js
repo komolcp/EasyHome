@@ -1,4 +1,5 @@
 // ทะเบียนบ้าน: ข้อมูลแบบ ตารางโครงสร้าง และรายการวัสดุของแต่ละหลังอยู่ใน src/houses/
+import { modernize } from './tones.js';
 import { araya1 } from './houses/araya1.js';
 import { thai5 } from './houses/thai5.js';
 import { parseHouse } from './importer.js';
@@ -336,7 +337,7 @@ export function registerCustom(id, text) {
   HOUSES[id] = r.def;
   return r;
 }
-export const defaultHouse = (id = 'araya1') => (HOUSES[id] || araya1).create();
+export const defaultHouse = (id = 'araya1') => modernize((HOUSES[id] || araya1).create(), HOUSES[id] ? id : 'araya1', Object.keys(HOUSES), isCustomId(id));
 
 // ตรวจไฟล์ที่เปิดเข้ามา และเติมส่วนที่ขาด
 export function normalize(m) {
@@ -351,6 +352,7 @@ export function normalize(m) {
   // ไฟล์รุ่นแรกไม่มีโครงสร้างและงานระบบ: เติมของแบบต้นฉบับ (ผูกกับกริดชื่อเดียวกัน)
   const d = defaultHouse(m.houseId);
   for (const k of ['structure', 'elec', 'sanitary', 'hvac', 'site', 'project']) if (!m[k]) m[k] = d[k];
+  if (!m.look || !Object.keys(m.look).length) m.look = d.look; // งานเดิมที่ไม่เคยเลือกสี: ใช้ชุดสี 3 โทนของแบบ
   if (m.brief) m.brief = cleanBrief(m.brief);
   if (m.products) m.products = cleanProducts(m.products);
   m.format = 'home_project/2';

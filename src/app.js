@@ -1,3 +1,4 @@
+import { TONES, toneLook, tonesOf } from './tones.js';
 import {
   clone, wallInfo, snap, fmt, pt, rx, ry, refNear, refsOnAxis, storeyView, storeys, levelOf, moveAlignment, nextId, KIND_LABEL, refAt, fmtL,
 } from './model.js';
@@ -118,11 +119,11 @@ function selLabel(sel = S.sel, m = S.model) {
 
 // ---------------- 3D + 2D ----------------
 const three = new House3D($('#view3d'));
-let pending3D = false;
+let pending3D = false, tonePv = null; // tonePv = สีที่กำลังลองดู ยังไม่บันทึก
 function schedule3D() {
   if (pending3D) return;
   pending3D = true;
-  requestAnimationFrame(() => { pending3D = false; three.build(S.model, S.sel); });
+  requestAnimationFrame(() => { pending3D = false; three.build(tonePv ? { ...S.model, look: tonePv.look } : S.model, S.sel); });
 }
 
 const hooks = {
@@ -426,9 +427,24 @@ const THEMES = {
   cottage: ['คอทเทจ ขาว–มินต์', { wallExt: '#f7f8f3', wallInt: '#f7f7f5', roof: '#e4e6e8', trim: '#ffffff', soffit: '#fafafa', frame: '#ffffff', door: '#f4f4f0', accent: '#b5d6c6', base: '#c5d2bf', step: '#eceae6', tile: 'flat', hood: 'none' }],
   orange: ['โมเดิร์น ส้ม–ขาว–กรม', { wallExt: '#f3efe8', wallInt: '#f7f7f5', roof: '#3c4150', trim: '#ee6f2b', case: '#f6f3ee', soffit: '#f2ece4', frame: '#17181a', door: '#8a5630', accent: '#ee6a24', base: '#8d9097', step: '#d9794a', rail: '#17181a', tile: 'flat', hood: 'none' }],
 };
+// แถบสี 3 โทนเหนือภาพ 3 มิติ: เลือกแล้วเห็นทันที · โหมดดู = ลองดูก่อน โหมดแก้ไข = บันทึกลงแบบ
+function renderTones() {
+  if (tonePv && tonePv.id !== S.model.houseId) tonePv = null;
+  const L = tonePv?.look || S.model.look || {}, t = tonesOf(L), el = $('#toneBar');
+  if (!el.children.length) {
+    el.innerHTML = `<b>สีบ้าน</b>${[['หลัก 60%', 'ผนัง'], ['รอง 30%', 'หลังคา ขอบ วงกบ'], ['เน้น 10%', 'ประตู ไม้ ระแนง ฝ้าชายคา']].map(([n, d], i) => `<label title="${d}"><input type="color" data-tone="${i}" aria-label="สี${n} ${d}">${n}</label>`).join('')}<div class="tones">${Object.entries(TONES).map(([k, [n, ...c]]) => `<button data-tones="${k}" title="${n}" aria-label="ชุดสี ${n}">${c.map((x) => `<i style="background:${x}"></i>`).join('')}</button>`).join('')}</div><button id="toneKeep" class="primary" hidden>ใช้สีนี้</button>`;
+    const pick = (c, name, done) => { const old = tonePv?.look || S.model.look || {}, look = toneLook(...c, { ...(old.tile ? { tile: old.tile } : {}), ...(old.hood ? { hood: old.hood } : {}) }); if (done && S.edit) { tonePv = null; const before = state(); S.model.look = look; commit(`สีบ้าน: ${name}`, before); } else { tonePv = { id: S.model.houseId, look, name }; schedule3D(); renderTones(); } };
+    const cur = () => [...el.querySelectorAll('[data-tone]')].map((x) => x.value);
+    el.addEventListener('input', (e) => { if (e.target.dataset.tone) pick(cur(), 'เลือกเอง', false); });
+    el.addEventListener('change', (e) => { if (e.target.dataset.tone && S.edit) pick(cur(), `เลือกเอง ${cur().join(' ')}`, true); });
+    el.addEventListener('click', (e) => { const b = e.target.closest('[data-tones]'); if (b) { const [n, ...c] = TONES[b.dataset.tones]; pick(c, n, true); } if (e.target.id === 'toneKeep' && tonePv && needEdit()) { const { look, name } = tonePv, before = state(); tonePv = null; S.model.look = look; commit(`สีบ้าน: ${name}`, before); } });
+  }
+  el.querySelectorAll('[data-tone]').forEach((x, i) => { if (document.activeElement !== x || x.value !== t[i]) x.value = t[i]; });
+  el.querySelectorAll('[data-tones]').forEach((b) => b.classList.toggle('on', TONES[b.dataset.tones].slice(1).join() === t.join())); $('#toneKeep').hidden = !tonePv;
+}
 function lookHTML(m) {
   const L = m.look || {}, base = { wallExt: '#e6dccb', wallInt: '#f4f0e8', roof: '#8a4b38' }, lab = { wallExt: 'สีทาภายนอก', wallInt: 'สีทาภายใน', roof: 'สีหลังคา' };
-  return `<details data-sec="look" ${open.has('look') ? 'open' : ''}><summary>สี วัสดุ และสไตล์สมัยใหม่</summary><p class="note">เลือกชุดสีทั้งหลังในครั้งเดียว แล้วปรับทีละส่วนได้</p><div class="themes">${Object.entries(THEMES).map(([k, [n, t]]) => `<button data-theme="${k}"><i>${[t.wallExt, t.accent, t.frame, t.roof].map((c) => `<b style="background:${c}"></b>`).join('')}</i>${n}</button>`).join('')}<button data-theme="">คืนสีเดิมของโปรแกรม</button></div>${Object.keys(lab).map((k) => `<label class="f"><span>${lab[k]}</span><input type="color" data-root="1" data-f="look.${k}" data-t="text" value="${esc(L[k] || base[k])}"></label><div class="swatch">${PALETTE[k].map((c) => `<button data-look="${k}:${c}" style="background:${c}" title="${c}"></button>`).join('')}</div>`).join('')}
+  return `<details data-sec="look" ${open.has('look') ? 'open' : ''}><summary>สี วัสดุ และสไตล์สมัยใหม่</summary><p class="note">เลือกชุดสีทั้งหลังในครั้งเดียว แล้วปรับทีละส่วนได้</p><div class="themes">${Object.entries(THEMES).map(([k, [n, t]]) => `<button data-theme="${k}"><i>${[t.wallExt, t.accent, t.frame, t.roof].map((c) => `<b style="background:${c}"></b>`).join('')}</i>${n}</button>`).join('')}<button data-theme="">คืนชุดสีตั้งต้นของแบบ</button></div>${Object.keys(lab).map((k) => `<label class="f"><span>${lab[k]}</span><input type="color" data-root="1" data-f="look.${k}" data-t="text" value="${esc(L[k] || base[k])}"></label><div class="swatch">${PALETTE[k].map((c) => `<button data-look="${k}:${c}" style="background:${c}" title="${c}"></button>`).join('')}</div>`).join('')}
     ${Object.keys(LOOK_BASE).map((k) => `<label class="f"><span>${LOOK_LABEL[k]}${L[k] ? `<button class="link sm" data-look="${k}:">ใช้ค่าเดิม</button>` : ''}</span><input type="color" data-root="1" data-f="look.${k}" data-t="text" value="${esc(L[k] || LOOK_BASE[k])}"></label>`).join('')}
     <label class="f"><span>แบบกระเบื้อง</span><select data-root="1" data-f="look.tile" data-t="text"><option value="wave" ${L.tile !== 'flat' ? 'selected' : ''}>ลอนโค้ง</option><option value="flat" ${L.tile === 'flat' ? 'selected' : ''}>แผ่นเรียบสมัยใหม่</option></select></label>
     <label class="f"><span>คิ้วปูนเหนือช่องเปิด</span><select data-root="1" data-f="look.hood" data-t="text"><option value="on" ${L.hood !== 'none' ? 'selected' : ''}>มี</option><option value="none" ${L.hood === 'none' ? 'selected' : ''}>ไม่มี (เรียบแบบสมัยใหม่)</option></select></label>
@@ -529,7 +545,7 @@ $('#props').addEventListener('click', (e) => {
   const pick = e.target.closest('[data-pick]');
   if (pick) { const [kind, id] = pick.dataset.pick.split(':'); return pickItem(kind, id); }
   const th = e.target.closest('[data-theme]');
-  if (th) { if (!needEdit()) return; const before = state(), t = THEMES[th.dataset.theme]; if (t) S.model.look = { ...t[1] }; else delete S.model.look; commit(t ? `ชุดสี: ${t[0]}` : 'คืนสีเดิมของโปรแกรม', before); return; }
+  if (th) { if (!needEdit()) return; const before = state(), t = THEMES[th.dataset.theme]; if (t) S.model.look = { ...t[1] }; else S.model.look = defaultHouse(S.model.houseId).look; tonePv = null; commit(t ? `ชุดสี: ${t[0]}` : 'คืนชุดสีตั้งต้นของแบบ', before); return; }
   const lk = e.target.closest('[data-look]');
   if (lk) { if (!needEdit()) return; const [k, c] = lk.dataset.look.split(':'), before = state(), old = S.model.look?.[k]; S.model.look = { ...(S.model.look || {}), [k]: c }; if (!c) delete S.model.look[k]; e.preventDefault(); commit(`${LOOK_LABEL[k]}: ${old || 'ค่าตั้งต้น'} → ${c || 'ค่าตั้งต้น'}`, before); return; }
   const sk = e.target.closest('[data-skin]')?.dataset.skin, sd = e.target.closest('[data-skindel]')?.dataset.skindel, wl = S.sel?.kind === 'wall' && findSel();
@@ -590,7 +606,7 @@ function renderLog() {
 let syncRibbon = null; // แถบเครื่องมือและรายการมุมมอง
 function refresh() {
   plan.render(vw(), S.sel);
-  schedule3D();
+  renderTones(); schedule3D();
   renderPanel();
   document.body.classList.toggle('editing', S.edit);
   $('#editOn').hidden = S.edit; $('#editDone').hidden = $('#editCancel').hidden = !S.edit; $('#modeText').textContent = S.edit ? `โหมดแก้ไข · แก้แล้ว ${Math.max(0, S.log.length - (S.round?.log.length || 0))} รายการ` : 'โหมดดู';

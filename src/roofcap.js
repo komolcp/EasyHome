@@ -1,4 +1,4 @@
-// งานปิดรอยต่อหลังคา: ครอบสัน ครอบตะเข้สัน (ลงปูนทราย ซ้อนแผ่นจากล่างขึ้นบน) รางตะเข้โลหะ ครอบข้างปลายจั่ว และแผ่นปิดรอยต่อชนผนัง
+// งานปิดรอยต่อหลังคา: ครอบสัน ครอบตะเข้สัน (ลงปูนทราย ซ้อนแผ่นจากล่างขึ้นบน) รางตะเข้โลหะใต้กระเบื้อง ชายกระเบื้องที่เชิงชาย ครอบข้างปลายจั่ว และแผ่นปิดรอยต่อชนผนัง
 // อ่านแนวจาก roofEdges ของแบบ จึงขยับตามเมื่อแก้หลังคา
 import * as THREE from 'three';
 import { pt, wallInfo, wallTop, wallBase, roofEdges, roofUnderside, roofCovers, inPoly } from './model.js';
@@ -33,6 +33,7 @@ export function roofSeams(m) {
   for (let i = 0; i < out.length; i++) for (let j = i + 1; j < out.length; j++) {
     const s = out[i], t = out[j]; if (s.kind !== t.kind || s.tile !== t.tile || Math.abs(dot(unit(add(s.b, s.a, -1)), unit(add(t.b, t.a, -1)))) < 0.9998) continue;
     const g1 = grad(s.r), g2 = grad(t.r); if (g1[0] !== g2[0] || g1[1] !== g2[1]) { if (!s.q || !t.q) continue; const g3 = grad(t.q); if (g1[0] !== g3[0] || g1[1] !== g3[1]) continue; }
+    if ((same(s.a, t.a) && same(s.b, t.b)) || (same(s.a, t.b) && same(s.b, t.a))) { out.splice(j, 1); j--; continue; } // แนวเดียวกันซ้ำสองรอบ
     const m1 = same(s.b, t.a) ? [s.a, t.b] : same(s.b, t.b) ? [s.a, t.a] : same(s.a, t.a) ? [s.b, t.b] : same(s.a, t.b) ? [s.b, t.a] : null;
     if (m1) { [s.a, s.b] = m1; out.splice(j, 1); i = -1; break; }
   }
@@ -50,6 +51,12 @@ class Tri {
     g.computeVertexNormals(); const o = new THREE.Mesh(g, mat); o.castShadow = o.receiveShadow = true; o.userData.cap = true; return o;
   }
 }
+// ผิวที่ต่อเนื่องกับแผ่นหลังคา: UV ชุดเดียวกับ roofUV ลายกระเบื้องจึงต่อกันพอดี
+class Skin extends Tri {
+  constructor() { super(); this.uv = []; }
+  face(r, ...P) { const g = grad(r), L = Math.hypot(...g), e = L > 1e-6 ? [g[0] / L, g[1] / L] : [0, 1], k = Math.sqrt(1 + L * L), at = (q) => [q[0] * -e[1] + q[1] * e[0], (q[0] * e[0] + q[1] * e[1]) * k]; for (let i = 1; i + 1 < P.length; i++) { this.tri(P[0], P[i], P[i + 1]); for (const q of [P[0], P[i], P[i + 1]]) this.uv.push(...at(q)); } }
+  mesh(mat) { const o = super.mesh(mat, [0, 0]); o.geometry.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2)); return o; }
+}
 // ทิศในระนาบหลังคา ตั้งฉากกับรอยต่อ ชี้ออกจากรอยต่อไปทาง w
 const inPlane = (r, w, d) => { const g = grad(r), v = [w[0], w[1], g[0] * w[0] + g[1] * w[1]]; return unit(add(v, d, -dot(v, d))); };
 
@@ -60,30 +67,43 @@ function capTile(T, o, d, a1, a2, u, s0, s1, R, H) {
   for (let i = 0; i < N; i++) { T.quad(lo[i], lo[i + 1], lip[i + 1], lip[i]); T.quad(lip[i], lip[i + 1], neck[i + 1], neck[i]); T.quad(neck[i], neck[i + 1], hi[i + 1], hi[i]); }
   const c0 = add(add(o, d, s0), u, -0.03), c1 = add(add(o, d, s1), u, -0.03);
   for (let i = 0; i < N; i++) { T.tri(lo[i + 1], lo[i], c0); T.tri(hi[i], hi[i + 1], c1); }
+  T.quad(lo[0], c0, c1, hi[0]); T.quad(c0, lo[N], hi[N], c1); // ปิดท้องครอบส่วนที่ยื่นพ้นขอบ
 }
 
 export function roofCaps(m, mats) {
-  const G = new THREE.Group(), K = { tile: new Tri(), metal: new Tri(), bed: new Tri(), flash: new Tri() }, seams = roofSeams(m), ends = [];
+  const G = new THREE.Group(), K = { tile: new Tri(), metal: new Tri(), bed: new Tri(), flash: new Tri(), skinT: new Skin(), skinM: new Skin() }, seams = roofSeams(m), ends = [];
+  const caps = seams.filter((s) => s.kind === 'ridge' || s.kind === 'hip'), free = (p, me) => !caps.some((s) => s !== me && [s.a, s.b].some((q) => Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]) < 0.12)); // ปลายสันที่ไม่ต่อกับสันอื่น
+  const eaves = seams.filter((s) => s.kind === 'eave'), skin = (r) => (r.fin === 'tile' ? K.skinT : K.skinM);
   for (const s of seams) {
-    if (s.kind === 'eave') continue;
+    if (s.kind === 'eave') { // แผ่นหลังคายื่นพ้นเชิงชาย 5 ซม. มุมต่อกันพอดีทั้งมุมนอกและมุมใน
+      const t = s.r.fin === 'tile' ? 0.035 : 0.022, X = 0.05, L = Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]), e = [(s.b[0] - s.a[0]) / L, (s.b[1] - s.a[1]) / L], g = grad(s.r), dz = -(g[0] * s.w[0] + g[1] * s.w[1]) * X;
+      const turn = (p, k) => { const o = eaves.find((q) => q !== s && Math.abs(q.w[0] * e[1] - q.w[1] * e[0]) < 0.1 && [q.a, q.b].some((z) => Math.hypot(z[0] - p[0], z[1] - p[1], z[2] - p[2]) < 0.05)); return o ? (k * (o.w[0] * e[0] + o.w[1] * e[1]) < 0 ? X : -X) : 0; };
+      const far = (p, k) => { const x = turn(p, k) * k; return [p[0] - s.w[0] * X + e[0] * x, p[1] - s.w[1] * X + e[1] * x, p[2] + dz]; }, up = (p, h) => [p[0], p[1], p[2] + h], A = far(s.a, -1), B = far(s.b, 1), S = skin(s.r);
+      S.face(s.r, up(s.a, 0.002), up(s.b, 0.002), up(B, 0.002), up(A, 0.002)); S.face(s.r, up(A, 0.002), up(B, 0.002), up(B, -t), up(A, -t)); S.face(s.r, up(A, -t), up(B, -t), up(s.b, -t), up(s.a, -t)); S.face(s.r, up(s.a, 0.002), up(A, 0.002), up(A, -t), up(s.a, -t)); S.face(s.r, up(s.b, 0.002), up(B, 0.002), up(B, -t), up(s.b, -t));
+      continue;
+    }
     let { a, b } = s; if (a[2] > b[2] + 1e-4) [a, b] = [b, a]; // เริ่มจากปลายล่างขึ้นบน
     const D = add(b, a, -1), L = len(D), d = unit(D), w2 = [-s.w[0], -s.w[1]], a1 = inPlane(s.r, s.w, d);
-    if (s.kind === 'valley') { // รางตะเข้: แผ่นโลหะพับ กว้างข้างละ 0.16 ขอบยกกันน้ำล้น
-      const a2 = inPlane(s.q, w2, d), u = unit(add(a1, a2)), o = add(a, u, 0.006), e = add(b, u, 0.006);
-      for (const k of [a1, a2]) { const p = add(o, k, 0.16), q = add(e, k, 0.16), n = add(p, u, 0.022), z = add(q, u, 0.022); K.flash.quad(o, e, q, p); K.flash.quad(p, q, z, n); K.flash.quad(n, z, add(z, k, 0.03), add(n, k, 0.03)); }
+    if (s.kind === 'valley') { // รางตะเข้อยู่ใต้กระเบื้อง: แผ่นโลหะพับตามร่อง แล้วชายกระเบื้องสองฝั่งยื่นทับ เหลือร่องน้ำกว้างราว 12 ซม.
+      const a2 = inPlane(s.q, w2, d), u = unit(add(a1, a2)), lo = add(a, d, -0.04);
+      for (const [r, k] of [[s.r, a1], [s.q, a2]]) {
+        const g = grad(r), n = unit([-g[0], -g[1], 1]), t = r.fin === 'tile' ? 0.034 : 0.02, S = skin(r), at = (o, x, h) => add(add(o, k, x), n, h);
+        K.flash.quad(add(lo, u, 0.003), add(b, u, 0.003), at(b, 0.09, 0.003), at(lo, 0.09, 0.003));
+        S.face(r, at(lo, 0.06, t), at(b, 0.06, t), at(b, 0.3, 0.003), at(lo, 0.3, 0.003)); S.face(r, at(lo, 0.06, t), at(b, 0.06, t), at(b, 0.06, 0), at(lo, 0.06, 0)); S.face(r, at(lo, 0.06, t), at(lo, 0.3, 0.003), at(lo, 0.06, 0));
+      }
       continue;
     }
     if (s.kind === 'ridge' || s.kind === 'hip') {
       const a2 = inPlane(s.q, w2, d), u = unit(add([0, 0, 0], add(a1, a2), -1)), mt = s.tile || s.q.fin === 'tile';
       if (mt) {
-        const R = 0.15, H = 0.17, n = Math.max(1, Math.round(L / 0.33)), st = L / n;
-        for (let i = 0; i < n; i++) capTile(K.tile, a, d, a1, a2, u, i * st - (i ? 0.045 : 0.03), (i + 1) * st + (i === n - 1 ? 0.03 : 0), R, H);
+        const R = 0.15, H = 0.17, n = Math.max(1, Math.round(L / 0.33)), st = L / n, x0 = s.kind === 'hip' ? 0.09 : free(a, s) ? 0.08 : 0.03, x1 = free(b, s) ? 0.08 : 0.03; // ปลายสันที่จั่วยื่นพ้นครอบข้าง
+        for (let i = 0; i < n; i++) capTile(K.tile, a, d, a1, a2, u, i * st - (i ? 0.045 : x0), (i + 1) * st + (i === n - 1 ? x1 : 0), R, H);
         const o = add(add(a, u, 0.012), d, -0.02), e = add(add(b, u, 0.012), d, 0.02); // ปูนทรายอุดใต้ครอบ
-        for (const k of [a1, a2]) { const p = add(o, k, 0.185), q = add(e, k, 0.185); K.bed.quad(add(o, u, 0.03), add(e, u, 0.03), q, p); K.bed.quad(p, q, add(q, u, -0.02), add(p, u, -0.02)); }
+        for (const k of [a1, a2]) { const p = add(o, k, 0.148), q = add(e, k, 0.148); K.bed.quad(add(o, u, 0.03), add(e, u, 0.03), q, p); K.bed.quad(p, q, add(q, u, -0.02), add(p, u, -0.02)); }
         ends.push([a, u], [b, u]);
       } else for (const k of [a1, a2]) { // ครอบแผ่นพับยาวต่อเนื่อง ปลายพับลง
-        const o = add(add(a, u, 0.045), d, -0.02), e = add(add(b, u, 0.045), d, 0.02), p = add(add(o, k, 0.2), u, -0.012), q = add(add(e, k, 0.2), u, -0.012), z = [0, 0, -0.035];
-        K.metal.quad(o, e, q, p); K.metal.quad(p, q, add(q, z), add(p, z)); K.metal.tri(o, p, add(add(a, d, -0.02), u, -0.02)); K.metal.tri(e, q, add(add(b, d, 0.02), u, -0.02));
+        const f0 = s.kind === 'hip' ? 0.08 : 0.05, o = add(add(a, u, 0.045), d, -f0), e = add(add(b, u, 0.045), d, 0.05), p = add(add(o, k, 0.2), u, -0.012), q = add(add(e, k, 0.2), u, -0.012), z = [0, 0, -0.035];
+        K.metal.quad(o, e, q, p); K.metal.quad(p, q, add(q, z), add(p, z)); K.metal.tri(o, p, add(add(a, d, -f0), u, -0.02)); K.metal.tri(e, q, add(add(b, d, 0.05), u, -0.02));
       }
       continue;
     }
@@ -101,14 +121,17 @@ export function roofCaps(m, mats) {
     }
     const out = [w2[0] * 0.03, w2[1] * 0.03, 0], T = s.tile ? K.tile : K.metal, n = s.tile ? Math.max(1, Math.round(L / 0.33)) : 1, st = L / n;
     for (let i = 0; i < n; i++) { // ครอบข้างรูปตัวแอล ทับกันทีละแผ่นจากชายคาขึ้นไป
-      const p = add(a, d, i * st - (i ? 0.03 : 0)), q = add(a, d, (i + 1) * st), l0 = s.tile ? 0.05 : 0.03, l1 = s.tile ? 0.03 : 0.03, dn = -0.16;
+      const p = add(a, d, i * st - (i ? 0.03 : s.kind === 'verge' ? 0.055 : 0.03)), q = add(a, d, (i + 1) * st + (i === n - 1 && s.kind === 'top' ? 0.03 : 0)), l0 = s.tile ? 0.05 : 0.03, l1 = s.tile ? 0.03 : 0.03, dn = -thick(s.r) - 0.02;
       const A = [add(add(p, a1, 0.13), up, l0 - 0.012), add(add(p, out), up, l0), add(add(p, out), up, dn)], B = [add(add(q, a1, 0.13), up, l1 - 0.012), add(add(q, out), up, l1), add(add(q, out), up, dn)];
-      T.quad(A[0], A[1], B[1], B[0]); T.quad(A[1], A[2], B[2], B[1]); const b0 = add(p, up, -0.02), b1 = add(q, up, -0.02);
+      T.quad(A[0], A[1], B[1], B[0]); T.quad(A[1], A[2], B[2], B[1]); const f0 = add(A[2], a1, 0.07), f1 = add(B[2], a1, 0.07); T.quad(A[2], f0, f1, B[2]); // พับเข้าใต้เชิงชาย
+      const b0 = add(p, up, -0.02), b1 = add(q, up, -0.02);
       T.tri(A[0], A[1], b0); T.tri(A[1], A[2], b0); T.tri(B[1], B[0], b1); T.tri(B[2], B[1], b1);
     }
   }
   if (K.tile.p.length) G.add(K.tile.mesh(mats.tile, [0.083, 0.2]));
   if (K.metal.p.length) G.add(K.metal.mesh(mats.metal, [0.2, 0.2]));
+  if (K.skinT.p.length) G.add(K.skinT.mesh(mats.tile));
+  if (K.skinM.p.length) G.add(K.skinM.mesh(mats.metal));
   if (K.bed.p.length) G.add(K.bed.mesh(mats.bed, [0, 0]));
   if (K.flash.p.length) G.add(K.flash.mesh(mats.flash, [0, 0]));
   // ครอบสามทาง: จุดที่สันหรือตะเข้สันมาพบกันตั้งแต่สองแนว

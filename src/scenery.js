@@ -1,5 +1,6 @@
 // ฉากธรรมชาติของโหมดสมจริง: ท้องฟ้ามีเมฆ ภูเขาซ้อนชั้นในหมอก ทุ่งนา ถนนหน้าบ้าน แนวต้นไม้
 // และของแต่งสวนที่เห็นเฉพาะในภาพ: หญ้า บ่อบัว หินก้อน เฟิร์น เสาไฟทางเดิน (ไม่อยู่ในแบบและไม่คิดราคา)
+import { pt, rectOf, inPoly } from './model.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { V } from './scene3d.js';
@@ -173,9 +174,9 @@ export class Scenery {
     const trunks = G.plants.map((p) => [p.at[0], p.at[1], PLANTS[p.t]?.kind === 'tree' || PLANTS[p.t]?.kind === 'palm' ? 0.45 : 0.55]), freeOf = (x, y, d) => trunks.every((t) => Math.hypot(t[0] - x, t[1] - y) > d + t[2]);
     const mesh = (geo, mat, x, h, y, sh = true) => { const o = new THREE.Mesh(geo, mat); o.position.copy(V(x, h, y)); o.castShadow = sh; o.receiveShadow = true; g.add(o); return o; };
     const rocks = []; const rock = (x, y, s) => rocks.push([x, y, s]);
-    // บ่อบัว: เลือกที่ว่างค่อนมาทางหน้าบ้าน
-    let pond = null;
-    for (const R of [2.1, 1.7, 1.35, 1.05]) { let best = -1e9; for (let y = S.y0 + R + 0.7; y < S.y1 - R; y += 0.5) for (let x = S.x0 + R + 0.7; x < S.x1 - R; x += 0.5) if (clear(x, y, R + 0.35) && freeOf(x, y, R * 0.9)) { const v = -y - Math.abs(x - (S.x0 + S.x1) / 2) * 0.15; if (v > best) { best = v; pond = [x, y, R]; } } if (pond) break; }
+    // บ่อบัว: เลือกที่ว่างค่อนมาทางหน้าบ้าน ไม่อยู่ใต้ถุนหรือใต้ชายคา
+    let pond = null; const open = (x, y, R) => !m.roofs.some((q) => { const b = rectOf(m, q); return x > b.x0 - R && x < b.x1 + R && y > b.y0 - R && y < b.y1 + R; }) && !m.rooms.some((q) => (q.f || 1) > 1 && inPoly(x, y, q.poly.map((p) => pt(m, p)), R));
+    for (const R of [2.1, 1.7, 1.35, 1.05]) { let best = -1e9; for (let y = S.y0 + R + 0.7; y < S.y1 - R; y += 0.5) for (let x = S.x0 + R + 0.7; x < S.x1 - R; x += 0.5) if (clear(x, y, R + 0.35) && open(x, y, R * 0.8) && freeOf(x, y, R * 0.9)) { const v = -y - Math.abs(x - (S.x0 + S.x1) / 2) * 0.15; if (v > best) { best = v; pond = [x, y, R]; } } if (pond) break; }
     if (pond) {
       const [px, py, R] = pond, f = (a) => R * (0.86 + 0.1 * Math.sin(a * 2 + 1) + 0.05 * Math.sin(a * 3 + 2)), P = Array.from({ length: 40 }, (_, i) => { const a = (i / 40) * Math.PI * 2; return new THREE.Vector2(Math.cos(a) * f(a), Math.sin(a) * f(a)); });
       const rim = new THREE.Shape(P.map((q) => q.clone().multiplyScalar(1.09))); mesh(new THREE.ShapeGeometry(rim).rotateX(-Math.PI / 2), T.verge, px, 0.02, py, false); this.water = mesh(new THREE.ShapeGeometry(new THREE.Shape(P)).rotateX(-Math.PI / 2), T.water, px, 0.035, py, false);

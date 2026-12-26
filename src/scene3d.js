@@ -3,8 +3,9 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
-import { pt, wallInfo, wallTop, wallBase, roofUnderside, roofPolys, rectOf, rectPts, groundAt, inPoly, onWall as onWallPt, rampHeight, stairTreads, levelOf, OUTDOOR, freePosts } from './model.js';
+import { pt, wallInfo, wallTop, wallBase, roofUnderside, roofPolys, rectOf, rectPts, groundAt, inPoly, onWall as onWallPt, rampHeight, stairTreads, levelOf, OUTDOOR, allPosts, roofCovers } from './model.js';
 import { cat } from './catalog.js';
+import { roofSteel } from './engineering.js';
 import { SLOT_MAT } from './products.js';
 import { sunVector } from './sun.js';
 import { buildSystems, buildLamps } from './systems3d.js';
@@ -248,18 +249,41 @@ export class House3D {
       const y0 = pt(m, [s.x0, s.yTop])[1], y1 = y0 + s.dir * s.going * (s.n - 1), [lo, hi2, a, b] = s.dir < 0 ? [y1, y0, s.h0, s.h1] : [y0, y1, s.h1, s.h0];
       for (const x of [T[0].x0, T[0].x1]) add(new THREE.Mesh(prism([[x - 0.025, lo], [x + 0.025, lo], [x + 0.025, hi2], [x - 0.025, hi2]], [a, a, b, b].map((h) => Math.max(0.02, h - 0.2)), [a, a, b, b].map((h) => h + 0.02)), M.wood));
     }
-    // บ้านยกพื้น: เห็นเสาและคานใต้ถุน
-    if ((m.raised || m.upper?.length) && !this.opts.struct) {
-      const { BEAMS, COLUMNS } = cat(m); tag('post');
-      for (const p of m.structure.posts) { const C = COLUMNS[p.type], [x, y] = pt(m, p.at); const b0 = p.base ?? -0.1; add(new THREE.Mesh(new THREE.BoxGeometry(C.b, p.top - b0, C.h), M.wallExt)).position.copy(V(x, (p.top + b0) / 2, y)); }
-      for (const b of m.structure.beams) {
+    // เสาทุกต้นตามแบบโครงสร้าง (ค.ส.ล. ไม้ เหล็ก) · บ้านยกพื้นหรือหลายชั้นเห็นคานและตงใต้พื้นด้วย
+    if (tag('post'), m.structure && !this.opts.struct) {
+      const { BEAMS, STEEL } = cat(m), steel = roofSteel(m), high = m.raised || m.upper?.length, metal = () => skinMat(look.frame || '#3b3f43');
+      for (const p of allPosts(m, cat(m), steel)) {
+        if (!high && p.inOp) continue; const s = Math.max(p.b, p.h) / 2, k = p.mat === 'conc' ? 0 : 0.002; let hi2 = p.top;
+        for (const r of m.roofs) if (roofCovers(m, r, p.x, p.y, 0.2)) { const h = roofUnderside(m, r, p.x, p.y) - s * Math.tan((r.pitch * Math.PI) / 180); if (h > p.top - 0.6 && h < hi2) hi2 = h; } // หัวเสาไม่ทะลุหลังคา
+        if (hi2 - p.base < 0.05) continue;
+        add(new THREE.Mesh(new THREE.BoxGeometry(p.b - k, hi2 - p.base, p.h - k), p.mat === 'wood' ? M.wood : p.mat === 'steel' ? metal() : M.wallExt)).position.copy(V(p.x, (hi2 + p.base) / 2, p.y));
+      }
+      if (high) for (const b of m.structure.beams) {
         if (b.level !== 'floor' || b.top < 0.3 || (!m.raised && !(b.f > 1))) continue;
         const B = BEAMS[b.type], p = pt(m, b.a), q = pt(m, b.b), d = Math.hypot(q[0] - p[0], q[1] - p[1]); if (d < 0.05) continue;
         const n = [(-(q[1] - p[1]) / d) * (B.b / 2 - 0.001), ((q[0] - p[0]) / d) * (B.b / 2 - 0.001)], t = b.top - 0.004;
         add(new THREE.Mesh(prism([[p[0] - n[0], p[1] - n[1]], [q[0] - n[0], q[1] - n[1]], [q[0] + n[0], q[1] + n[1]], [p[0] + n[0], p[1] + n[1]]], Array(4).fill(t - B.h), Array(4).fill(t)), M.wallExt));
       }
-    } else if (tag('post'), !this.opts.struct && m.structure?.posts?.length) { // บ้านชั้นเดียว: เสาลอยที่ไม่อยู่ในผนัง เช่น เสาเฉลียง ให้เห็นในภาพสถาปัตย์ตามแบบโครงสร้าง
-      for (const p of freePosts(m, cat(m).COLUMNS)) add(new THREE.Mesh(new THREE.BoxGeometry(p.b, p.top - p.base, p.h), M.wallExt)).position.copy(V(p.x, (p.top + p.base) / 2, p.y));
+      // หลังคา ค.ส.ล. และคานลอยนอกห้องที่มีเฉพาะในแบบโครงสร้าง เช่น หลังคาเฉลียง ดาดฟ้า
+      const { SLABS } = cat(m), rooms = m.rooms.filter((r) => !OUTDOOR.test(r.name)).map((r) => ({ f: r.f || 1, p: r.poly.map((q) => pt(m, q)) })), inHouse = (x, y, h) => rooms.some((r) => inPoly(x, y, r.p, 0.06) && levelOf(m, r.f) < h - 0.5);
+      for (const p of only ? [] : m.structure.panels || []) {
+        const b = rectOf(m, p), cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2; if (!p.roof && p.top < levelOf(m, p.f) + 1.6) continue;
+        if (m.roofs.some((r) => roofCovers(m, r, cx, cy) && roofUnderside(m, r, cx, cy) < p.top + 1) || m.slabs.some((s) => { const q = rectOf(m, s); return cx > q.x0 && cx < q.x1 && cy > q.y0 && cy < q.y1 && Math.abs(s.top - p.top) < 0.6; }) || m.rooms.some((r) => Math.abs(r.level - p.top) < 0.4 && inPoly(cx, cy, r.poly.map((q) => pt(m, q))))) continue;
+        const e = 0.1, c = rectPts({ x0: b.x0 - e, x1: b.x1 + e, y0: b.y0 - e, y1: b.y1 + e }), t = SLABS[p.type]?.t || 0.1, a1 = p.top2 ?? p.top; tag('slab', p.f, { top: p.top, rc: true });
+        add(new THREE.Mesh(prism(c, [p.top - t, a1 - t, a1 - t, p.top - t], [p.top, a1, a1, p.top]), look.canopy || look.trim ? skinMat(look.canopy || look.trim) : M.wallExt)); tag('post');
+      }
+      if (!only) for (const b of m.structure.beams) {
+        const B = BEAMS[b.type], p = pt(m, b.a), q = pt(m, b.b), d = Math.hypot(q[0] - p[0], q[1] - p[1]), lv = levelOf(m, b.f); if (!B || d < 0.05 || b.top < lv + 1.8 || (b.level === 'floor' && b.f > 1)) continue;
+        const cx = (p[0] + q[0]) / 2, cy = (p[1] + q[1]) / 2; if (inHouse(cx, cy, b.top)) continue;
+        const n = [(-(q[1] - p[1]) / d) * (B.b / 2 - 0.002), ((q[0] - p[0]) / d) * (B.b / 2 - 0.002)], cut = (x, y, h) => Math.min(h, ...m.roofs.filter((r) => roofCovers(m, r, x, y)).map((r) => roofUnderside(m, r, x, y)).filter((v) => v > h - 0.5)) - 0.004, low = b.top2 === undefined || b.top2 === b.top ? Math.min(...[0, 0.25, 0.5, 0.75, 1].map((k) => cut(p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k, b.top))) : null, t1 = low ?? cut(...p, b.top), t2 = low ?? cut(...q, b.top2);
+        add(new THREE.Mesh(prism([[p[0] - n[0], p[1] - n[1]], [q[0] - n[0], q[1] - n[1]], [q[0] + n[0], q[1] + n[1]], [p[0] + n[0], p[1] + n[1]]], [t1 - B.h, t2 - B.h, t2 - B.h, t1 - B.h], [t1, t2, t2, t1]), M.wallExt));
+      }
+      const deck = Math.max(m.floorLevel, ...(m.upper || []).map((u) => u.level)); // คานและตงไม้/เหล็กใต้พื้น
+      if (high) for (const t of steel) {
+        const S = STEEL[t.type]; if (S.draw === 'post' || Math.max(t.a[2], t.b[2]) > deck + 0.05 || Math.min(t.a[2], t.b[2]) < 0.3) continue;
+        const a = V(t.a[0], t.a[2], t.a[1]), b = V(t.b[0], t.b[2], t.b[1]), L = a.distanceTo(b); if (L < 0.05) continue;
+        const o = new THREE.Mesh(new THREE.BoxGeometry(S.b - 0.002, S.h - 0.002, L), /ไม้/.test(S.name || '') ? M.wood : metal()); o.position.copy(a.clone().lerp(b, 0.5)); o.lookAt(b); add(o);
+      }
     }
     for (const rp of m.ramps) { tag('ramp', 1, { top: 0 });
       const c = rectPts(rectOf(m, rp));

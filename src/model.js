@@ -53,17 +53,23 @@ export function wallInfo(m, w) {
   return { ax, ay, bx, by, L, ux: dx / L, uy: dy / L, nx: -dy / L, ny: dx / L };
 }
 export const wallSpot = (m, w) => [...pt(m, w.a), ...pt(m, w.b)].map((v) => v.toFixed(2)).join(' ');
-// เสาโครงสร้างที่ตั้งลอยนอกผนัง (เช่น เสาเฉลียง) และสูงพ้นพื้น ให้แสดงในแบบสถาปัตย์ด้วย
-export function freePosts(m, COLUMNS) {
-  const W = m.walls.map((w) => ({ I: wallInfo(m, w), t: w.t || 0.1 }));
-  const out = [];
-  for (const p of m.structure?.posts || []) {
-    const C = COLUMNS?.[p.type]; if (!C || p.top < (m.floorLevel || 0) + 1.2) continue; // ตอม่อใต้พื้นไม่ต้องเห็น
-    const [x, y] = pt(m, p.at), s = Math.max(C.b, C.h);
-    if (W.some(({ I, t }) => { const u = (x - I.ax) * I.ux + (y - I.ay) * I.uy, n = Math.abs((x - I.ax) * I.nx + (y - I.ay) * I.ny); return u > -(t + s) / 2 && u < I.L + (t + s) / 2 && n < (t + s) / 2 - 0.02; })) continue;
-    out.push({ id: p.id, x, y, b: C.b, h: C.h, top: p.top, base: p.base ?? 0 });
-  }
+// เสาทุกต้นของบ้านจากแบบโครงสร้าง (ค.ส.ล. ไม้ เหล็ก) สำหรับแปลนและภาพสถาปัตย์
+// steel = ชิ้นส่วนไม้/เหล็กจาก roofSteel · mat: conc | wood | steel · inWall = อยู่ในแนวผนังของมุมมองนี้
+export function allPosts(m, { COLUMNS, STEEL } = {}, steel = []) {
+  const W = m.walls.map((w) => ({ I: wallInfo(m, w), w, t: w.t || 0.1 })), top = Math.max(m.floorLevel || 0, ...(m.upper || []).map((u) => u.level)), out = [];
+  const put = (id, x, y, b, h, base, hi, mat) => {
+    const s = Math.max(b, h), hit = W.find(({ I, t }) => { const u = (x - I.ax) * I.ux + (y - I.ay) * I.uy, n = Math.abs((x - I.ax) * I.nx + (y - I.ay) * I.ny); return u > -(t + s) / 2 && u < I.L + (t + s) / 2 && n < (t + s) / 2 - 0.02; });
+    const inOp = hit && m.openings.some((o) => { if (o.wall !== hit.w.id) return false; const u = (x - hit.I.ax) * hit.I.ux + (y - hit.I.ay) * hit.I.uy; return u > o.at + 0.02 && u < o.at + o.w - 0.02; });
+    out.push({ id, x, y, b, h, base, top: hi, mat, inWall: !!hit, inOp: !!inOp });
+  };
+  for (const p of m.structure?.posts || []) { const C = COLUMNS?.[p.type]; if (C) put(p.id, ...pt(m, p.at), C.b, C.h, p.base ?? -0.1, p.top, 'conc'); }
+  steel.forEach((t, i) => { const S = STEEL?.[t.type]; if (S?.draw !== 'post') return; const lo = Math.min(t.a[2], t.b[2]); if (lo > top + 1.2) return; put('cp' + (i + 1), t.a[0], t.a[1], S.b, S.h, lo, Math.max(t.a[2], t.b[2]), /ไม้/.test(S.name || '') ? 'wood' : 'steel'); }); // ดั้งในโครงหลังคาไม่นับเป็นเสา
   return out;
+}
+// เสาที่เห็นในแปลนของชั้นนี้: สูงพ้นพื้นห้อง (ตอม่อใต้พื้นไม่นับ) และโคนไม่อยู่เหนือระดับตัดแปลน
+export function planPosts(m, c, steel) {
+  const fl = m.floorLevel || 0, seen = [];
+  return allPosts(m, c, steel).filter((p) => { if (p.top < fl + 1.2 || p.base > fl + 1.2 || p.inOp || seen.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < 0.03 && q.b >= p.b)) return false; seen.push(p); return true; });
 }
 // จุดบนผนัง: u = ระยะตามแนวผนังจากจุดเริ่ม, n = ระยะตั้งฉาก (ไปทางซ้ายของทิศผนัง)
 // พื้นที่ช่องเปิด (ตร.ม.): ช่องกลม = วงกลม, ยอดโค้ง = สี่เหลี่ยม + ครึ่งวงกลมกว้างเท่าช่อง
@@ -133,7 +139,9 @@ export function wallTop(m, w, x, y) {
   if (!m.upper?.length) return m.storey ? w.top > m.defaultWallTop + 0.5 ? w.top : Math.min(wallTopAt(m, x, y), m.storey > 1 || w.top === undefined ? Infinity : w.top) : Math.min(wallTopAt(m, x, y, !!w.base), w.top ?? Infinity);
   const f = w.f || 1, lv = levelOf(m, f), next = nextLevel(m, f);
   if (w.top !== undefined) return w.top; // ผนังที่ระบุยอดเอง เช่น ผนังโถงบันไดสูงสองชั้น
-  const hs = m.roofs.filter((r) => r.eaveH > lv + 0.5 && roofCovers(m, r, x, y)).map((r) => roofUnderside(m, r, x, y)), cap = next === undefined || (w.base && hs.length) ? (hs.length ? Infinity : m.defaultWallTop) : next - SLAB;
+  const under = (tol) => m.roofs.filter((r) => r.eaveH > lv + 0.5 && roofCovers(m, r, x, y, tol)).map((r) => roofUnderside(m, r, x, y));
+  let hs = under(); if (!hs.length && next === undefined) hs = under(0.2); // หัวผนังพ้นแนวชายคาเล็กน้อย: หยุดใต้ชายคา ไม่โผล่เหนือกระเบื้อง
+  const cap = next === undefined || (w.base && hs.length) ? (hs.length ? Infinity : m.defaultWallTop) : next - SLAB;
   return Math.min(cap, ...hs);
 }
 // ฐานผนัง: บ้านยกพื้นเริ่มที่ระดับพื้นภายใน · บ้านติดดินเริ่มที่ ±0.00

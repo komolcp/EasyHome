@@ -18,26 +18,26 @@ const soilTex = () => tex(512, 512, 5, 5, (g, w, h) => { g.fillStyle = '#9a7a56'
 
 // ขั้นตอน: รหัส, ช่วงจัดซื้อ, ชื่อ, คำอธิบาย, เวลาแสดง (วินาที), มุมกล้อง
 function stageList(m) {
-  const T = (m.upper?.length || 0) + 1, out = [
+  const T = (m.upper?.length || 0) + 1, rc = m.structure.posts.some((p) => p.top > (m.floorLevel || 0) + 1.2), colD = rc ? 'ตั้งแบบรอบเหล็กเสาที่ยืนไว้ เทคอนกรีตหุ้มเฉพาะช่วงนี้ แล้วบ่ม' : 'ตั้งเสาไม้หรือเหล็กบนตอม่อ ยึดโคนเสา แล้วค้ำให้ได้ดิ่ง', colN = rc ? 'เทเสา' : 'ตั้งเสา', out = [
     ['land', 'P', 'ที่ดินว่างเปล่า', 'ปรับพื้นที่ รังวัดแนวเขต และกำหนดลานกองวัสดุไม่ให้ขวางทาง', 3.5, 'far'],
     ['setout', 'P', 'ตีผัง วางแนวเสา', 'ขึงเชือกตามแนวเสา ตรวจฉากและระยะก่อนขุด', 5, 'high'],
     ['pile', 'F', 'ตอกเสาเข็ม', 'ตอกตามตำแหน่งในแบบฐานราก', 4.5, 'mid'],
     ['dig', 'F', 'ขุดหลุมฐานราก', 'ขุดถึงระดับในแบบ กองดินห่างปากหลุม', 5, 'high'],
-    ['foot', 'F', 'ผูกเหล็ก เทฐานราก', 'เทคอนกรีตหยาบ วางตะแกรงเหล็ก แล้วเทฐานราก', 5, 'high'],
-    ['stub', 'F', 'เทตอม่อ', 'ตั้งแบบและเทเสาตอม่อขึ้นมาถึงระดับดิน', 4, 'high'],
+    ['foot', 'F', 'ผูกเหล็ก เทฐานราก', 'เทคอนกรีตหยาบ วางตะแกรงเหล็ก ตั้งเหล็กเสาเต็มความยาว แล้วเทฐานราก', 5, 'high'],
+    ['stub', 'F', 'เทตอม่อ', 'เหล็กเสายืนเต็มความยาวอยู่แล้ว ตั้งแบบและเทคอนกรีตหุ้มเฉพาะช่วงตอม่อ', 4, 'high'],
   ];
   const floorSet = (f) => {
     const s = f > 1 ? `ชั้น ${f}` : '', low = f === 1;
-    if (low && m.raised) out.push(['col1', 'G', 'เทเสา', 'ผูกเหล็กเสา ตั้งแบบ เทคอนกรีต แล้วบ่ม', 5, 'mid']);
+    if (low && m.raised) out.push(['col1', 'G', colN, colD, 5, 'mid']);
     if (low && !m.raised) out.push(['pipe', 'G', 'วางท่อใต้พื้น', 'วางท่อน้ำทิ้ง ท่อโสโครก และท่อประปาก่อนเทพื้น', 4, 'high']);
     out.push([`beam${f}`, low ? 'G' : 'U', low && !m.raised ? 'เทคานคอดิน ถมดินกลับ' : `เทคาน${s || 'พื้น'}`, low ? 'ผูกเหล็กคาน ตั้งแบบ เทคอนกรีต แล้วถมดินกลับบดอัด' : 'ตั้งนั่งร้าน ผูกเหล็กคาน ตั้งแบบ แล้วเทคอนกรีต', 5, low ? 'high' : 'mid']);
     out.push([`slab${f}`, low ? 'G' : 'U', `เทพื้น${s || 'ชั้นล่าง'}`, 'วางเหล็กเสริมพื้น เทคอนกรีต ปาดระดับ แล้วบ่ม', 4.5, 'high']);
-    if (!(low && m.raised)) out.push([`col${f}`, 'U', T > 1 ? `เทเสาชั้น ${f}` : 'เทเสา', 'ผูกเหล็กเสา ตั้งแบบ เทคอนกรีต แล้วบ่ม', 5, 'mid']);
+    if (!(low && m.raised)) out.push([`col${f}`, 'U', T > 1 ? `${colN}ชั้น ${f}` : colN, colD, 5, 'mid']);
   };
   for (let f = 1; f <= T; f++) floorSet(f);
   out.push(['beamR', 'U', 'เทคานหลังคา', 'คาน ค.ส.ล. รับโครงหลังคา', 4.5, 'mid']);
   for (let f = 1; f <= T; f++) {
-    const W = m.walls.filter((w) => (w.f || 1) === f), wood = W.filter((w) => w.fin === 'siding').length, all = wood && wood === W.length, name = all ? 'ตั้งโครงและตีผนังไม้' : wood ? 'ก่อผนังและตีผนังไม้' : 'ก่อผนัง';
+    const W = m.walls.filter((w) => (w.f || 1) === f), wood = W.filter((w) => w.fin === 'siding').length, all = !rc || (wood && wood === W.length), name = all ? 'ตั้งโครงและตีผนังไม้' : wood ? 'ก่อผนังและตีผนังไม้' : 'ก่อผนัง';
     out.push([`wall${f}`, 'W', `${name}${T > 1 ? `ชั้น ${f}` : ''}`, all ? 'ตั้งโครงเคร่า เว้นช่องประตูหน้าต่าง แล้วตีไม้จากล่างขึ้นบน' : 'ก่อขึ้นเป็นชั้น เว้นช่องประตูหน้าต่าง ฝังท่อร้อยสายก่อนฉาบ', 6, 'mid']);
   }
   return [...out,
@@ -74,7 +74,7 @@ function assemble(three, m) {
   gx.forEach((x, i) => put(box(M.string, 0.035, 0.035, Y1 - Y0, x, H + 0.07, (Y0 + Y1) / 2), 'setout', 'show', 0.35 + (0.3 * i) / gx.length, 1, setoutEnd)); gy.forEach((y, i) => put(box(M.string, X1 - X0, 0.035, 0.035, (X0 + X1) / 2, H + 0.07, y), 'setout', 'show', 0.65 + (0.3 * i) / gy.length, 1, setoutEnd));
 
   // ฐานราก หลุม เสาเข็ม (หลุมมองทะลุผิวดินด้วย stencil)
-  const lv1 = m.floorLevel, back = m.raised ? 'col1' : 'beam1', backAt = m.raised ? 0.05 : 0.9;
+  const lv1 = m.floorLevel, light = !st.posts.some((p) => p.top > lv1 + 1.2), back = m.raised ? 'col1' : st.beams.some((b) => b.level !== 'roof' && b.top < lv1 + 0.4) ? 'beam1' : 'slab1', backAt = m.raised ? 0.05 : 0.9;
   const pit = (w, d, h, x, y, rot, s, a, b, to, toAt) => { const g = new THREE.Group(), i = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), M.pit), l = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), lid); i.position.y = -h / 2 + 0.004; l.position.y = 0.012; l.renderOrder = -10; g.add(i, l); g.position.copy(V(x, 0, y)); g.rotation.y = rot; put(g, s, 'show', a, b, to, toAt); i.castShadow = l.castShadow = false; };
   const sys = loose(buildSystems({ ...m, structure: { ...st, posts: [], beams: [], panels: [] } }, { struct: true })), feet = order(st.footings, (f) => pt(m, f.at));
   for (const [f, k] of feet) {
@@ -89,13 +89,19 @@ function assemble(three, m) {
   // เสา: เหล็ก แบบหล่อ คอนกรีต ตัดท่อนตามระดับชั้น
   const cuts = m.raised ? [0.1] : [Math.max(0.1, lv1 - 0.05), ...(m.upper || []).map((u) => u.level - 0.02)];
   const cage = (w, h, d) => { const g = new THREE.Group(); for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) g.add(box(M.rebar, 0.024, h + 0.35, 0.024, a * (w / 2 - 0.04), 0.17, b * (d / 2 - 0.04))); for (let y = -h / 2 + 0.1; y < h / 2; y += 0.25) for (const s of [-1, 1]) g.add(box(M.rebar, w - 0.06, 0.012, 0.012, 0, y, s * (d / 2 - 0.04)), box(M.rebar, 0.012, 0.012, d - 0.06, s * (w / 2 - 0.04), y, 0)); return g; };
-  const cast = (stage, k, w, h, d, x, y, z, rot = 0) => { // y = ระดับกึ่งกลาง
-    const c = cage(w, h, d), f = box(M.form, w + 0.05, h, d + 0.05, 0, 0, 0), o = box(M.conc, w, h, d, 0, 0, 0); for (const q of [c, f, o]) { q.position.copy(V(x, y, z)); q.rotation.y = rot; }
-    put(c, stage, 'show', k * 0.25, 1, stage, 0.6 + k * 0.1); put(f, stage, 'grow', 0.25 + k * 0.25, 0.4 + k * 0.25, stage, 0.75 + k * 0.2); put(o, stage, 'show', 0.6 + k * 0.1, 1);
+  const cast = (stage, k, w, h, d, x, y, z, rot = 0, bars = true) => { // y = ระดับกึ่งกลาง · bars = false: เหล็กตั้งไว้ก่อนแล้ว
+    const c = bars ? cage(w, h, d) : new THREE.Group(), f = box(M.form, w + 0.05, h, d + 0.05, 0, 0, 0), o = box(M.conc, w, h, d, 0, 0, 0); for (const q of [c, f, o]) { q.position.copy(V(x, y, z)); q.rotation.y = rot; }
+    if (bars) put(c, stage, 'show', k * 0.25, 1, stage, 0.6 + k * 0.1); put(f, stage, 'grow', 0.25 + k * 0.25, 0.4 + k * 0.25, stage, 0.75 + k * 0.2); put(o, stage, 'show', 0.6 + k * 0.1, 1);
   };
+  const run = {}; // เสาที่ต่อกันในแนวเดียว = เหล็กชุดเดียวเต็มความยาว
   for (const [p, k] of order(st.posts, (q) => pt(m, q.at))) {
-    const K = C.COLUMNS[p.type]; if (!K) continue; const [x, y] = pt(m, p.at), b0 = p.base ?? C.FOOTING_BOTTOM + 0.2, L = [b0, ...cuts.filter((h) => h > b0 + 0.15 && h < p.top - 0.15), p.top];
-    for (let i = 0; i + 1 < L.length; i++) { const a = L[i], b = L[i + 1], j = cuts.filter((h) => h <= a + 0.15).length, id = j ? `col${m.raised ? 1 : j}` : b <= cuts[0] + 0.16 ? 'stub' : `col${m.raised ? 1 : Math.max(1, cuts.filter((h) => h < b - 0.3).length)}`; cast(id, k, K.b, b - a, K.h, x, (a + b) / 2, y); }
+    const K = C.COLUMNS[p.type]; if (!K) continue; const [x, y] = pt(m, p.at), b0 = p.base ?? C.FOOTING_BOTTOM + 0.2, L = [b0, ...cuts.filter((h) => h > b0 + 0.15 && h < p.top - 0.15), p.top], ids = [];
+    for (let i = 0; i + 1 < L.length; i++) { const a = L[i], b = L[i + 1], j = cuts.filter((h) => h <= a + 0.15).length, id = j ? `col${m.raised ? 1 : j}` : b <= cuts[0] + 0.16 ? 'stub' : `col${m.raised ? 1 : Math.max(1, cuts.filter((h) => h < b - 0.3).length)}`; ids.push(id); cast(id, k, K.b, b - a, K.h, x, (a + b) / 2, y, 0, false); }
+    (run[`${x.toFixed(1)},${y.toFixed(1)}`] ||= []).push({ x, y, k, lo: b0, hi: p.top, w: K.b, d: K.h, first: ids[0], last: ids.at(-1) });
+  }
+  for (const L of Object.values(run)) {
+    L.sort((a, b) => a.lo - b.lo); const G2 = []; for (const q of L) { const g = G2.at(-1); if (g && q.lo < g.hi + 0.15) { if (q.hi > g.hi) { g.hi = q.hi; g.last = q.last; } g.w = Math.min(g.w, q.w); g.d = Math.min(g.d, q.d); } else G2.push({ ...q }); }
+    for (const g of G2) { const c = cage(g.w, g.hi - g.lo, g.d), foot = g.first === 'stub' && st.footings.length; c.position.copy(V(g.x, (g.lo + g.hi) / 2, g.y)); put(c, foot ? 'foot' : g.first, 'drop', foot ? 0.3 + g.k * 0.2 : g.k * 0.2, foot ? 0.42 + g.k * 0.2 : g.k * 0.2 + 0.12, g.last, 0.62 + g.k * 0.1); }
   }
   // คาน พื้น แยกตามชั้น
   const LV = [lv1, ...(m.upper || []).map((u) => u.level)], storey = (h) => { const i = LV.findIndex((l) => h <= l + 0.35); return i < 0 ? 0 : i + 1; };
@@ -103,7 +109,7 @@ function assemble(three, m) {
     const B = C.BEAMS[b.type]; if (!B) continue; const p = pt(m, b.a), q = pt(m, b.b), L = Math.hypot(q[0] - p[0], q[1] - p[1]); if (L < 0.05) continue; const f = b.level === 'roof' ? 0 : storey(b.top), id = f ? `beam${f}` : 'beamR', slope = (b.top2 ?? b.top) - b.top;
     if (Math.abs(slope) > 0.05) { const o = box(M.conc, Math.hypot(L, slope), B.h, B.b, 0, 0, 0); o.position.copy(V((p[0] + q[0]) / 2, b.top + slope / 2 - B.h / 2, (p[1] + q[1]) / 2)); o.rotation.set(0, Math.atan2(q[1] - p[1], q[0] - p[0]), Math.atan2(slope, L), 'YXZ'); put(o, id, 'show', 0.6 + k * 0.3); } else cast(id, k, L, B.h, B.b, (p[0] + q[0]) / 2, b.top - B.h / 2 - 0.012, (p[1] + q[1]) / 2, Math.atan2(q[1] - p[1], q[0] - p[0]));
   }
-  for (const [r, k] of order(m.rooms, (q) => pt(m, q.poly[0]))) { const f = r.f || 1, P = r.poly.map((p) => pt(m, p)); if (P.length < 3) continue; const top = r.level - 0.03, o = new THREE.Mesh(extrudePlan(P, m.raised || f > 1 ? top - 0.1 : 0.005, top), M.conc); put(o, `slab${f}`, 'grow', k * 0.6, k * 0.6 + 0.4); }
+  for (const [r, k] of order(m.rooms, (q) => pt(m, q.poly[0]))) { const f = r.f || 1, P = r.poly.map((p) => pt(m, p)); if (P.length < 3 || (light && (m.raised || f > 1) && !st.panels?.length)) continue; const top = r.level - 0.03, o = new THREE.Mesh(extrudePlan(P, m.raised || f > 1 ? top - 0.1 : 0.005, top), M.conc); put(o, `slab${f}`, 'grow', k * 0.6, k * 0.6 + 0.4); }
   // ท่อใต้พื้นและร่อง
   const water = loose(buildSystems(m, { san: true })), low = [];
   for (const o of [...water.children]) { const p = o.userData.pipe; if (!p) continue; if ((p.f || 1) === 1 && !m.raised && !p.riser && p.t !== 'R' && p.t !== 'V') low.push(o); else put(o, 'elec', 'show', 0.1, 1, 'ceil', 0.5); }
@@ -111,7 +117,7 @@ function assemble(three, m) {
 
   // โครงหลังคาเหล็ก
   const steel = loose(buildSystems(m, { steel: true })), kind = (n) => { const S0 = C.STEEL[n]; return S0.draw === 'purlin' ? 'purlin' : S0.draw === 'post' ? 'king' : S0.draw === 'tie' || /อะเส|ขื่อ/.test(S0.name) ? 'tie' : 'truss'; };
-  for (const [o, k] of order(steel.children.filter((q) => q.userData.type), (q) => [q.position.x, -q.position.z])) { const s = kind(o.userData.type); put(o, s, 'drop', k * 0.8, k * 0.8 + 0.2); }
+  for (const [o, k] of order(steel.children.filter((q) => q.userData.type), (q) => [q.position.x, -q.position.z])) { const hy = new THREE.Box3().setFromObject(o), post = C.STEEL[o.userData.type].draw === 'post' && hy.min.y < LV.at(-1) + 1.2, s = post ? (hy.min.y > LV.at(-1) - 0.3 && T > 1 ? `col${T}` : 'col1') : hy.max.y < LV.at(-1) + 0.1 ? `beam${Math.max(1, storey(hy.max.y))}` : kind(o.userData.type); put(o, s, 'drop', k * 0.8, k * 0.8 + 0.2); }
 
   // งานสถาปัตย์จากภาพ 3 มิติจริง แยกตามชนิดชิ้นงาน
   const clip = (n) => { const p = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0); planes[n] = p; return p; }, planes = {}, copies = {};
@@ -123,13 +129,14 @@ function assemble(three, m) {
   const openings = [], rest = []; let nTile = 0;
   for (const o of arch) {
     const p = o.userData.part, f = o.userData.f || 1; let mt = o.material;
-    if (p === 'wall') { const wood = mt === three.mats.siding; if (wood) { put(o, `wall${f}`, 'clip', 0, 1); o.material = own(mt, `W${f}`); all.at(-1).plane = `W${f}`; grow(`W${f}`, o); continue; } layer(o, `wall${f}`, M.brick, `W${f}`, 0, 0, 1, 'tie'); layer(o, 'plaster', M.plaster, 'PL', 1, 0, 1); o.material = own(mt, 'PT', 2); put(o, 'paint', 'clip', 0, 1); all.at(-1).plane = 'PT'; grow('PT', o); }
+    if (p === 'wall') { const wood = mt === three.mats.siding; if (wood) { put(o, `wall${f}`, 'clip', 0, 1); o.material = own(mt, `W${f}`); all.at(-1).plane = `W${f}`; grow(`W${f}`, o); continue; } layer(o, `wall${f}`, light ? M.wood : M.brick, `W${f}`, 0, 0, 1, light ? 'paint' : 'tie'); if (!light) layer(o, 'plaster', M.plaster, 'PL', 1, 0, 1); o.material = own(mt, 'PT', 2); put(o, 'paint', 'clip', 0, 1); all.at(-1).plane = 'PT'; grow('PT', o); }
+    else if ((p === 'post' || p === 'column') && mt !== three.mats.wallExt) put(o, 'paint', 'show', 0.3, 1); // เสาไม้ เสาเหล็ก ไม่ฉาบปูน
     else if (p === 'post' || p === 'column') { layer(o, 'plaster', M.plaster, 'PL', 1, 0, 1); o.material = own(mt, 'PT', 2); put(o, 'paint', 'clip', 0, 1); all.at(-1).plane = 'PT'; }
     else if (p === 'roof') { o.material = Array.isArray(mt) ? mt.map((q) => own(q, 'RF')) : own(mt, 'RF'); put(o, 'tile', 'clip', 0, 0.8); all.at(-1).plane = 'RF'; grow('RF', o); }
     else if (p === 'cap') put(o, 'tile', 'drop', 0.78 + 0.2 * ((nTile++ % 40) / 40), 1);
     else if (p === 'opening') openings.push(o);
     else if (p === 'floor') { put(o, 'floor', 'show', 0.1 + rnd() * 0.5, 1); }
-    else if (p === 'slab' || p === 'ramp' || p === 'stair') { const s = o.userData.top > LV[0] + 0.3 && T > 1 ? 'slab2' : `slab${Math.min(T, 1)}`, r = new THREE.Mesh(o.geometry, M.conc); r.applyMatrix4(o.matrixWorld); if (o.userData.timber) { put(o, 'floor', 'show', 0.2, 1); continue; } put(r, s, 'grow', 0.4, 0.9, 'floor', 0.4); put(o, 'floor', 'show', 0.4, 1); }
+    else if (p === 'slab' || p === 'ramp' || p === 'stair') { const s = o.userData.rc || o.userData.top > LV.at(-1) + 1.6 ? 'beamR' : o.userData.top > LV[0] + 0.3 && T > 1 ? 'slab2' : `slab${Math.min(T, 1)}`, r = new THREE.Mesh(o.geometry, M.conc); r.applyMatrix4(o.matrixWorld); if (o.userData.timber) { put(o, 'floor', 'show', 0.2, 1); continue; } put(r, s, 'grow', 0.4, 0.9, 'floor', 0.4); put(o, 'floor', 'show', 0.4, 1); }
     else if (p === 'finish') { if (o.userData.ceil) { hyp.setFromObject(o); put(o, 'ceil', 'lift', rnd() * 0.5, 0.75); } else put(o, 'floor', 'show', 0.55 + rnd() * 0.3, 1); }
     else if (p === 'fixture') put(o, 'ceil', 'show', 0.78, 1);
     else if (p === 'rail') put(o, 'floor', 'show', 0.8, 1);
