@@ -3,11 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="build" content="0e1e203210">
+  <meta name="build" content="2afc66e15f">
   <title>ถอดแบบบ้าน 3 มิติ</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=b83675e78c">
+  <link rel="stylesheet" href="style.css?v=eb6a6b96a2">
   <script type="importmap">
     {
       "imports": {
@@ -22,6 +22,7 @@
         "./src/build4dui.js": "./src/build4dui.js?v=0bdc747e06",
         "./src/catalog.js": "./src/catalog.js?v=128df8f9a8",
         "./src/ceiling.js": "./src/ceiling.js?v=f683c829c4",
+        "./src/compareui.js": "./src/compareui.js?v=ce82eaccb5",
         "./src/confirmui.js": "./src/confirmui.js?v=8a51503602",
         "./src/cost.js": "./src/cost.js?v=5a566d17f0",
         "./src/costdata.js": "./src/costdata.js?v=73e266585d",
@@ -34,8 +35,8 @@
         "./src/exportui.js": "./src/exportui.js?v=b0e2c04ca4",
         "./src/facade3d.js": "./src/facade3d.js?v=4c1828d5f5",
         "./src/galleryui.js": "./src/galleryui.js?v=1447449bc6",
-        "./src/garden.js": "./src/garden.js?v=c61435bc25",
-        "./src/garden3d.js": "./src/garden3d.js?v=dd9eb3095e",
+        "./src/garden.js": "./src/garden.js?v=060befbbe5",
+        "./src/garden3d.js": "./src/garden3d.js?v=703effd5bc",
         "./src/geometry2d.js": "./src/geometry2d.js?v=aaf563bc5f",
         "./src/houses/araya1.js": "./src/houses/araya1.js?v=4abe46fc61",
         "./src/houses/araya2.js": "./src/houses/araya2.js?v=e433b682b6",
@@ -194,34 +195,36 @@
         "./src/houses/thai7.js": "./src/houses/thai7.js?v=3fc3195f2c",
         "./src/houses/thai8.js": "./src/houses/thai8.js?v=f6599d9ab6",
         "./src/houses/thai9.js": "./src/houses/thai9.js?v=ac3fac3e3a",
-        "./src/icons.js": "./src/icons.js?v=0a49ef286c",
+        "./src/icons.js": "./src/icons.js?v=de2d9dc1cb",
         "./src/idea.js": "./src/idea.js?v=e62328c337",
         "./src/ideaui.js": "./src/ideaui.js?v=ec445c84f0",
         "./src/importer.js": "./src/importer.js?v=02ef5e5b4b",
-        "./src/importui.js": "./src/importui.js?v=f131d86670",
+        "./src/importui.js": "./src/importui.js?v=2e5854618a",
         "./src/interior.js": "./src/interior.js?v=7b23938cc5",
         "./src/interior3d.js": "./src/interior3d.js?v=d99f2c618d",
         "./src/knowledge.js": "./src/knowledge.js?v=94be8e932f",
         "./src/matui.js": "./src/matui.js?v=f75ca48345",
         "./src/model.js": "./src/model.js?v=5dc00456bf",
-        "./src/pdfimport.js": "./src/pdfimport.js?v=141cddf103",
+        "./src/pdfimport.js": "./src/pdfimport.js?v=0a36c23ab1",
         "./src/plan2d.js": "./src/plan2d.js?v=3b1ed7f362",
         "./src/precise.js": "./src/precise.js?v=ac7206256f",
         "./src/procure.js": "./src/procure.js?v=88d16f6e3c",
         "./src/products.js": "./src/products.js?v=8eb897fee3",
         "./src/realism.js": "./src/realism.js?v=287a48435d",
+        "./src/reffiles.js": "./src/reffiles.js?v=2dda2537f3",
+        "./src/refpages.js": "./src/refpages.js?v=12b906b375",
         "./src/review.js": "./src/review.js?v=895707456b",
         "./src/ribbon.js": "./src/ribbon.js?v=b2803a2426",
         "./src/roofcap.js": "./src/roofcap.js?v=9fb92ebfd0",
-        "./src/scene3d.js": "./src/scene3d.js?v=95c04480c3",
+        "./src/scene3d.js": "./src/scene3d.js?v=c07a927d2f",
         "./src/scenery.js": "./src/scenery.js?v=4f7422fb59",
-        "./src/sheets.js": "./src/sheets.js?v=7b133b9180",
+        "./src/sheets.js": "./src/sheets.js?v=b87940e230",
         "./src/shopdata.js": "./src/shopdata.js?v=eafa7cbbb3",
         "./src/strength.js": "./src/strength.js?v=9b6a43f933",
         "./src/structui.js": "./src/structui.js?v=c1ab9c50a2",
         "./src/sun.js": "./src/sun.js?v=e3ea81df29",
         "./src/systems2d.js": "./src/systems2d.js?v=0d80890ef2",
-        "./src/systems3d.js": "./src/systems3d.js?v=db225bcad3",
+        "./src/systems3d.js": "./src/systems3d.js?v=d95593b09a",
         "./src/tidy.js": "./src/tidy.js?v=541d8fcfd4",
         "./src/tones.js": "./src/tones.js?v=06acb232af",
         "./src/tour.js": "./src/tour.js?v=810d505079",
@@ -297,6 +300,7 @@
       </div><i>ออกแบบ</i></div>
       <div class="rg"><div class="rb">
         <button id="check" data-i="check" title="ตรวจความผิดพลาดของแบบ">ตรวจแบบ <span id="checkN" class="badge"></span></button>
+        <button id="compare" data-i="compare" title="เปิดแผ่นแบบจริงคู่กับแบบในโปรแกรม ซ้อนทับ วัดระยะ และจดผลตรวจ">เทียบแบบจริง</button>
       </div><i>ตรวจสอบ</i></div>
     </div>
 
@@ -430,8 +434,9 @@
   <dialog id="buyDlg" aria-label="แผนจัดซื้อตามช่วงก่อสร้าง"></dialog>
   <dialog id="exportDlg" aria-label="เลือกแบบที่จะส่งออก"></dialog>
   <dialog id="galleryDlg" aria-label="คลังแบบบ้าน"></dialog>
+  <dialog id="cmpDlg" aria-label="เทียบแบบจริง"></dialog>
   <dialog id="confirmDlg" aria-label="ยืนยันการแก้แบบหลัก"></dialog>
   <div id="toast" popover="manual"></div>
-  <script type="module" src="src/app.js?v=24790c7e11"></script>
+  <script type="module" src="src/app.js?v=afbf9a99ba"></script>
 </body>
 </html>

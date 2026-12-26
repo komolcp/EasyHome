@@ -135,7 +135,7 @@ export class House3D {
       if (this.nature) { r.shadowMap.autoUpdate = false; if (fr++ % 4 === 0) r.shadowMap.needsUpdate = true; } else r.shadowMap.autoUpdate = true;
       if (this.drive) this.drive(); else { this.controls.update(); const n = THREE.MathUtils.clamp(this.camera.position.distanceTo(this.controls.target) * 0.02, 0.08, 0.6); if (Math.abs(n - this.camera.near) > n * 0.1) { this.camera.near = n; this.camera.updateProjectionMatrix(); } }
       if (this.nature) this.scenery.tick(performance.now() / 1000);
-      this.garden?.userData.tick?.(performance.now() / 1000);
+      this.garden?.userData.tick?.(performance.now() / 1000, this.camera);
       r.render(this.scene, this.camera);
       if (this.afterRender) this.afterRender();
       requestAnimationFrame(loop);
@@ -547,14 +547,16 @@ export class House3D {
 
     // หลังคา: ตอนซ่อน/ตัดผนัง ยังใช้บังแดดเพื่อให้แสงที่ลอดเข้าบ้านถูกต้อง
     for (const o of g.children.slice(nRail)) o.userData.part = 'rail'; tag('roof');
-    const hideRoof = !this.opts.showRoof || this.opts.cut;
+    const hideRoof = !this.opts.showRoof || this.opts.cut, veil = {};
+    // เปิดชั้นโครงหลังคา: กระเบื้องโปร่ง มองเห็นแปและจันทันที่อยู่ข้างใต้
+    const thin = (x) => (this.opts.steel && !xray ? (veil[x.uuid] ||= (() => { const c = x.clone(); Object.assign(c, { transparent: true, opacity: 0.3, depthWrite: false }); this.tmpMats.push(c); return c; })()) : x);
     for (const r of m.roofs) {
       for (const c of roofPolys(m, r)) {
         const bot = c.map(([x, y]) => roofUnderside(m, r, x, y)), top = bot.map((h) => h + (r.thick || 0.15)), mt = r.fin === 'tile' ? M.roofTile : M.roof, geo = prism(c, bot, top);
         roofUV(geo, c, bot);
         const top1 = isSel('roof', r.id) ? hi(mt) : mt, nt = (c.length - 2) * 3;
         if (real && !hideRoof) { geo.addGroup(0, nt, 0); geo.addGroup(nt, nt, 1); geo.addGroup(nt * 2, c.length * 6, 2); } // ผิวบน · ฝ้าชายคาไม้ · เชิงชาย
-        add(new THREE.Mesh(geo, hideRoof ? this.casterMat : real ? [top1, R.soffit, R.fascia] : top1)).userData.roof = true;
+        add(new THREE.Mesh(geo, hideRoof ? this.casterMat : real ? [thin(top1), thin(R.soffit), R.fascia] : thin(top1))).userData.roof = true;
       }
     }
     const group = (o, p) => { o.userData.part = p; g.add(o); };

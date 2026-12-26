@@ -1,6 +1,6 @@
 // โมเดล 3 มิติของโครงสร้างและงานระบบ (อ่านข้อมูลชุดเดียวกับแบบ 2 มิติ)
 import * as THREE from 'three';
-import { pt, rectOf, rectPts, groundAt, levelOf } from './model.js';
+import { pt, rectOf, rectPts, groundAt, levelOf, roofCovers, roofUnderside } from './model.js';
 import { roofSteel, deviceHeight } from './engineering.js';
 import { cat } from './catalog.js';
 import { V, prism, extrudePlan, bar } from './scene3d.js';
@@ -19,6 +19,30 @@ const mats = () => {
   return MAT;
 };
 const inch = (s) => { const t = s.replace(/["″].*/, '').replace('Ø', '').trim(); if (s.startsWith('Ø')) return parseFloat(t); return t.split(' ').reduce((a, x) => a + (x.includes('/') ? x.split('/')[0] / x.split('/')[1] : +x), 0) * 0.0254; };
+
+// ข้อมูลบ้านวัดระดับหลังคาที่ใต้แผ่นมุง และ roofSteel คำนวณจันทันกับแปซ้อนขึ้นจากระดับนั้น
+// ภาพ 3 มิติจึงต้องลดโครงทั้งชุดลง ให้หลังแปแนบใต้กระเบื้อง: กระเบื้อง > แป > จันทัน > อะเส
+const SKIN = 0.035; // ความหนาแผ่นมุงเหนือหลังแป (ม.)
+export function hungSteel(m) {
+  const { STEEL } = cat(m), list = roofSteel(m), drop = {}, flat = (t) => ['tie', 'post'].includes(STEEL[t.type].draw);
+  const near = (t) => { // ผืนหลังคาที่ชิ้นนี้รองรับ และระยะที่หลังชิ้นงานสูงกว่าใต้แผ่นมุง
+    const x = (t.a[0] + t.b[0]) / 2, y = (t.a[1] + t.b[1]) / 2, z = (t.a[2] + t.b[2]) / 2; let best = null;
+    for (const r of m.roofs) if (t.roof ? r.id === t.roof : roofCovers(m, r, x, y, 0.05)) { const g = z - roofUnderside(m, r, x, y); if (Math.abs(g) < 0.6 && (!best || Math.abs(g) < Math.abs(best.g))) best = { r, g }; }
+    return best && { r: best.r, up: best.g + STEEL[t.type].h / 2 / Math.cos((best.r.pitch * Math.PI) / 180) - (best.r.thick || 0.15) + SKIN };
+  };
+  const at = list.map((t) => (flat(t) ? null : near(t)));
+  for (const n of at) if (n) drop[n.r.id] = Math.max(drop[n.r.id] || 0, n.up);
+  return list.map((t, i) => {
+    const n = at[i];
+    if (n) { // ปลายชิ้นงานหยุดก่อนเชิงชาย ไม่โผล่พ้นขอบหลังคา
+      const L = Math.hypot(t.b[0] - t.a[0], t.b[1] - t.a[1], t.b[2] - t.a[2]), k = L > 0.6 ? 0.05 / L : 0, d = drop[n.r.id], mix = (p, q) => p.map((v, j) => v + (q[j] - v) * k - (j === 2 ? d : 0));
+      return { ...t, a: mix(t.a, t.b), b: mix(t.b, t.a) };
+    }
+    if (STEEL[t.type].draw !== 'post') return t;
+    const hit = m.roofs.filter((r) => drop[r.id] && roofCovers(m, r, t.b[0], t.b[1], 0.05)).map((r) => roofUnderside(m, r, t.b[0], t.b[1]) - drop[r.id]).filter((h) => h < t.b[2] && h > t.a[2] + 0.05 && t.b[2] - h < 0.6); // ดั้งหยุดใต้อกไก่
+    return hit.length ? { ...t, b: [t.b[0], t.b[1], Math.min(...hit)] } : t;
+  });
+}
 
 export function buildSystems(m, o, sel) {
   const G = new THREE.Group(), M = mats(), { FOOTINGS, FOOTING_BOTTOM, PILE, BEAMS, COLUMNS, SLABS, STEEL, PIPES, DEVICES } = cat(m);
@@ -41,7 +65,7 @@ export function buildSystems(m, o, sel) {
     }
     for (const s of m.structure.panels) { const c = rectPts(rectOf(m, s)), a = s.top - 0.02, b = (s.top2 ?? s.top) - 0.02, t = SLABS[s.type].t; add(prism(c, [a - t, b - t, b - t, a - t], [a, b, b, a]), M.slab); }
   }
-  if (o.steel) for (const t of roofSteel(m)) {
+  if (o.steel) for (const t of hungSteel(m)) {
     const S = STEEL[t.type], a = V(t.a[0], t.a[2], t.a[1]), b = V(t.b[0], t.b[2], t.b[1]), L = a.distanceTo(b); if (L < 0.02) continue;
     const x = add(S.draw === 'post' ? new THREE.BoxGeometry(S.b, L, S.h) : new THREE.BoxGeometry(S.b, S.h, L), S.draw === 'purlin' ? M.purlin : M.steel, a.clone().lerp(b, 0.5));
     x.userData.type = t.type; if (S.draw !== 'post') x.lookAt(b);

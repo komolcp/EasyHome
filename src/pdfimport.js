@@ -1,7 +1,7 @@
 // เปิด PDF แบบบ้านในเบราว์เซอร์: ภาพย่อ เลือกแผ่นของแต่ละงาน หมุนแผ่น และแยกเฉพาะแผ่นที่ต้องใช้ ไฟล์ไม่ถูกส่งออกจากเครื่อง
 import { PART } from './importer.js';
 
-const CDN = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/';
+export const CDN = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/';
 const IDS = Object.keys(PART);
 const SHORT = { arch: 'สถาปัตย์', roof: 'หลังคา', struct: 'โครงสร้าง', elec: 'ไฟฟ้า', san: 'สุขาฯ' };
 const EDGE = 2576, PATCHES = 4784, THUMB = 1000; // ขนาดภาพใหญ่สุดที่ AI อ่านโดยไม่ย่อซ้ำ · ภาพย่อใช้ให้ AI คัดแผ่นด้วย
@@ -11,6 +11,10 @@ const WORDS = {
   elec: /ไฟฟ้าแสงสว่าง|ผังไฟฟ้า|แปลนไฟฟ้า|เต้ารับ/, san: /สุขาภิบาล|ประปา/,
 };
 
+export async function pdfLib() {
+  const lib = await import(`${CDN}build/pdf.min.mjs`).catch(() => { throw new Error('โหลดตัวอ่าน PDF ไม่ได้ ต้องต่ออินเทอร์เน็ต'); });
+  lib.GlobalWorkerOptions.workerSrc = `${CDN}build/pdf.worker.min.mjs`; return lib;
+}
 export const parseRange = (s, n) => {
   const out = new Set();
   for (const t of String(s).split(/[,\s]+/)) { const m = t.match(/^(\d+)(?:[-–](\d+))?$/); if (m) for (let i = +m[1], b = Math.min(n, +(m[2] || m[1])); i <= b; i++) if (i >= 1) out.add(i); }
@@ -38,7 +42,7 @@ export function jpegPDF(images) {
 
 // ภาพแปลน (JPG PNG WebP) หลายไฟล์ -> PDF หนึ่งเล่ม แล้วใช้ขั้นตอนเดียวกับ PDF
 const isImage = (f) => /^image\/(jpeg|png|webp)$/.test(f.type) || /\.(jpe?g|png|webp)$/i.test(f.name);
-async function imagesToPDF(files) {
+export async function imagesToPDF(files) {
   const out = [];
   for (const f of files) {
     const img = await createImageBitmap(f, { imageOrientation: 'from-image' }).catch(() => { throw new Error(`เปิดภาพ ${f.name} ไม่ได้`); }), k = Math.min(1, 4000 / Math.max(img.width, img.height)), c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
@@ -50,7 +54,7 @@ async function imagesToPDF(files) {
 
 export function setupPages({ root, toast, onChange }) {
   root.innerHTML = '<div class="pg-empty"><p><b>ลากไฟล์ PDF หรือภาพแปลนบ้านมาวางที่นี่</b></p><p class="note">หรือกดปุ่ม เปิดไฟล์แบบ ใช้ PDF ทั้งเล่ม หรือภาพ JPG PNG หลายภาพพร้อมกันก็ได้ ไฟล์เปิดอยู่ในเครื่องของคุณ</p></div>';
-  let pdf = null, pages = [], name = '', token = 0;
+  let pdf = null, pages = [], name = '', token = 0, source = null;
   const limit = (w, h) => { let k = Math.min(1, EDGE / Math.max(w, h)); while (Math.ceil((w * k) / 28) * Math.ceil((h * k) / 28) > PATCHES) k *= 0.995; return k; };
 
   async function render(i, edge) {
@@ -77,13 +81,12 @@ export function setupPages({ root, toast, onChange }) {
     const list = [].concat(files), pics = list.filter(isImage), my = ++token; let file = list[0];
     if (pics.length) { if (pics.length > 30) { toast('ใช้ภาพได้ครั้งละไม่เกิน 30 ภาพ'); return false; } file = await imagesToPDF(pics); if (my !== token) return false; }
     if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') { toast('ใช้ได้เฉพาะ PDF หรือภาพ JPG PNG WebP'); return false; }
-    const lib = await import(`${CDN}build/pdf.min.mjs`).catch(() => { throw new Error('โหลดตัวอ่าน PDF ไม่ได้ ต้องต่ออินเทอร์เน็ต'); });
-    lib.GlobalWorkerOptions.workerSrc = `${CDN}build/pdf.worker.min.mjs`;
+    const lib = await pdfLib();
     let doc;
     try { doc = await lib.getDocument({ data: await file.arrayBuffer(), cMapUrl: `${CDN}cmaps/`, cMapPacked: true, standardFontDataUrl: `${CDN}standard_fonts/`, isEvalSupported: false }).promise; } catch (e) { throw new Error(e?.name === 'PasswordException' ? 'PDF นี้ตั้งรหัสผ่านไว้ บันทึกเป็นไฟล์ที่ไม่มีรหัสก่อน' : 'เปิด PDF ไม่ได้ ไฟล์อาจเสียหาย'); }
     if (my !== token) { doc.destroy(); return false; }
     pages.forEach((p) => p.url && URL.revokeObjectURL(p.url)); pdf?.destroy();
-    pdf = doc; name = file.name.replace(/\.pdf$/i, ''); pages = Array.from({ length: doc.numPages }, () => ({ parts: new Set(), rot: 0, title: '' }));
+    pdf = doc; source = file; name = file.name.replace(/\.pdf$/i, ''); pages = Array.from({ length: doc.numPages }, () => ({ parts: new Set(), rot: 0, title: '' }));
     grid(); if (pics.length && pics.length <= 3) pages.forEach((p, k) => { p.parts.add('arch'); p.title = 'แปลนพื้น'; paint(k + 1); }); // ภาพไม่กี่ภาพ = แปลนพื้น
     onChange();
     (async () => {
@@ -119,7 +122,7 @@ export function setupPages({ root, toast, onChange }) {
   });
   const list = (d) => pages.flatMap((p, k) => (p.parts.has(d) ? [k + 1] : []));
   return {
-    open, list, get count() { return pages.length; }, get name() { return name; }, get ready() { return pages.filter((p) => p.img).length; },
+    open, list, get count() { return pages.length; }, get name() { return name; }, get file() { return source; }, get titles() { return pages.map((p) => p.title || ''); }, get ready() { return pages.filter((p) => p.img).length; },
     set(d, l) { pages.forEach((p, k) => { l.includes(k + 1) ? p.parts.add(d) : p.parts.delete(d); paint(k + 1); }); },
     title(i, t) { if (pages[i - 1]) { pages[i - 1].title = t; paint(i); } },
     async small(i) { if (!pages[i - 1].img) await thumb(i); return pages[i - 1].img; },

@@ -18,6 +18,8 @@ import { setupBuild } from './build4dui.js';
 import { setupProcure } from './procure.js';
 import { genRoof, genStruct, genElec, genSan, stripAuto, autoParts, dropAuto } from './autogen.js';
 import { setupStrength } from './structui.js';
+import { setupCompare, compareKey, keepPages, guessPages } from './compareui.js';
+import { saveRef, dropRef } from './reffiles.js';
 import { parseHouse } from './importer.js';
 import { fitStruct } from './strength.js';
 import { remember, forget } from './knowledge.js';
@@ -672,15 +674,20 @@ $('#gallery').onclick = $('#gallery2').onclick = () => openGallery();
 // ---------------- นำเข้าบ้านด้วย AI ----------------
 const openImport = setupImport({
   dialog: $('#imp'), toast, current: () => cat(S.model),
-  build(text, id) {
+  build(text, id, pages) {
     if (id && S.log.length && !confirm(`บ้านนี้มีงานที่แก้ในโปรแกรม ${S.log.length} รายการ ซึ่งจะหายไปเมื่อใช้ข้อมูลใหม่ ทำต่อหรือไม่?`)) return false;
     if (!createHouse(text, id)) return false;
-    remember(S.model);
+    remember(S.model); keepRef(S.model.houseId, pages);
     if (missingParts().length) openDesign('ask');
     return true;
   },
   remove: (id) => openDelete(id),
 });
+// เก็บไฟล์แบบที่ใช้นำเข้าไว้ในเบราว์เซอร์ เพื่อเปิดเทียบกับบ้านที่สร้าง
+function keepRef(id, pages) {
+  if (!pages?.file) return;
+  saveRef(id, pages.file).then(() => keepPages(id, guessPages(pages.titles, pages.list))).catch((e) => console.warn('เก็บไฟล์แบบไว้เทียบไม่ได้', e));
+}
 function createHouse(text, id) {
   const nid = id || 'u' + Date.now().toString(36);
   try {
@@ -716,7 +723,7 @@ const openDelete = setupDelete({
   remove(ids) {
     const all = customTexts(), now = S.model.houseId; for (const id of ids) delete all[id];
     localStorage.setItem(CUSTOM, JSON.stringify(all));
-    for (const id of ids) { localStorage.removeItem(keyOf(id)); localStorage.removeItem(`home_project.cost.${id}`); delete HOUSES[id]; delete broken[id]; forget(id); }
+    for (const id of ids) { localStorage.removeItem(keyOf(id)); localStorage.removeItem(`home_project.cost.${id}`); localStorage.removeItem(compareKey(id)); dropRef(id); delete HOUSES[id]; delete broken[id]; forget(id); }
     listHouses();
     if (ids.includes(now)) openHouse('araya1'); else refresh();
   },
@@ -861,6 +868,8 @@ const openStrength = setupStrength({
   },
 });
 $('#strength').onclick = () => openStrength();
+const openCompare = setupCompare({ dialog: $('#cmpDlg'), three, toast: (t) => toast(t), model: () => S.model, edits: () => S.log.length, pick: pickItem });
+$('#compare').onclick = () => openCompare();
 // สินค้าที่ส่งมาจากปุ่มเก็บวัสดุบนหน้าเว็บร้าน: แสดงให้ตรวจก่อน ยังไม่เก็บ
 function takeProduct() {
   if (!location.hash.startsWith('#mat=')) return;

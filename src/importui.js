@@ -44,7 +44,7 @@ export function setupImport({ dialog, toast, current, build, remove }) {
     </section>
   </div>`;
   const $ = (s) => dialog.querySelector(s), ta = $('#impText');
-  let editing = null, res = null, timer, way = 'auto', job = null, by = '';
+  let editing = null, res = null, timer, way = 'auto', job = null, by = '', seen = null; // seen = ไฟล์แบบที่ผูกกับบ้านหลังก่อนไปแล้ว
   const keys = {}; // key ของแต่ละค่าย อยู่ในหน่วยความจำเท่านั้น
   const provider = () => {
     const p = MODELS[$('#aiModel').value].by, k = $('#aiKey'); if (p === by) return;
@@ -143,8 +143,8 @@ export function setupImport({ dialog, toast, current, build, remove }) {
       run(true); if (!res || res.fatal) return;
       const err = res.issues.filter((i) => i.level === 'error').length;
       if (err && !confirm(`มี ${err} รายการที่อ่านไม่ได้ และจะไม่อยู่ในบ้าน สร้างต่อหรือไม่?`)) return;
-      if (build(ta.value, editing)) { if (!editing) localStorage.removeItem(DRAFT); dialog.close(); }
+      if (build(ta.value, editing, pages.file !== seen ? pages : null)) { seen = pages.file; if (!editing) localStorage.removeItem(DRAFT); dialog.close(); }
     }
   };
-  return (edit) => { editing = edit ? current().id : null; ta.value = edit ? current().text : localStorage.getItem(DRAFT) || ''; buildLabel(); provider(); tab(ta.value.trim() && !pages.count ? 'data' : 'pages'); if (!dialog.open) dialog.showModal(); run(true); };
+  return (edit) => { editing = edit ? current().id : null; if (edit) seen = pages.file; ta.value = edit ? current().text : localStorage.getItem(DRAFT) || ''; buildLabel(); provider(); tab(ta.value.trim() && !pages.count ? 'data' : 'pages'); if (!dialog.open) dialog.showModal(); run(true); };
 }

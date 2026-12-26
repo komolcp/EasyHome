@@ -35,6 +35,7 @@ const P = {
   design: '<path class="w" d="M5 5h9v9H5zM5 18h9v9H5zM18 18h9v9h-9z"/><path class="a" d="M18 5h9v9h-9z"/><path d="M22.5 7.500v4m-2-2h4"/>',
   material: '<path class="w" d="M4 6h24v20H4z"/><path class="a" d="M4 6h12v7H4zM16 19h12v7H16z"/><path d="M4 13h24M4 19h24M16 6v7m0 6v7m-6-13v6m12-6v6"/>',
   check: '<path class="w" d="M6 5h15v22H6z"/><path d="m9 11 1.5 1.500L13 10m-4 7 1.5 1.500L13 16"/><circle class="a" cx="21" cy="19" r="5"/><path stroke-width="2.2" d="m25 23 4 4.5"/>',
+  compare: '<path class="w" d="M3 6h12v20H3z"/><path class="a" d="M17 6h12v20H17z"/><path d="M6 20v-7h6v7zM20 20v-7h6v7zM16 3v26"/>',
   bolt: '<path class="a" d="M18 3 7 18h7l-1 11 12-16h-8z"/>',
   lamp: '<path class="w" d="M16 3v6"/><path class="a" d="M7 19a9 9 0 0 1 18 0z"/><path d="M13 19a3 3 0 0 0 6 0M9 24l-2 3m9-2v3.500m7-4.5 2 3"/>',
   plug: '<path class="w" d="M6 6h20v20H6z"/><circle class="a" cx="16" cy="16" r="7"/><path stroke-width="2.2" d="M13 14v4m6-4v4"/>',
