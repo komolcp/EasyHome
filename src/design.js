@@ -47,6 +47,11 @@ export function questions(m, f = facts(m)) {
 export function cleanBrief(b) {
   if (!b || typeof b !== 'object') return undefined; const r = { ...DEFAULTS };
   for (const q of Q) { const ok = new Set(q.opts.map((o) => o[0])), v = b[q.id]; if (q.multi) { if (Array.isArray(v)) r[q.id] = v.filter((x) => ok.has(x)); } else if (ok.has(v)) r[q.id] = v; }
+  // เสาและคานที่ผู้ใช้เพิ่มหรือเอาออก และประเด็นโครงสร้างที่ยืนยันแล้ว
+  for (const [k, n] of [['cols', 2], ['noCols', 2], ['beams', 4], ['noBeams', 2]]) if (Array.isArray(b[k])) r[k] = b[k].filter((q) => Array.isArray(q) && q.length >= n && q.length <= n + 1 && q.every(Number.isFinite)).slice(0, 400);
+  for (const k of ['roofOver', 'roofGable', 'roofPitch']) if (Number.isFinite(b[k])) r[k] = b[k];
+  if (b.redraw === true) r.redraw = true;
+  if (b.ok && typeof b.ok === 'object') r.ok = Object.fromEntries(Object.entries(b.ok).filter(([, v]) => Array.isArray(v) && v.length === 2 && v.every((x) => typeof x === 'string')).slice(0, 30));
   return r;
 }
 export const answerText = (id, v) => { const q = Q.find((x) => x.id === id); return [].concat(v).map((x) => q.opts.find((o) => o[0] === x)?.[1] || x).join(', ') || 'ไม่มี'; };

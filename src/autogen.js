@@ -9,6 +9,8 @@ export const ROOM = { bed: /นอน/, bath: /ห้องน้ำ|ส้ว�
 const onGround = (m, r) => !m.raised && /ซักล้าง|ทางเดินนอก/.test(r.name);
 export const roomIs = (r, k) => ROOM[k].test(r.name) && !(k === 'living' && ROOM.bed.test(r.name));
 export const SOIL = { hard: { q: 10, bottom: -1.5 }, soft: { d: 0.18, L: 21, cap: 15 }, water: { d: 0.18, L: 21, cap: 12 } };
+// น้ำหนักจรขั้นต่ำ กก./ตร.ม. ตามกฎกระทรวงกำหนดการออกแบบโครงสร้างอาคาร พ.ศ. 2566 ข้อ 11: บ้านพักอาศัย 200 ดาดฟ้า 200 หลังคา 50
+export const LOAD = { floor: 200, deck: 200, roof: 50 };
 export const WALL_W = { mon: 180, aac: 90, block: 130 }; // กก./ตร.ม. รวมปูนฉาบ
 const n2 = (v) => String(Math.round(v * 100) / 100), P = (x, y) => `${n2(x)},${n2(y)}`;
 const up = (v, s) => Math.ceil(v / s - 1e-6) * s, uniq = (l, d = 0.01) => l.sort((a, b) => a - b).reduce((o, v) => (o.length && v - o.at(-1) <= d ? o : [...o, v]), []);
@@ -180,7 +182,7 @@ export function frames(m, A = {}) {
 }
 export function genStruct(m, A) {
   const { list, planted } = frames(m, A), S = SOIL[A.soil] || SOIL.hard, wu = WALL_W[A.brick] || 180, warn = [], L = [], multi = list.length > 1, cols = list[0].cols;
-  const eave = m.roofs.length ? Math.max(...m.roofs.map((r) => r.eaveH)) : m.defaultWallTop, tile = !m.roofs.length || m.roofs.some((r) => r.fin === 'tile'), FL = 340 * 1.4 + 150 * 1.7, roofW = tile ? 130 : 80;
+  const eave = m.roofs.length ? Math.max(...m.roofs.map((r) => r.eaveH)) : m.defaultWallTop, tile = !m.roofs.length || m.roofs.some((r) => r.fin === 'tile'), FL = 340 * 1.4 + LOAD.floor * 1.7, roofW = tile ? 130 : 80;
   const on = (s, t) => (s.ax === 'v' ? [s.v, s.a + s.L * t] : [s.a + s.L * t, s.v]), types = new Map();
   for (const F of list) { // ---- คานและแผ่นพื้นของแต่ละชั้น ----
     const { c, lines, spans } = F, fl = F.v.floorLevel; F.wallH = (F.f < list.length ? list[F.f].v.floorLevel - 0.4 : eave) - fl;
@@ -214,7 +216,7 @@ export function genStruct(m, A) {
   const load = cols.map(() => 0), idx = (l, x, y) => { let b = 0, d = Infinity; l.forEach((p, i) => { const q = (p[0] - x) ** 2 + (p[1] - y) ** 2; if (q < d) { d = q; b = i; } }); return b; }, g = 0.25;
   for (const F of list) {
     const down = F.f === 1 ? null : F.cols.map((p) => idx(cols, ...p)), put = (x, y, w) => { const i = idx(F.cols, x, y); load[down ? down[i] : i] += w; }, B = F.c.box, last = F.f === list.length, R = last ? (F.real || F.c) : null;
-    for (let x = B.x0 - 0.75; x < B.x1 + 0.75; x += g) for (let y = B.y0 - 0.75; y < B.y1 + 0.75; y += g) { const k = F.c.at(x, y), q = (k && !(F.f === 1 && (roomIs(k.r, 'garage') || onGround(F.v, k.r))) ? 490 : 0) + (last && (!multi || R.at(x, y, 0.8)) ? roofW : 0); if (q) put(x, y, g * g * q); }
+    for (let x = B.x0 - 0.75; x < B.x1 + 0.75; x += g) for (let y = B.y0 - 0.75; y < B.y1 + 0.75; y += g) { const k = F.c.at(x, y), q = (k && !(F.f === 1 && (roomIs(k.r, 'garage') || onGround(F.v, k.r))) ? 340 + LOAD.floor : 0) + (last && (!multi || R.at(x, y, 0.8)) ? roofW : 0); if (q) put(x, y, g * g * q); }
     for (const k of F.c.walls) if ((k.w.f || 1) === F.f) for (let u = 0.125; u < k.I.L; u += 0.25) put(k.I.ax + k.I.ux * u, k.I.ay + k.I.uy * u, 0.25 * wu * F.wallH);
     for (const b of F.B) { const d = types.get(b.key); for (let u = 0.125; u < b.s.L; u += 0.25) put(...on(b.s, u / b.s.L), 0.25 * d.b * d.h * 2400); }
   }
@@ -259,7 +261,7 @@ export function genStruct(m, A) {
     for (const [t, l] of Object.entries(F.pan)) for (const [k, v] of group(l, (q) => `${n2(q.top)} ${t === 'SP' ? q.span : 'xy'}`, (q) => q.q)) L.push(`S ${t} ${k} ${v.join(' | ')}`);
   }
   const top = list.at(-1), roofed = (p) => !multi || top.real.at(...p, 0.3), tie = top.spans.filter((s) => [0, 1].every((t) => roofed(on(s, t)) && top.cols.some((q) => dist(q, on(s, t)) < 0.3))).map(ends); if (tie.length) L.push(`TI TB ${n2(eave)} ${tie.join(' | ')}`);
-  L.push(`RS raf=RAF@1.00 pur=PUR@${tile ? '0.32' : '1.00'} ridge=RG hip=RG`, 'N struct คอนกรีต 210 กก./ตร.ซม. (ทรงกระบอก) เหล็ก SD40/SR24 · น้ำหนักจร 150 กก./ตร.ม.');
+  L.push(`RS raf=RAF@1.00 pur=PUR@${tile ? '0.32' : '1.00'} ridge=RG hip=RG`, 'N struct คอนกรีต 210 กก./ตร.ซม. (ทรงกระบอก) เหล็ก SD40/SR24 · น้ำหนักจร 200 กก./ตร.ม. (กฎกระทรวง 2566)');
   L.push(`N struct น้ำหนักลงฐานรากสูงสุดราว ${hiN.toFixed(1)} ตัน · ${S.q ? `สมมติดินรับได้ ${S.q} ตัน/ตร.ม. ที่ลึก ${-S.bottom} ม.` : `สมมติเข็ม ${S.d}x${S.d} ยาว ${S.L} ม. รับได้ ${S.cap} ตัน/ต้น`} ต้องทดสอบดินก่อน`);
   if (big) L.push(`N struct เสาบางต้นรับน้ำหนักมาก จึงใช้เสา C1 ${col.split(' ')[0]} ทั้งหลัง`);
   if (planted.length) L.push(`N struct เสาชั้นบน ${planted.length} ต้นตั้งบนคานชั้น 2 เพราะไม่ตรงเสาชั้นล่าง (${planted.slice(0, 4).map((p) => P(...p)).join(' ')}) คานที่รับต้องให้วิศวกรคำนวณเฉพาะ`, `? เสาฝากบนคาน ${planted.length} ต้น น้ำหนักส่งลงเสาใกล้สุดโดยประมาณ`);

@@ -8,12 +8,13 @@ import { download, fileBase } from './export.js';
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const B = (v) => Math.round(v).toLocaleString('th-TH');
 
-export function setupBuild({ three, model, busy, toast, done }) {
+export function setupBuild({ three, model: now, busy, toast, done, need }) {
   const box = document.querySelector('#b4Box'), btn = document.querySelector('#b4Go'), fadeEl = document.querySelector('#tourFade'); let P = null, keep = null;
   const $ = (s) => box.querySelector(s);
   const close = () => { fadeEl.style.opacity = 0; box.hidden = true; btn.disabled = false; for (const id of ['tourGo', 'tourRec']) document.getElementById(id).disabled = false; document.body.classList.remove('building'); Object.assign(three.opts, keep); P = null; done(); };
+  let shown = null; const model = () => shown || now(); // shown = โครงสร้างที่เสนอไว้ ยังไม่บันทึกในแบบ
   function start(record) {
-    const m = model(); if (P || busy()) return; if (!m.structure?.posts?.length) { toast('แบบนี้ยังไม่มีข้อมูลโครงสร้าง จึงแสดงขั้นตอนก่อสร้างไม่ได้'); return; }
+    const m = model(); if (P || busy()) return; if (!m.structure?.posts?.length) { need(); return; }
     keep = { ...three.opts }; Object.assign(three.opts, { openDoors: false, cut: false, showRoof: true, arch: 'solid', struct: false, steel: false, elec: false, san: false, hvac: false, real: true, nature: true, furn: true, garden: true });
     three.build(m, null); let cost = {}; try { for (const p of procurement(m, userCost(m.houseId)).phases) cost[p.id] = p; } catch { /* ไม่มีราคา: แสดงขั้นตอนอย่างเดียว */ }
     box.hidden = false; btn.disabled = true; document.querySelector('#view3d').scrollIntoView({ block: 'center' }); for (const id of ['tourGo', 'tourRec']) document.getElementById(id).disabled = true; document.body.classList.add('building');
@@ -41,5 +42,6 @@ export function setupBuild({ three, model, busy, toast, done }) {
     recordBuild(three, m, { ...o, title: m.name }).then(({ blob, ext }) => { download(blob, `${fileBase(m)}_ขั้นตอนก่อสร้าง.${ext}`); toast(`บันทึกคลิปแล้ว (${(blob.size / 1e6).toFixed(1)} MB)`); done1(); }).catch((e) => { toast(e.message); done1(); });
     P = recordClip.current?.tour; if (P) P.stop = recordClip.current.stop;
   }
-  btn.onclick = () => start(false);
+  btn.onclick = () => { shown = null; start(false); };
+  return (m) => { shown = m; start(false); };
 }

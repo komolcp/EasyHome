@@ -18,6 +18,7 @@ import { setupBuild } from './build4dui.js';
 import { setupProcure } from './procure.js';
 import { genRoof, genStruct, genElec, genSan, stripAuto, autoParts, dropAuto } from './autogen.js';
 import { setupStrength } from './structui.js';
+import { setupStructPlan, structState } from './structplanui.js';
 import { setupCompare, compareKey, keepPages, guessPages } from './compareui.js';
 import { saveRef, dropRef } from './reffiles.js';
 import { parseHouse } from './importer.js';
@@ -678,7 +679,7 @@ const openImport = setupImport({
     if (id && S.log.length && !confirm(`บ้านนี้มีงานที่แก้ในโปรแกรม ${S.log.length} รายการ ซึ่งจะหายไปเมื่อใช้ข้อมูลใหม่ ทำต่อหรือไม่?`)) return false;
     if (!createHouse(text, id)) return false;
     remember(S.model); keepRef(S.model.houseId, pages);
-    if (missingParts().length) openDesign('ask');
+    if (missingParts().length) openDesign('ask'); else if (structState(S.model, cat(S.model)) === 'part') openStructPlan(); // แบบมีโครงสร้างไม่ครบ: เสนอชุดใหม่ให้เลือก
     return true;
   },
   remove: (id) => openDelete(id),
@@ -757,7 +758,7 @@ function putParts(text, parts) { // ใส่เฉพาะงานที่�
 }
 const openDesign = setupDesign({
   dialog: $('#design'), toast: (t) => toast(t), model: () => S.model, user: () => userCost(S.model.houseId), editing: () => S.edit, startEdit: () => setEdit(true), missing: missingParts,
-  apply: (brief) => fillBrief(brief),
+  apply(brief) { const had = structState(S.model, cat(S.model)), ok = fillBrief(brief); if (ok && ['none', 'part'].includes(had)) openStructPlan({ onlyOpen: true }); return ok; }, // โครงสร้างที่เพิ่งเติม: เปิดให้ยืนยันจุดที่มีปัญหา
   clearAuto() { const before = state(), C = cat(S.model), old = autoParts(C.text); putParts(stripAuto(C.text), old); delete S.model.brief; commit('เอางานที่โปรแกรมเติมให้ออก', before); },
 });
 function fillBrief(brief) {
@@ -868,6 +869,19 @@ const openStrength = setupStrength({
   },
 });
 $('#strength').onclick = () => openStrength();
+// ---------------- เสนอโครงสร้างจากแบบสถาปัตย์ ให้ยืนยันก่อนใช้ ----------------
+const openStructPlan = setupStructPlan({
+  dialog: $('#structDlg'), toast: (t) => toast(t), source: () => ({ text: cat(S.model).text, model: S.model, C: cat(S.model) }),
+  apply({ text, parts, brief }) {
+    if (isCustomId(S.model.houseId)) setEdit(true); // แบบในคลัง: ownCopy ถามก่อนแล้วสร้างสำเนา
+    const own = isCustomId(S.model.houseId), C = ownCopy('ใส่โครงสร้าง'); if (!C) return false;
+    const before = state(), name = C.text.match(/^\s*H\s[^\n]*?name="([^"]*)"/m)?.[1]; if (!own && name) text = text.replace(/^(\s*H\s[^\n]*?name=")([^"]*)"/m, (_, a) => `${a}${name}"`);
+    try { putParts(text, parts); } catch (e) { console.error(e); putText(S.model.houseId, before.text); S.model = before.model; refresh(); toast(`ใส่โครงสร้างไม่ได้: ${e.message}`); return false; }
+    S.model.brief = brief; commit(`ใส่โครงสร้างที่เสนอ (ยืนยันแล้ว)${parts.includes('roof') ? ' พร้อมหลังคา' : ''}`, before); toast('ใส่โครงสร้างในแบบแล้ว กดเลิกทำเพื่อย้อนกลับได้'); return true;
+  },
+  clip: (m) => playClip(m),
+});
+$('#structPlan').onclick = () => { if (structState(S.model, cat(S.model)) === 'drawn') { toast('โครงสร้างของแบบนี้มาจากแบบจริง เปิดผลตรวจความแข็งแรงให้แทน'); openStrength(); } else openStructPlan(); };
 const openCompare = setupCompare({ dialog: $('#cmpDlg'), three, toast: (t) => toast(t), model: () => S.model, edits: () => S.log.length, pick: pickItem });
 $('#compare').onclick = () => openCompare();
 // สินค้าที่ส่งมาจากปุ่มเก็บวัสดุบนหน้าเว็บร้าน: แสดงให้ตรวจก่อน ยังไม่เก็บ
@@ -1048,7 +1062,7 @@ function startTour(record) {
 $('#tourGo').onclick = () => startTour(false);
 $('#tourRec').onclick = () => { if (!videoType()) { toast('เบราว์เซอร์นี้บันทึกวิดีโอไม่ได้ ลองใช้ Chrome หรือ Edge'); return; } startTour(true); };
 $('#tourStop').onclick = () => { if (!tour) return; tour.stop(); if (!recordClip.current || recordClip.current.tour !== tour) tourUI(false); };
-setupBuild({ three, model: () => S.model, busy: () => !!tour, toast: (t) => toast(t), done: () => schedule3D() });
+const playClip = setupBuild({ three, model: () => S.model, busy: () => !!tour, toast: (t) => toast(t), done: () => schedule3D(), need: () => openStructPlan({ clip: true }) });
 $('#tourPause').onclick = () => { if (tour?.pause) { const on = tour.pause(); $('#tourPause').textContent = on ? '▶ เล่นต่อ' : '⏸ หยุดชั่วคราว'; } };
 $('#lyArch').onchange = (e) => { three.opts.arch = e.target.value; schedule3D(); };
 document.querySelectorAll('[data-ly]').forEach((c) => (c.onchange = () => { three.opts[c.dataset.ly] = c.checked; if (c.checked && three.opts.arch === 'solid') { three.opts.arch = 'xray'; $('#lyArch').value = 'xray'; } schedule3D(); }));

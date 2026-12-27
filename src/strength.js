@@ -6,7 +6,7 @@
 // ผลนี้ใช้ตรวจเบื้องต้นและเปรียบเทียบทางเลือก ไม่ใช่รายการคำนวณที่ใช้ยื่นขออนุญาต
 import { pt, rectOf, wallInfo, levelOf, storeys } from './model.js';
 import { cat } from './catalog.js';
-import { WALL_W, SOIL } from './autogen.js';
+import { WALL_W, SOIL, LOAD } from './autogen.js';
 import { parseHouse } from './importer.js';
 
 const FC = 210, FY = 4000, FYS = 2400, DL = 1.4, LLF = 1.7, AVG = 1.55;
@@ -48,7 +48,7 @@ export function analyse(m, C = cat(m)) {
   const slabNeed = [];
   for (const p of S.panels) {
     const T = C.SLABS[p.type]; if (!T || T.ground || p.type === 'SG') continue;
-    const r = rectOf(m, p), Lx = r.x1 - r.x0, Ly = r.y1 - r.y0, roof = !!p.roof, wu = DL * (T.t * 2400 + (roof ? 50 : 150)) + LLF * (roof ? 100 : 150);
+    const r = rectOf(m, p), Lx = r.x1 - r.x0, Ly = r.y1 - r.y0, roof = !!p.roof, wu = DL * (T.t * 2400 + (roof ? 50 : 150)) + LLF * (roof ? LOAD.deck : LOAD.floor);
     const edges = []; // [ขอบ, แรงต่อเมตร]
     if (p.span === 'x') edges.push([[[r.x0, r.y0], [r.x0, r.y1]], (wu * Lx) / 2], [[[r.x1, r.y0], [r.x1, r.y1]], (wu * Lx) / 2]);
     else if (p.span === 'y') edges.push([[[r.x0, r.y0], [r.x1, r.y0]], (wu * Ly) / 2], [[[r.x0, r.y1], [r.x1, r.y1]], (wu * Ly) / 2]);
@@ -77,7 +77,7 @@ export function analyse(m, C = cat(m)) {
   // ---- หลังคา: แบ่งตามเสาที่ใกล้ที่สุดซึ่งขึ้นไปถึงระดับหลังคา ----
   const tall = posts.filter((q) => q.top >= top - 1.2), roofKg = (r) => (r.fin === 'tile' ? 130 : 80), seen = new Set(); // ผืนหลังคาปั้นหยาใช้กรอบเดียวกันทุกด้าน: นับครั้งเดียว
   if (tall.length) for (const r of m.roofs) {
-    const g = rectOf(m, r), key = [g.x0, g.x1, g.y0, g.y1].map((v) => v.toFixed(2)).join(), wu = DL * roofKg(r) + LLF * 30, st = 0.5; if (seen.has(key)) continue; seen.add(key);
+    const g = rectOf(m, r), key = [g.x0, g.x1, g.y0, g.y1].map((v) => v.toFixed(2)).join(), wu = DL * roofKg(r) + LLF * LOAD.roof, st = 0.5; if (seen.has(key)) continue; seen.add(key);
     for (let x = g.x0 + st / 2; x < g.x1; x += st) for (let y = g.y0 + st / 2; y < g.y1; y += st) { let best = null, bd = 1e9; for (const q of tall) { const d = dist(q.at, [x, y]); if (d < bd) { bd = d; best = q; } } best.roof += wu * st * st; }
   }
   // ---- วนหาแรง: ปลายคาน → เสา หรือคานที่รับ · เสาที่ตั้งบนคาน → คาน ----
@@ -146,7 +146,7 @@ export function analyse(m, C = cat(m)) {
   out.push(...slabNeed);
   for (const r of out) r.level = r.extra === 'warn' && r.ratio <= 0.9 ? 'warn' : LEVEL(r.ratio);
   if (!soil && S.foundation !== 'pile') notes.push('ไม่ทราบสภาพดิน ใช้กำลังรับน้ำหนักดิน 10 ตัน/ตร.ม.');
-  notes.push(`น้ำหนักผนัง ${wallKg} กก./ตร.ม. · พื้นจร 150 กก./ตร.ม. หลังคาจร 30 กก./ตร.ม. · คานต่อเนื่องคิดด้วยสัมประสิทธิ์โมเมนต์ เสาคิดแรงอัดและความชะลูด ยังไม่คิดแรงลมและแผ่นดินไหว`);
+  notes.push(`น้ำหนักผนัง ${wallKg} กก./ตร.ม. · พื้นจร ${LOAD.floor} กก./ตร.ม. หลังคาจร ${LOAD.roof} กก./ตร.ม. ตามกฎกระทรวง 2566 (แบบที่ออกก่อนหน้านั้นมักใช้ 150 จึงอาจไม่ผ่านบางจุด) · คานต่อเนื่องคิดด้วยสัมประสิทธิ์โมเมนต์ เสาคิดแรงอัดและความชะลูด ยังไม่คิดแรงลมและแผ่นดินไหว`);
   return { rows: out.sort((a, b) => b.ratio - a.ratio), notes, util: new Map(out.filter((r) => r.kind !== 'slab').map((r) => [`${r.kind}:${r.id}`, r.ratio])) };
 }
 
