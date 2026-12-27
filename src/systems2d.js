@@ -19,9 +19,9 @@ const rc = (w, h) => [[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2
 const tag = (sel, list) => list.map((p) => ({ ...p, sel }));
 
 function columns(m, L, o = {}) {
-  if (m.storey) { const seen = new Set(); return m.structure.posts.filter((p) => { const k = pt(m, p.at).map((v) => v.toFixed(2)).join(); return !seen.has(k) && seen.add(k); }).map((p) => { const C = cat(m).COLUMNS[p.type]; return pl(L, shift(rc(C.b, C.h), pt(m, p.at)), { close: true, fill: o.fill || '#222' }); }); }
+  if (m.storey) { const seen = new Set(); return m.structure.posts.filter((p) => { const k = pt(m, p.at).map((v) => v.toFixed(2)).join(); return !seen.has(k) && seen.add(k); }).map((p) => { const C = cat(m).COLUMNS[p.type]; return pl(L, shift(rc(C.b, C.h), pt(m, p.at)), { close: true, fill: o.fill || '#222', sel: { kind: 'post', id: p.id } }); }); }
   const { upper, ...st } = o; // upper = เฉพาะเสาที่ขึ้นไปรับหลังคา
-  return m.structure.posts.filter((p) => !upper || p.top > m.floorLevel + 1).map((p) => { const C = cat(m).COLUMNS[p.type]; return pl(L, shift(rc(C.b, C.h), pt(m, p.at)), { close: true, fill: '#222', ...st }); });
+  return m.structure.posts.filter((p) => !upper || p.top > m.floorLevel + 1).map((p) => { const C = cat(m).COLUMNS[p.type]; return pl(L, shift(rc(C.b, C.h), pt(m, p.at)), { close: true, fill: '#222', ...st, sel: { kind: 'post', id: p.id } }); });
 }
 
 function beamBand(m, b, B, L, o = {}) {
@@ -322,9 +322,10 @@ export function primsToSVG(prims, sel) {
     }
     const on = sel && p.sel && sel.kind === p.sel.kind && sel.id === p.sel.id, c = on ? '#2f6fed' : p.c, w = on ? p.w * 1.8 : p.w;
     const st = `stroke="${c}" stroke-width="${w}" ${p.dash ? `stroke-dasharray="${p.dash}"` : ''} ${NS}`;
+    if (p.sel?.kind === 'post') s += `<polygon points="${p.pts.map((q) => `${n3(q[0])},${n3(-q[1])}`).join(' ')}" fill="transparent" stroke="transparent" stroke-width="9" ${NS}/>`; // ขอบใสให้คลิกเสาเล็กได้ง่าย
     if (p.k === 'seg') s += `<path d="${p.segs.map((l) => `M${n3(l[0])},${n3(-l[1])}L${n3(l[2])},${n3(-l[3])}`).join('')}" fill="none" stroke-linecap="round" ${st}/>`;
     else if (p.hit) s += `<circle cx="${n3(p.at[0])}" cy="${n3(-p.at[1])}" r="${p.r}" fill="transparent"/>`;
-    else if (p.k === 'pl') s += `<poly${p.close ? 'gon' : 'line'} points="${p.pts.map((q) => `${n3(q[0])},${n3(-q[1])}`).join(' ')}" fill="${p.fill || 'none'}" ${st}/>`;
+    else if (p.k === 'pl') s += `<poly${p.close ? 'gon' : 'line'} points="${p.pts.map((q) => `${n3(q[0])},${n3(-q[1])}`).join(' ')}" fill="${on && p.sel.kind === 'post' ? c : p.fill || 'none'}" ${st}/>`;
     else if (p.k === 'ci') s += `<circle cx="${n3(p.at[0])}" cy="${n3(-p.at[1])}" r="${n3(p.r)}" fill="${p.fill || 'none'}" ${st}/>`;
     else s += `<text x="${n3(p.at[0])}" y="${n3(-p.at[1])}" ${p.rot ? `transform="rotate(${-p.rot} ${n3(p.at[0])} ${n3(-p.at[1])})"` : ''} text-anchor="${p.anchor}" fill="${c}"${p.halo ? ` stroke="#fff" stroke-width="${n3(p.h * 0.35)}" paint-order="stroke"` : ''} style="font-size:${p.h}px;font-family:Sarabun,Tahoma,sans-serif;font-weight:${p.bold ? 600 : 400}">${esc(p.s)}</text>`;
   }

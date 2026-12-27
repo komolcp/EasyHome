@@ -382,3 +382,9 @@ body.building #toneBar { pointer-events: none; opacity: .45; }
 .st-role .b { fill: #c9d1da; stroke: #5b6b78; } .st-role .c { fill: #8fb8de; stroke: #1d4e7a; } .st-role .s { fill: #d99a5b; stroke: #7a4312; } .st-role .a path { fill: none; stroke: #b42318; stroke-width: 1.6; } .st-role .k { font-weight: 700; }
 .st-tw { overflow-x: auto; } .st-r { display: block; text-align: left; margin: 2px 0; border-left: 4px solid #1f6f5c; font-size: 13px; } .st-r.warn { border-left-color: #e0a100; } .st-r.bad { border-left-color: #b42318; }
 @media (max-width: 600px) { .st-role { grid-template-columns: 1fr; } .st-role svg { max-width: 260px; } }
+.col-stack { display: flex; flex-direction: column; gap: 3px; margin: 0 0 8px; } .col-stack button { text-align: left; } .col-stack .on { background: #1d3a4a; border-color: #1d3a4a; color: #fff; } .col-stack small { opacity: 0.8; }
+.f .col-2 select { padding-inline: 2px; } .f .col-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.col-load { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center; margin: 8px 0; } .col-load span { height: 8px; background: #edf0f3; border-radius: 4px; overflow: hidden; } .col-load i { display: block; height: 100%; background: #1f6f5c; } .col-load small { grid-column: 1 / -1; color: #5b6b78; }
+.col-load.warn i { background: #e0a100; } .col-load.bad i { background: #b42318; } .col-load.bad b { color: #b42318; }
+.col-fix { display: block; margin: 3px 0 4px; font-size: 12.5px; text-align: left; white-space: normal; }
+#props .col-t small { display: block; color: #66737f; } #props .col-t .link { display: inline; width: auto; padding: 0; margin-right: 6px; } #props .col-t th { font-weight: 600; font-size: 12.5px; }

@@ -105,7 +105,7 @@ export function planGeometry(m) {
     if (f.t === 'fin') { const n = f.n || 4, w = f.b || 0.06, x = b.x1 - b.x0 >= b.y1 - b.y0; for (let i = 0; i < n; i++) { const c = { ...b }; if (x) { c.x0 += ((b.x1 - b.x0 - w) * i) / Math.max(1, n - 1); c.x1 = c.x0 + w; } else { c.y0 += ((b.y1 - b.y0 - w) * i) / Math.max(1, n - 1); c.y1 = c.y0 + w; } G.columns.push({ id: `${f.id}_${i}`, pts: rectPts(c) }); } continue; }
     G.columns.push({ id: f.id, pts: rectPts(b) });
   }
-  if (m.structure) for (const p of planPosts(m, cat(m), roofSteel(m))) G.columns.push({ id: p.id, pts: rectPts({ x0: p.x - p.b / 2, x1: p.x + p.b / 2, y0: p.y - p.h / 2, y1: p.y + p.h / 2 }) });
+  if (m.structure) for (const p of planPosts(m, cat(m), roofSteel(m))) G.columns.push({ id: p.id, post: true, pts: rectPts({ x0: p.x - p.b / 2, x1: p.x + p.b / 2, y0: p.y - p.h / 2, y1: p.y + p.h / 2 }) });
   for (const r of m.railings) G.railings.push({ id: r.id, pts: r.pts.map((p) => pt(m, p)) });
   const edges = m.roofs.some((r) => r.split) ? roofEdges(m) : [];
   for (const r of m.roofs) for (const [i, p] of roofPolys(m, r).entries()) G.roofs.push({ id: r.id, pts: p, ...(r.split ? { edges: i ? [] : edges.filter((e) => e.r === r.id).map((e) => [e.a, e.b]) } : {}) });

@@ -161,9 +161,26 @@ import { diy07Text } from './houses/diy07.js';
 import { cleanProducts } from './products.js';
 import { cleanBrief } from './design.js';
 
+import { rx, ry } from './model.js';
 export const HOUSES = { araya1, thai5 };
 // ตารางของบ้านที่โมเดลนี้มาจาก (ไฟล์รุ่นเก่าที่ไม่มี houseId คือบ้านอารยสถาปัตย์ 1)
-export const cat = (m) => HOUSES[m?.houseId] || araya1;
+// หน้าตัดเสาที่ผู้ใช้แก้รายต้นอยู่ในแบบ (structure.colTypes, cpOwn) รวมเข้ากับตารางตรงนี้ที่เดียว ทุกส่วนของโปรแกรมจึงเห็นค่าเดียวกัน
+const merged = new WeakMap();
+export function cat(m) {
+  const H = HOUSES[m?.houseId] || araya1, s = m?.structure; if (!s?.colTypes && !s?.cpOwn) return H;
+  const old = merged.get(s); if (old && old.H === H && old.ct === s.colTypes && old.cp === s.cpOwn) return old.C;
+  const C = { ...H, COLUMNS: { ...H.COLUMNS, ...(s.colTypes || {}) } };
+  if (s.cpOwn) { // เสาไม้/เหล็กจากโครงหลังคา: น้ำหนักคิดตามพื้นที่หน้าตัด (ไม้) หรือเส้นรอบรูป (เหล็กกลวง)
+    const own = (t, S0) => `${t}·${Math.round(S0.b * 1000)}x${Math.round(S0.h * 1000)}`, size = (o, S0) => ({ b: o.b ?? S0.b, h: o.h ?? S0.h });
+    C.STEEL = { ...H.STEEL };
+    for (const o of s.cpOwn) for (const [k, S0] of Object.entries(H.STEEL)) { if (S0.draw !== 'post') continue; const z = size(o, S0), n = own(k, z); if (z.b !== S0.b || z.h !== S0.h) C.STEEL[n] = { ...S0, ...z, name: `${/ไม้/.test(S0.name || '') ? 'ไม้' : 'เหล็ก'} ${z.b.toFixed(2)}×${z.h.toFixed(2)} ม. (แก้จาก ${k})`, kg: S0.kg * (/ไม้/.test(S0.name || '') ? (z.b * z.h) / (S0.b * S0.h) : (z.b + z.h) / (S0.b + S0.h)) }; }
+    C.roofSteel = (mm) => H.roofSteel(mm).map((t) => {
+      const S0 = H.STEEL[t.type]; if (S0?.draw !== 'post') return t; const lo = Math.min(t.a[2], t.b[2]), o = s.cpOwn.find((q) => Math.hypot(rx(mm, q.at[0]) - t.a[0], ry(mm, q.at[1]) - t.a[1]) < 0.05 && Math.abs(q.lo - lo) < 0.1); if (!o) return t;
+      const z = size(o, S0), up = t.b[2] >= t.a[2], r = { ...t, type: z.b === S0.b && z.h === S0.h ? t.type : own(t.type, z) }; if (o.top > lo + 0.1) r[up ? 'b' : 'a'] = [...t[up ? 'b' : 'a'].slice(0, 2), o.top]; return r;
+    });
+  }
+  merged.set(s, { H, ct: s.colTypes, cp: s.cpOwn, C }); return C;
+}
 // บ้านที่นำเข้าจากข้อความ: เก็บข้อความไว้ในเบราว์เซอร์ แล้วสร้างตารางใหม่ทุกครั้งที่เปิด
 export const isCustomId = (id) => /^u[a-z0-9]{4,20}$/.test(id || '');
 // บ้านตัวอย่างที่เก็บเป็นข้อความย่อ: อ่านหลังโหลดโมดูลครบ (เรียกจาก app.js)

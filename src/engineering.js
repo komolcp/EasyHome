@@ -121,6 +121,12 @@ export function structuralReview(m) {
     const o = bs.footings.find((x) => x.id === f.id);
     if (o && o.type !== f.type) push(`ฐานราก ${f.at[0].g}/${f.at[1].g} เปลี่ยน ${o.type} → ${f.type}`, 'footing', f.id);
   }
+  { // เสาที่ผู้ใช้แก้ขนาดหรือระดับรายต้น รวมต้นที่แก้เหมือนกัน
+    const g = {}, B = C.COLUMNS, z = (T) => (T ? `${fmt(T.b)}×${fmt(T.h)} ${T.bars[0]}DB${T.bars[1]}` : '');
+    for (const p of s.posts) if (p.own) { const l = []; if (p.type !== p.own.type) l.push(`${p.own.type} ${z(B[p.own.type])} → ${p.type} ${z(B[p.type])}`); if (Math.abs(p.top - p.own.top) > 0.001) l.push(`หัวเสา +${fmt(p.own.top)} → +${fmt(p.top)}`); if (Math.abs((p.base ?? 0) - (p.own.base ?? 0)) > 0.001) l.push(`โคนเสา ${fmt(p.own.base)} → ${fmt(p.base)}`); if (l.length) (g[`${p.own.type} ${l.join(' · ')}`] ||= [l.join(' · '), p.own.type, []])[2].push(p.id); }
+    for (const [t, k, ids] of Object.values(g)) push(`เสา ${k} ${ids.length} ต้น แก้ ${t}`, 'post', ids[0]);
+    if (s.cpOwn?.length) push(`เสาไม้/เหล็กแก้ขนาดหรือความสูง ${s.cpOwn.length} ต้น`);
+  }
   const trib = (mm, id) => { // พื้นที่รับน้ำหนักโดยประมาณจากระยะเสาข้างเคียง
     const f = mm.structure.footings.find((x) => x.id === id); if (!f) return 0;
     const [x, y] = pt(mm, f.at), all = mm.structure.footings.map((q) => pt(mm, q.at));

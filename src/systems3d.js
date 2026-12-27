@@ -53,15 +53,15 @@ export function buildSystems(m, o, sel) {
   if (o.struct) {
     for (const f of m.structure.footings) {
       const F = FOOTINGS[f.type], [x, y] = pt(m, f.at), B = F.bottom ?? FOOTING_BOTTOM;
-      add(extrudePlan(F.shape.map((p) => [p[0] + x, p[1] + y]), B, B + F.t), on('footing', f.id, M.foot));
+      add(extrudePlan(F.shape.map((p) => [p[0] + x, p[1] + y]), B, B + F.t), on('footing', f.id, M.foot)).userData.pick = { kind: 'footing', id: f.id };
       if (m.structure.foundation === 'pile') for (const p of F.piles) add(new THREE.CylinderGeometry(PILE.d / 2, PILE.d / 2, PILE.L, 6), M.pile, V(x + p[0], B - PILE.L / 2 + 0.03, y + p[1]), false).userData.part = 'pile';
     }
-    for (const p of m.structure.posts) { const C = COLUMNS[p.type], [x, y] = pt(m, p.at), h = p.base !== undefined ? p.top - p.base : p.top - FOOTING_BOTTOM - 0.2; add(new THREE.BoxGeometry(C.b, h, C.h), M.conc, V(x, p.top - h / 2, y)); }
+    for (const p of m.structure.posts) { const C = COLUMNS[p.type], [x, y] = pt(m, p.at), h = p.base !== undefined ? p.top - p.base : p.top - FOOTING_BOTTOM - 0.2; add(new THREE.BoxGeometry(C.b, h, C.h), on('post', p.id, M.conc), V(x, p.top - h / 2, y)); }
     for (const b of m.structure.beams) {
       const B = BEAMS[b.type], p = pt(m, b.a), q = pt(m, b.b), d = Math.hypot(q[0] - p[0], q[1] - p[1]); if (d < 0.05) continue;
       const n = [(-(q[1] - p[1]) / d) * (B.b / 2), ((q[0] - p[0]) / d) * (B.b / 2)], t1 = b.top - 0.01, t2 = (b.top2 ?? b.top) - 0.01;
       const c = [[p[0] - n[0], p[1] - n[1]], [q[0] - n[0], q[1] - n[1]], [q[0] + n[0], q[1] + n[1]], [p[0] + n[0], p[1] + n[1]]];
-      add(prism(c, [t1 - B.h, t2 - B.h, t2 - B.h, t1 - B.h], [t1, t2, t2, t1]), on('beam', b.id, M.conc));
+      add(prism(c, [t1 - B.h, t2 - B.h, t2 - B.h, t1 - B.h], [t1, t2, t2, t1]), on('beam', b.id, M.conc)).userData.pick = { kind: 'beam', id: b.id };
     }
     for (const s of m.structure.panels) { const c = rectPts(rectOf(m, s)), a = s.top - 0.02, b = (s.top2 ?? s.top) - 0.02, t = SLABS[s.type].t; add(prism(c, [a - t, b - t, b - t, a - t], [a, b, b, a]), M.slab); }
   }

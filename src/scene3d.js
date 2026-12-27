@@ -133,6 +133,7 @@ export class House3D {
       // เครื่องช้า: ลดความละเอียดลงทีละขั้น · เงาไม้ไหวคำนวณใหม่ทุก 4 เฟรม
       const dt = now - last; last = now; if (dt > 0 && dt < 180) { slow += dt; if (++n0 === 45) { const pr = r.getPixelRatio(); if (slow / 45 > 42 && pr > 1 && !this.drive) r.setPixelRatio(Math.max(1, pr * 0.8)); slow = n0 = 0; } }
       if (this.nature) { r.shadowMap.autoUpdate = false; if (fr++ % 4 === 0) r.shadowMap.needsUpdate = true; } else r.shadowMap.autoUpdate = true;
+      if (this.guide) this.guide.visible = !this.drive;
       if (this.drive) this.drive(); else { this.controls.update(); const n = THREE.MathUtils.clamp(this.camera.position.distanceTo(this.controls.target) * 0.02, 0.08, 0.6); if (Math.abs(n - this.camera.near) > n * 0.1) { this.camera.near = n; this.camera.updateProjectionMatrix(); } }
       if (this.nature) this.scenery.tick(performance.now() / 1000);
       this.garden?.userData.tick?.(performance.now() / 1000, this.camera);
@@ -157,7 +158,30 @@ export class House3D {
     this.tmpMats = [];
   }
 
+  // ชิ้นที่คลิกใน 3 มิติ: { point: [x, y, z] ตามพิกัดแบบ, pick } · ข้ามกระจก ผนังแบบโปร่ง และส่วนที่ถูกตัดออก
+  pick(clientX, clientY) {
+    const r = this.renderer.domElement.getBoundingClientRect(), ray = (this.ray ||= new THREE.Raycaster()), list = [];
+    ray.setFromCamera(new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, 1 - ((clientY - r.top) / r.height) * 2), this.camera);
+    const walk = (o) => { if (!o.visible || o === this.garden) return; if (o.isMesh && !o.isInstancedMesh && o.material !== this.casterMat && !(o.material.transparent && o.material.opacity < 0.5)) list.push(o); o.children.forEach(walk); }; walk(this.group);
+    const hit = ray.intersectObjects(list, false).find((h) => !(h.object.material.clippingPlanes || []).some((p) => p.distanceToPoint(h.point) < 0)); if (!hit) return null;
+    return { point: [hit.point.x, -hit.point.z, hit.point.y], pick: hit.object.userData.pick || null };
+  }
+  // กรอบเสาที่เลือกกับเส้นบอกระยะ เห็นทะลุผนัง · build() ทุกครั้งล้างออก จึงไม่ติดไปในชุดแบบ
+  setGuide(g) {
+    if (this.guide) { this.scene.remove(this.guide); this.guide.traverse((o) => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose(); }); this.guide = null; }
+    if (!g) return; const G = (this.guide = new THREE.Group()), at = ([x, y, z]) => V(x, z, y), line = (P, c, w = 1) => { const l = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(P), new THREE.LineBasicMaterial({ color: c, depthTest: false, transparent: true, opacity: w })); l.renderOrder = 998; G.add(l); };
+    const b = g.box, box = new THREE.BoxGeometry(b.b + 0.02, b.hi - b.lo + 0.02, b.h + 0.02), e = new THREE.LineSegments(new THREE.EdgesGeometry(box), new THREE.LineBasicMaterial({ color: 0x1d4ed8, depthTest: false, transparent: true })), f = new THREE.Mesh(box, new THREE.MeshBasicMaterial({ color: 0x2f6fed, transparent: true, opacity: 0.38, depthTest: false }));
+    for (const o of [f, e]) { o.position.copy(V(b.x, (b.lo + b.hi) / 2, b.y)); o.renderOrder = 997; G.add(o); }
+    for (const q of g.lines) {
+      const A = at(q.a), B = at(q.b), c = q.soft ? 0xb45309 : 0x1d4ed8, u = B.clone().sub(A).normalize(), n = Math.abs(u.y) > 0.5 ? new THREE.Vector3(0.08, 0, 0) : new THREE.Vector3(0, 0.08, 0); line([A, B, A.clone().sub(n), A.clone().add(n), B.clone().sub(n), B.clone().add(n)], c);
+      const cv = document.createElement('canvas'), x = cv.getContext('2d'), font = '600 34px Sarabun,Tahoma,sans-serif'; x.font = font; const w = Math.ceil(x.measureText(q.text).width) + 24; cv.width = w; cv.height = 48; x.font = font; x.fillStyle = '#fff'; x.fillRect(0, 0, w, 48); x.strokeStyle = x.fillStyle = `#${c.toString(16).padStart(6, '0')}`; x.lineWidth = 3; x.strokeRect(1.5, 1.5, w - 3, 45); x.textBaseline = 'middle'; x.fillText(q.text, 12, 26);
+      const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, sizeAttenuation: false, toneMapped: false })); s.scale.set((0.021 * w) / 48, 0.021, 1); s.position.copy(A).lerp(B, q.tick ? 0.85 : 0.7); s.renderOrder = 999; G.add(s);
+    }
+    this.scene.add(G);
+  }
+
   build(full, sel) {
+    this.setGuide(null);
     // ดูทีละชั้นขณะตัดผนัง: ไม่แสดงชั้นที่อยู่เหนือชั้นที่เลือก
     const only = this.opts.cut && full.upper?.length ? this.opts.storey || full.upper.at(-1).f : 0, keep = (o) => (o.f || 1) <= only;
     const m = only && only < full.upper.at(-1).f ? { ...full, walls: full.walls.filter(keep), openings: full.openings.filter((o) => keep(full.walls.find((w) => w.id === o.wall) || {})), rooms: full.rooms.filter(keep), slabs: full.slabs.filter(keep), railings: full.railings.filter(keep), structure: { ...full.structure, beams: full.structure.beams.filter((b) => keep(b) && b.level !== 'roof'), posts: full.structure.posts.filter((p) => !(p.base > levelOf(full, only) + 1)) } } : full;

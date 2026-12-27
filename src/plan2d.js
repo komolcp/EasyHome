@@ -83,7 +83,8 @@ export function planMarkup(m, opts = {}) {
     s += `</g>`;
   }
 
-  for (const c of G.columns) s += `<polygon points="${pts(c.pts)}" fill="#222" pointer-events="none"/>`;
+  for (const c of G.columns) s += c.post && !disc && !cad // คลิกเลือกได้ ขอบใสช่วยให้จิ้มเสาเล็กได้ง่าย
+    ? `<polygon data-kind="post" data-id="${esc(c.id)}" points="${pts(c.pts)}" fill="${isSel('post', c.id) ? '#2f6fed' : '#222'}" stroke="transparent" stroke-width="9" pointer-events="all" ${NS}/>` : `<polygon points="${pts(c.pts)}" fill="#222" pointer-events="none"/>`;
   for (const r of G.railings) s += `<polyline points="${pts(r.pts)}" fill="none" stroke="${cad ? '#222' : '#3d6e8c'}" stroke-width="${cad ? 1 : 1.6}" ${NS} pointer-events="none"/>`;
 
   for (const r of G.rooms) {
