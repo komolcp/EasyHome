@@ -1,13 +1,15 @@
 // วิเคราะห์ความแข็งแรงของโครงสร้างโดยประมาณ ด้วยวิธีกำลัง (1.4 น้ำหนักบรรทุกคงที่ + 1.7 น้ำหนักบรรทุกจร)
 // คอนกรีต fc' 210 กก./ตร.ซม. เหล็กยืน SD40 (4,000) เหล็กปลอก SR24 (2,400)
 // คาน: คิดเป็นช่วงเดียวปลายหมุน (ปลอดภัยกว่าคานต่อเนื่อง) รับพื้น ผนัง น้ำหนักตัวเอง และคานที่มาวางบน
-// เสา: รับแรงจากปลายคานทุกชั้นที่อยู่เหนือ และน้ำหนักหลังคาตามพื้นที่ใกล้เสาที่สุด ลดกำลังตามความชะลูด
+// เสา: แบ่งเป็นช่วงตามหน้าที่ (colrole.js) ช่วงเหนือพื้นรับเฉพาะแรงจากคานและหลังคาที่อยู่เหนือช่วงนั้น ลดกำลังตามความชะลูดของช่วงระหว่างคานยึด
+// ตอม่อ: ช่วงใต้คานคอดิน รับแรงทั้งหมดรวมคานคอดิน ผนังและพื้นชั้นล่าง
 // ฐานราก: แรงใช้งาน (หารตัวคูณเฉลี่ย 1.55) เทียบกำลังรับของดินหรือเสาเข็ม · พื้น: ความหนาขั้นต่ำตามช่วง
 // ผลนี้ใช้ตรวจเบื้องต้นและเปรียบเทียบทางเลือก ไม่ใช่รายการคำนวณที่ใช้ยื่นขออนุญาต
 import { pt, rectOf, wallInfo, levelOf, storeys } from './model.js';
 import { cat } from './catalog.js';
 import { WALL_W, SOIL, LOAD } from './autogen.js';
 import { parseHouse } from './importer.js';
+import { segments, ROLE } from './colrole.js';
 
 const FC = 210, FY = 4000, FYS = 2400, DL = 1.4, LLF = 1.7, AVG = 1.55;
 const bar = (d) => (Math.PI * (d / 10) ** 2) / 4; // ตร.ซม.
@@ -84,15 +86,15 @@ export function analyse(m, C = cat(m)) {
   const carrier = (x, lv, self) => B.find((k) => k !== self && Math.abs(k.b.top - lv) < 0.5 && (() => { const r = segD(x, k.a, k.q); return r.d < 0.2 && r.t > 0.02 && r.t < 0.98; })());
   const loose = new Set();
   for (let it = 0; it < 8; it++) {
-    for (const k of B) k.P = []; for (const q of posts) q.N = q.roof + q.self;
+    for (const k of B) k.P = []; for (const q of posts) { q.N = q.roof + q.self; q.in = []; }
     for (const k of B) k.R = [k.w * k.L / 2, k.w * k.L / 2];
     // แรงจากคานที่ไปวางบนคานอื่น และเสาที่ตั้งบนคาน (ใช้ผลรอบก่อน)
     for (const k of B) for (const [e, x] of [[0, k.a], [1, k.q]]) { if (node(x, k.b.top)) continue; const c = carrier(x, k.b.top, k); if (c) c.P.push({ t: segD(x, c.a, c.q).t, P: k.Rp?.[e] ?? k.R[e] }); else if (!B.some((o) => o !== k && Math.abs(o.b.top - k.b.top) < 0.5 && (dist(o.a, x) < 0.2 || dist(o.q, x) < 0.2))) loose.add(k.b.id); }
     for (const q of posts) { if (q.p.base === undefined) continue; const below = posts.find((o) => o !== q && dist(o.at, q.at) < 0.3 && Math.abs(o.top - q.base) < 0.4); if (below) continue; const c = carrier(q.at, q.base, null); if (c) c.P.push({ t: segD(q.at, c.a, c.q).t, P: q.Np ?? q.self }); }
     for (const k of B) { let r0 = k.w * k.L / 2, r1 = r0; for (const { t, P } of k.P) { r0 += P * (1 - t); r1 += P * t; } k.Rp = [r0, r1]; }
-    for (const k of B) for (const [e, x] of [[0, k.a], [1, k.q]]) { const n = node(x, k.b.top); if (n) n.N += k.Rp[e]; }
+    for (const k of B) for (const [e, x] of [[0, k.a], [1, k.q]]) { const n = node(x, k.b.top); if (n) { n.N += k.Rp[e]; n.in.push([k.b.top, k.Rp[e]]); } }
     // เสาบนรับแรงจากเสาที่ซ้อนอยู่ด้านบน (เรียงจากบนลงล่าง)
-    for (const q of [...posts].sort((a, b) => b.base - a.base)) { const up = posts.filter((o) => o !== q && dist(o.at, q.at) < 0.3 && Math.abs(o.base - q.top) < 0.4); for (const o of up) q.N += o.Np ?? o.N; q.Np = q.N; }
+    for (const q of [...posts].sort((a, b) => b.base - a.base)) { const up = posts.filter((o) => o !== q && dist(o.at, q.at) < 0.3 && Math.abs(o.base - q.top) < 0.4); for (const o of up) { const v = o.Np ?? o.N; q.N += v; q.in.push([q.top, v]); } q.Np = q.N; }
   }
   // ---- ผลคาน ----
   const out = [], beamRow = new Map();
@@ -111,10 +113,16 @@ export function analyse(m, C = cat(m)) {
   out.push(...beamRow.values());
   // ---- ผลเสา ----
   for (const q of posts) {
-    if (!q.T) continue; const Lu = q.top - Math.max(q.base, 0) - 0.4, cap = columnCapacity(q.T, Lu), ratio = q.Np / cap.P;
-    const fit = COLS.find(([sz, br]) => { const [b, h] = sz.split('x').map(Number); return b * h >= q.T.b * q.T.h - 1e-6 && q.Np <= 0.95 * columnCapacity({ b, h, bars: br }, Lu).P; });
-    out.push({ kind: 'post', id: q.p.id, at: q.at, need: { col: fit ? `${fit[0]} ${bs(fit[1])} RB6@0.15` : null }, name: `เสา ${q.p.type} ที่ (${f2(q.at[0])}, ${f2(q.at[1])}) +${f2(Math.max(q.base, 0))} ถึง +${f2(q.top)}`, ratio, text: `แรงอัด ${t1(q.Np)} / ${t1(cap.P)} ตัน (${(ratio * 100).toFixed(0)}%)${cap.R < 1 ? ` · เสายาว ลดกำลังเหลือ ${(cap.R * 100).toFixed(0)}%` : ''}`, load: q.roof ? `หลังคา ${t1(q.roof)} ตัน` : '' });
+    if (!q.T) continue;
+    const segs = segments(m, q.p, q.base).map((s) => { const Lu = Math.max(0.1, s.hi - s.lo - (s.role === 'stub' ? 0 : 0.4)), own = q.self * Math.min(1, (q.top - s.lo) / (q.top - q.base || 1)), N = q.roof + own + q.in.reduce((a, [lv, v]) => a + (lv > s.lo + 0.3 || s.lo === q.base ? v : 0), 0); return { ...s, Lu, N, cap: columnCapacity(q.T, Lu) }; });
+    const fit = COLS.find(([sz, br]) => { const [b, h] = sz.split('x').map(Number); return b * h >= q.T.b * q.T.h - 1e-6 && segs.every((s) => s.N <= 0.95 * columnCapacity({ b, h, bars: br }, s.Lu).P); }), need = { col: fit ? `${fit[0]} ${bs(fit[1])} RB6@0.15` : null };
+    segs.forEach((s, i) => {
+      const ratio = s.N / s.cap.P, add = s.role === 'stub' ? s.N - (segs[i + 1]?.N ?? posts.filter((o) => o !== q && dist(o.at, q.at) < 0.3 && Math.abs(o.base - q.top) < 0.4).reduce((a, o) => a + (o.Np ?? 0), 0)) : 0, where = `ที่ (${f2(q.at[0])}, ${f2(q.at[1])})`;
+      out.push({ kind: 'post', role: s.role, id: q.p.id, type: q.p.type, T: q.T, at: q.at, seg: s, N: s.N, add, need, ratio, name: s.role === 'stub' ? `ตอม่อ ${q.p.type} ${where} ใต้ระดับ +${f2(Math.max(0, s.hi))}` : `${ROLE[s.role]} ${q.p.type} ${where} +${f2(Math.max(s.lo, 0))} ถึง +${f2(s.hi)}`,
+        text: `แรงอัด ${t1(s.N)} / ${t1(s.cap.P)} ตัน (${(ratio * 100).toFixed(0)}%)${s.cap.R < 1 ? ` · ช่วงยาว ลดกำลังเหลือ ${(s.cap.R * 100).toFixed(0)}%` : ''}${s.skip.length ? ' · ไม่มีคานยึดที่ชั้นบน' : ''}`, load: s.role === 'stub' ? `จากคานคอดิน ผนังและพื้นชั้นล่าง ${t1(add)} ตัน` : q.roof ? `หลังคา ${t1(q.roof)} ตัน` : '' });
+    });
   }
+  if (!tall.length && m.roofs.length && posts.length) notes.push('เสาเหนือตอม่อเป็นไม้หรือเหล็ก น้ำหนักหลังคาและโครงส่วนนั้นยังไม่รวมในแรงของตอม่อและฐานราก');
   // ---- ผลฐานราก ----
   const PILE = C.PILE || {};
   // ขนาดฐานรากปัจจุบัน (รวมที่ขยายแล้วในรอบนี้) ใช้กันฐานที่ขยายไปซ้อนฐานข้างเคียง
@@ -147,7 +155,7 @@ export function analyse(m, C = cat(m)) {
   for (const r of out) r.level = r.extra === 'warn' && r.ratio <= 0.9 ? 'warn' : LEVEL(r.ratio);
   if (!soil && S.foundation !== 'pile') notes.push('ไม่ทราบสภาพดิน ใช้กำลังรับน้ำหนักดิน 10 ตัน/ตร.ม.');
   notes.push(`น้ำหนักผนัง ${wallKg} กก./ตร.ม. · พื้นจร ${LOAD.floor} กก./ตร.ม. หลังคาจร ${LOAD.roof} กก./ตร.ม. ตามกฎกระทรวง 2566 (แบบที่ออกก่อนหน้านั้นมักใช้ 150 จึงอาจไม่ผ่านบางจุด) · คานต่อเนื่องคิดด้วยสัมประสิทธิ์โมเมนต์ เสาคิดแรงอัดและความชะลูด ยังไม่คิดแรงลมและแผ่นดินไหว`);
-  return { rows: out.sort((a, b) => b.ratio - a.ratio), notes, util: new Map(out.filter((r) => r.kind !== 'slab').map((r) => [`${r.kind}:${r.id}`, r.ratio])) };
+  return { rows: out.sort((a, b) => b.ratio - a.ratio), notes, util: new Map(out.filter((r) => r.kind !== 'slab').reverse().map((r) => [`${r.kind}:${r.id}`, r.ratio])) };
 }
 
 // ---------- ปรับขนาดอัตโนมัติ: โครงสร้างที่โปรแกรมเติม เพิ่มขนาดคาน เสา ฐานรากที่ไม่ผ่าน ----------

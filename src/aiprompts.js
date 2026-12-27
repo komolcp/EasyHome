@@ -72,6 +72,8 @@ SL S1 0.10 RB9@0.25 RB9@0.25 "note"   # slab type, thickness, one bar item per l
 MT RAF main 0.05x0.125 6.13 "จันทัน [125x50x20x3.2"   # steel: role tie|post|main|purlin, width x height (m), kg/m
 F F4 1/A 2/A 4,0         # footing type, then every position
 C C1 4.39 1/A 2/A [from=3.75]   # column type, top level, positions; from = level where an upper column starts (smaller upper section = its own CT and line)
+# Stub column (ตอม่อ) and column (เสา) do different jobs: the stub stands in the soil from the footing to the ground beam and carries everything; the column stands above the floor. When the column schedule gives the stub another section, bars or ties, write two CT and two C lines:
+# CT C1F 0.25x0.25 8DB16 RB6@0.15 "ตอม่อ C1"  then  C C1F 0.45 1/A 2/A (top = ground beam level, no from)  and  C C1 4.39 1/A 2/A from=0.45. If they are the same section, one C line from the footing is right.
 B B2 1.50 0,12 4,12 8,12 | 0,8 4,8 [roof]   # beam type, top level, polylines: each consecutive pair is one span
 S SP 1.50 x 0,8 4,12 | 4,10 6,12 [roof]   # slab type, top level, span direction x|y|xy, 2 corners per panel; roof = concrete canopy at roof beam level. Slab on ground: add the word ground in its SL line
 TI PL 4.50 0,-1 0,12     # steel tie/wall beam: type, top level, polyline

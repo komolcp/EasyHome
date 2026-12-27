@@ -2,6 +2,7 @@
 // ใช้เกณฑ์เบื้องต้นเท่านั้น · level: bad = ขัดกันเองหรือไม่ผ่านเกณฑ์ชัดเจน, warn = ควรตรวจ, ask = AI อ่านไม่แน่ใจ
 import { pt, rectOf, inPoly, wallInfo, wallTop, roofCovers, fmt, stairTreads, levelOf, eachStorey, wallSpot, OUTDOOR } from './model.js';
 import { cat } from './catalog.js';
+import { roleChecks } from './colrole.js';
 import { gardenIssues } from './garden.js';
 import { interiorIssues } from './interior.js';
 import { quantities, permitChecks, structuralReview } from './engineering.js';
@@ -107,6 +108,7 @@ function structChecks(m, C, say, boq) {
     if (g < 0.0099) say('warn', `เสา ${k} เหล็กยืน ${(g * 100).toFixed(2)}% น้อยกว่า 1%`);
     if (c.stir[1] > mx + 0.001) ties.push(k);
   }
+  for (const q of roleChecks(m, C)) say('warn', q.text);
   if (ties.length) say('warn', `เสา ${ties.join(' ')} เหล็กปลอกห่างเกินเกณฑ์ประมาณ (16 เท่าเหล็กยืน หรือด้านแคบของเสา)`);
   for (const p of s.panels) {
     const r = rectOf(m, p), T = C.SLABS[p.type]; if (!T) { say('bad', `พื้น ${p.type} ไม่มีในตาราง`); continue; }

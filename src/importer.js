@@ -1,6 +1,7 @@
 // นำเข้าบ้านจากข้อความย่อ (บรรทัดละรายการ) ที่ AI ตัวใดก็ได้ช่วยถอดจากแบบ
 // อ่านเป็นข้อมูลเท่านั้น ไม่รันโค้ดจากไฟล์ที่นำเข้า · รูปแบบข้อความอธิบายไว้ใน src/aiprompts.js
 import { rx, ry, pt, rectOf, polyArea, inPoly, roofUnderside, roofPolys, roofEdges, wallInfo, wallSpot, clone } from './model.js';
+import { stubTop, stubNote } from './colrole.js';
 
 export const PART = { arch: 'สถาปัตย์', roof: 'หลังคา', struct: 'โครงสร้าง', elec: 'ไฟฟ้า', san: 'สุขาภิบาล' };
 const KEY = {
@@ -311,7 +312,8 @@ export function parseHouse(text, id = 'custom') {
     if (num(r.kv.bot)) F.bottom = +r.kv.bot;
     FOOTINGS[k] = F;
   });
-  each('CT', (r) => { const k = ident(r.a[0], 'รหัสเสา'), [b, h] = size(r.a[1], 2), v = bars(r.a[2]); COLUMNS[k] = { b, h, bars: v[0], stir: stir(r.a[3]), ref: r.kv.ref || '' }; });
+  const stubs = {}; // เสาที่แบบระบุหน้าตัดตอม่อต่างจากเสา
+  each('CT', (r) => { const k = ident(r.a[0], 'รหัสเสา'), [b, h] = size(r.a[1], 2), v = bars(r.a[2]); COLUMNS[k] = { b, h, bars: v[0], stir: stir(r.a[3]), ref: r.kv.ref || '' }; const n = stubNote(r.txt[0], COLUMNS[k]); if (n) stubs[k] = n; });
   each('BT', (r) => {
     const k = ident(r.a[0], 'รหัสคาน'), [b, h] = size(r.a[1], 2), B = { b, h, top: bars(r.kv.top), bot: bars(r.kv.bot), stir: stir(r.a[2]), ref: r.kv.ref || '' };
     const ex = (s, k2) => { const q = s.match(/^(\d+)DB(\d+)x([\d.]+)$/i); return q ? [+q[1], +q[2], +q[3]] : bad(`${k2}=${s} ต้องเขียนแบบ 2DB16x3.00 (จำนวน ขนาด ความยาวรวมต่อช่วง)`); };
@@ -326,6 +328,10 @@ export function parseHouse(text, id = 'custom') {
   each('C', (r) => { const t = type(COLUMNS, r.a[0], 'เสา'), top = need(num(r.a[1]), 'ระดับหัวเสา'); for (const p of r.a.slice(2).map(xy)) S.posts.push({ id: 'p' + (S.posts.length + 1), type: t, at: ref(p), top, ...(Number.isFinite(num(r.kv.from)) ? { base: +r.kv.from } : {}) }); });
   let n = 0;
   each('B', (r) => { const t = type(BEAMS, r.a[0], 'คาน'), top = need(num(r.a[1]), 'ระดับหลังคาน'), roof = r.a.includes('roof'); for (const l of runs(r.a.slice(2).filter((s) => s !== 'roof'))) { if (l.length < 2) bad('คานต้องมีอย่างน้อย 2 จุดต่อช่วง'); for (let i = 1; i < l.length; i++) S.beams.push({ id: 'b' + ++n, type: t, a: ref(l[i - 1]), b: ref(l[i]), top, level: roof ? 'roof' : 'floor', ...r.F }); } });
+  for (const p of [...S.posts]) { // แยกช่วงตอม่อออกจากเสาตามหมายเหตุของแบบ
+    const T = stubs[p.type]; if (!T || p.base !== undefined) continue; const g = stubTop(m, pt(m, p.at)).lv; if (p.top < g + 0.5) continue;
+    const k = `${p.type}F`; if (!COLUMNS[k]) COLUMNS[k] = T; else if (COLUMNS[k] !== T) continue; S.posts.push({ id: `${p.id}F`, type: k, at: p.at, top: g }); p.base = g;
+  }
   each('S', (r) => { const roof = r.a.includes('roof'); r.a = r.a.filter((x) => x !== 'roof'); const t = type(SLABS, r.a[0], 'พื้น'), top = need(num(r.a[1]), 'ระดับพื้น'), span = r.a[2]; if (!['x', 'y', 'xy'].includes(span)) bad('พื้นต้องระบุทิศพาด x, y หรือ xy'); for (const l of runs(r.a.slice(3))) { if (l.length !== 2) bad('พื้นแต่ละแผ่นต้องมี 2 มุม คั่นแผ่นด้วย |'); const q = boxOf(...l); S.panels.push({ id: 'sl' + (S.panels.length + 1), type: t, x0: near('x', q.x0), x1: near('x', q.x1), y0: near('y', q.y0), y1: near('y', q.y1), span, top, ...r.F, ...(roof ? { roof: true } : {}) }); } });
   each('TI', (r) => { const t = type(STEEL, r.a[0], 'เหล็ก'), top = need(num(r.a[1]), 'ระดับหลังอะเส'); for (const l of runs(r.a.slice(2))) for (let i = 1; i < l.length; i++) S.ties.push({ id: 'a' + ++n, type: t, a: ref(l[i - 1]), b: ref(l[i]), top }); });
   const kings = []; each('CP', (r) => { const t = type(STEEL, r.a[0], 'เหล็ก'), from = need(num(r.a[1]), 'ระดับโคนดั้ง'); for (const p of r.a.slice(2).map(xy)) kings.push({ type: t, at: ref(p), from }); });

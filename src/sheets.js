@@ -4,6 +4,7 @@ import { PLANTS, ZONES, gardenQty } from './garden.js';
 import { FURN, interiorOf, sizeOf } from './interior.js';
 import { pt, rectOf, wallInfo, wallTop, wallBase, roofUnderside, roofPolys, roofEdges, polyArea, polyCenter, fmt, KIND_LABEL, OUTDOOR, stairTreads, levelOf, eachStorey, rx, ry } from './model.js';
 import { cat } from './catalog.js';
+import { roleCount, ROLE } from './colrole.js';
 import { quantities, structuralReview, permitChecks, deviceHeight, roofSteel } from './engineering.js';
 import { planMarkup, siteFrame } from './plan2d.js';
 import { vectorView, vectorPrims } from './vectorview.js';
@@ -245,7 +246,7 @@ function section(m, three, ax, at, title, scale) {
 }
 
 // ---------- แบบขยายฐานราก ----------
-function footingDetail(C, name, pile) {
+function footingDetail(C, name, pile, m) {
   const F = C.FOOTINGS[name], W = F.w / 2, B = F.bottom ?? C.FOOTING_BOTTOM, ln = C.lean, sd = C.sand, by = F.barsY ?? F.bars, o = [], y0 = B - 0.6, cy = y0 - F.d / 2 - 0.05;
   const stub = !F.noCol;
   if (F.noCol && !C.custom) return landingDetail(C, name, F, pile);
@@ -258,7 +259,7 @@ function footingDetail(C, name, pile) {
   if (stub) for (const s of [-1, 1]) o.push(pl('', [[s * 0.06, 0.14], [s * 0.06, B + 0.08], [s * 0.26, B + 0.08]], { w: 1.6, c: '#1d4ed8' }));
   for (let h = B + 0.2; h < 0.13; h += 0.2) o.push(pl('', [[-0.06, h], [0.06, h]], { w: 0.8, c: '#1d4ed8' }));
   const t = (x, y, s) => o.push(tx('', [x, y], s, 0.065, { anchor: 'start' }));
-  if (!stub) t(-W, B + F.t + 0.07, 'ฐานนี้ไม่มีเสาต่อขึ้นไปในข้อมูลที่นำเข้า'); else if (C.custom) { const k = Object.keys(C.COLUMNS)[0], c = C.COLUMNS[k]; if (c) { t(0.16, -0.18, `ตอม่อ ${k}: ${bars([c.bars])}`); t(0.16, -0.28, `ป.RB${c.stir[0]}@${c.stir[1]}`); } } else { t(0.16, -0.18, 'ตอม่อ C1: 4-DB12'); t(0.16, -0.28, `ป.RB6@${fmt(C.COLUMNS.C1.stir[1]) === '0.20' ? '0.20' : C.COLUMNS.C1.stir[1]}`); }
+  if (!stub) t(-W, B + F.t + 0.07, 'ฐานนี้ไม่มีเสาต่อขึ้นไปในข้อมูลที่นำเข้า'); else if (C.custom) { const on = m?.structure.footings.filter((f) => f.type === name || C.FOOTINGS[f.type]?.alias === name).map((f) => pt(m, f.at)) || [], ks = [...new Set((m?.structure.posts || []).filter((p) => p.base === undefined && on.some((q) => Math.hypot(pt(m, p.at)[0] - q[0], pt(m, p.at)[1] - q[1]) < 0.3)).map((p) => p.type))], k = ks[0] || Object.keys(C.COLUMNS)[0], c = C.COLUMNS[k]; if (c) { t(0.16, -0.18, `ตอม่อ ${k}: ${fmt(c.b)}×${fmt(c.h)} ${bars([c.bars])}${ks.length > 1 ? ` (${ks.slice(1).join(' ')} ดู S-05)` : ''}`); t(0.16, -0.28, `ป.RB${c.stir[0]}@${c.stir[1]}`); } } else { t(0.16, -0.18, 'ตอม่อ C1: 4-DB12'); t(0.16, -0.28, `ป.RB6@${fmt(C.COLUMNS.C1.stir[1]) === '0.20' ? '0.20' : C.COLUMNS.C1.stir[1]}`); }
   t(0.16, B + F.t + 0.17, F.mesh ? `RB${F.mesh[0]}@${F.mesh[1]} #` : `${F.bars}+${by} DB12 #${F.extra ? ` + ${F.extra[0]}-RB${F.extra[1]} #` : ''}`); if (F.tie) t(0.16, B + F.t + 0.07, `1-${F.tie >= 12 ? 'DB' : 'RB'}${F.tie} รัดรอบ`);
   t(W + 0.08 - W * 2 - 0.08, B - 0.45, `คอนกรีตหยาบ 1:3:5 หนา ${fmt(ln)} / ทราย ${fmt(sd)}`); if (pile) t(-W, B - 0.54, `เสาเข็ม${C.custom ? '' : ' หกเหลี่ยมกลวง'} Ø${fmt(C.PILE.d)}×${fmt(C.PILE.L)} ม. ${F.piles.length} ต้น`);
   o.push(...dim([-W - 0.22, B], [-W - 0.22, 0], fmt(-B), { h: 0.075, tick: 0.03 }), ...dim([W + 0.15, B], [W + 0.15, B + F.t], fmt(F.t), { h: 0.075, tick: 0.03 }));
@@ -315,16 +316,20 @@ function stairFigs(m, s) {
 }
 
 // ---------- รูปตัดคาน/เสา ----------
-function rcSection(name, B) {
+function rcSection(name, B, use = '') {
   const o = [], w = B.b / 2, h = B.h, c = 0.025, bar = (l, dirn, y0) => l.forEach(([n, d], k) => { const y = y0 + dirn * k * 0.035; for (let i = 0; i < n; i++) o.push(ci('', [n === 1 ? 0 : -w + c + 0.014 + ((2 * w - 2 * c - 0.028) * i) / (n - 1), y], Math.max(0.006, d / 2000), { fill: '#b91c1c', c: '#b91c1c' })); });
   o.push(pl('', [[-w, 0], [w, 0], [w, h], [-w, h]], { close: true, w: 1.8, fill: 'rgba(200,200,200,.25)' }), pl('', [[-w + c, c], [w - c, c], [w - c, h - c], [-w + c, h - c]], { close: true, c: '#1d4ed8', w: 1.2 }));
-  if (B.bars) bar([[2, B.bars[1]], [0, 0]], 1, c + 0.014), bar([[2, B.bars[1]]], -1, h - c - 0.014);
+  if (B.bars) { // เหล็กมุม 4 เส้น ที่เหลือกระจายสลับด้านบนล่างกับด้านข้าง
+    const x = w - c - 0.014, y0 = c + 0.014, y1 = h - y0, half = Math.max(0, Math.ceil((B.bars[0] - 4) / 2)), a = Math.ceil(half / 2), P = [[-x, y0], [x, y0], [-x, y1], [x, y1]], at = (u, v, k, n) => u + ((v - u) * k) / (n + 1);
+    for (let k = 1; k <= a; k++) P.push([at(-x, x, k, a), y0], [at(-x, x, k, a), y1]); for (let k = 1; k <= half - a; k++) P.push([-x, at(y0, y1, k, half - a)], [x, at(y0, y1, k, half - a)]);
+    for (const p of P) o.push(ci('', p, Math.max(0.006, B.bars[1] / 2000), { fill: '#b91c1c', c: '#b91c1c' }));
+  }
   else if (name === 'B8' && B.top[1]) { bar([B.bot[0], B.bot[1]], 1, c + 0.014); bar([B.top[0]], -1, h - c - 0.014); bar([B.top[1]], -1, 0.38); } else { const merge = (l) => (l.length > 1 && l[0][0] === 2 && l[1][0] === 1 ? l : l); // เหล็กกลางอยู่ชั้นเดียวกับเหล็กมุม
     const row = (l, y) => { l = merge(l); l.forEach(([n, d], k) => bar([[k ? 1 : n, d]], 1, y)); }; row(B.top, h - c - 0.014); row(B.bot, c + 0.014); if (B.mid) bar([[B.mid[0], B.mid[1]]], 1, c + (B.mid[0] === 1 ? 0.014 : 0.05)); }
   o.push(...dim([-w, h + 0.03], [w, h + 0.03], fmt(B.b), { h: 0.036, tick: 0.012 }), ...dim([-w - 0.035, 0], [-w - 0.035, h], fmt(h), { h: 0.036, tick: 0.012 }));
   const body = svg(primsToSVG(o), { x0: -w - 0.09, x1: w + 0.03, y0: -0.02, y1: h + 0.09 }, 15);
   const txt = B.bars ? `เหล็กยืน ${bars([B.bars])}` : `บน ${bars(B.top)}<br>ล่าง ${bars(B.bot)}${B.mid ? `<br>เสริมกลาง ${B.mid[0]}-DB${B.mid[1]} L=${fmt(B.mid[2])}` : ''}`;
-  return `<div class="sec"><div class="secT">${name} <small>${B.ref}</small></div><div class="secB">${body}<div>${txt}<br>${B.stirText || `ป.RB${B.stir[0]} @${B.stir[1]}${B.stir[2] ? ` (หัวคาน @${B.stir[2]})` : ''}`}</div></div>${B.sup ? `<div class="secN">${B.sup}</div>` : ''}</div>`;
+  return `<div class="sec"><div class="secT">${name}${use} <small>${B.ref}</small></div><div class="secB">${body}<div>${txt}<br>${B.stirText || `ป.RB${B.stir[0]} @${B.stir[1]}${B.stir[2] ? ` (หัวคาน @${B.stir[2]})` : ''}`}</div></div>${B.sup ? `<div class="secN">${B.sup}</div>` : ''}</div>`;
 }
 
 // ---------- ตารางประตูหน้าต่าง ----------
@@ -518,9 +523,10 @@ export function buildSheetSet(m, log, three, o = {}) {
     <h4>แผ่นพื้น</h4>${table(['รหัส', 'หนา', 'เหล็กเสริม', 'แผ่นเดิม'], Object.entries(SLABS).map(([k, s]) => [k, fmt(s.t), s.text, s.ref]))}<h4>เหล็กรูปพรรณ</h4>${table(['รหัส', 'หน้าตัด (มม.)', 'แผ่นเดิม'], Object.entries(STEEL).map(([k, s]) => [k, s.name, s.ref]))}</div>
     <div class="col">${fig('โครงสร้างรวม', 0, `<img src="${imgs.frame}" style="width:150mm">`, 'ภาพ 3 มิติจากโมเดล')}<h4>ส่วนที่เปลี่ยนจากแบบเดิม (วิศวกรต้องตรวจ)</h4>${rev.length ? `<ol class="bad">${rev.map((r) => `<li>${esc(r.text)}</li>`).join('')}</ol>` : `<p class="ok">ไม่มี: ขนาดและช่วงของโครงสร้างตรงกับแบบเลขที่ ${C.structNo}</p>`}</div></div>`, { top: true });
   add('S-02', 'แปลนฐานราก เสาตอม่อ', '1:100', planFig(low, `แปลนฐานราก (${pile ? 'เสาเข็ม' : 'ฐานแผ่'})`, { disc: 'found', roof: false, ghost: 0.14 }) + `<div style="width:80mm"><h4>สรุปฐานราก</h4>${table(['ชนิด', 'ขนาด (ม.)', 'หนา', 'เหล็ก', 'เข็ม/ฐาน', 'จำนวน'], Object.entries(FOOTINGS).filter(([, F]) => !F.alias).map(([k, F]) => [k, `${fmt(F.w)}×${fmt(F.d)}`, fmt(F.t), F.mesh ? `RB${F.mesh[0]}@${F.mesh[1]}#${F.mesh[2] > 1 ? ' 2 ชั้น' : ''}` : `${F.bars}+${F.barsY ?? F.bars} DB12#${F.extra ? ` +${F.extra[0]}RB${F.extra[1]}#` : ''}`, pile ? F.piles.length : '-', m.structure.footings.filter((f) => (FOOTINGS[f.type].alias || f.type) === k).length]))}<p>รวมเสาเข็ม <b>${Q.piles}</b> ต้น (${pile ? `Ø${fmt(PILE.d)}×${PILE.L.toFixed(2)} ม.${PILE.cap ? ` ≥ ${PILE.cap} ตัน/ต้น` : ''}` : 'ไม่ใช้เข็ม'})<br>ท้องฐานราก ${fmt(FOOTING_BOTTOM)} ม. จากระดับพื้นถนน${!C.custom && FOOTINGS.F2?.noCol ? ' (F2 = ฐานชานพักบันได ท้องคาน B0 −0.43)' : ''}</p>${notes.ask ? `<p class="bad">จุดที่ต้องให้ผู้ออกแบบยืนยัน</p><ul class="bad">${notes.ask}</ul>` : ''}</div>`);
-  addList('S-03', 'แบบขยายฐานราก', '1:30', Object.keys(FOOTINGS).filter((k) => !FOOTINGS[k].alias).map((k) => footingDetail(C, k, pile)));
+  addList('S-03', 'แบบขยายฐานราก', '1:30', Object.keys(FOOTINGS).filter((k) => !FOOTINGS[k].alias).map((k) => footingDetail(C, k, pile, m)));
   for (const [v, f] of V) add(fno('S-04', f), fname('แปลนเสา คาน และพื้น', f), '1:100', planFig(v, fname('แปลนเสา คาน และพื้น', f), { disc: 'floor', roof: false, ghost: 0.1 }) + `<div style="width:72mm"><h4>${fname('คาน', f)}</h4>${table(['คาน', 'ขนาด', 'จำนวนช่วง'], Object.entries(BEAMS).map(([k, b]) => [k, `${fmt(b.b)}×${fmt(b.h)}`, v.structure.beams.filter((x) => x.type === k && x.level === 'floor').length]).filter((r) => r[2]))}<p>ลูกศร SP = ทิศพาดแผ่นพื้นสำเร็จรูป<br>ระดับหลังคาน/พื้น: ${notes.levelsS04(fmt(v.floorLevel))}</p></div>`);
-  addList('S-05', 'รูปตัดเสาและคาน', '1:15', (C.custom ? Object.entries(COLUMNS).map(([k, c]) => rcSection(k, c)) : [rcSection('C1', COLUMNS.C1)]).concat(Object.entries(BEAMS).filter(([k]) => m.structure.beams.some((b) => b.type === k)).map(([k, b]) => rcSection(k, b))), { top: true });
+  const RC = roleCount(m), use = (k) => { const l = Object.keys(ROLE).filter((r) => RC[r]?.[k]).map((r) => ROLE[r]); return l.length ? ` (${l.join(' และ')})` : ''; };
+  addList('S-05', 'รูปตัดเสาและคาน', '1:15', (C.custom ? Object.entries(COLUMNS).map(([k, c]) => rcSection(k, c, use(k))) : [rcSection('C1', COLUMNS.C1)]).concat(Object.entries(BEAMS).filter(([k]) => m.structure.beams.some((b) => b.type === k)).map(([k, b]) => rcSection(k, b))), { top: true });
   add('S-06', notes.steelPlan === 'แปลนเสา คานระดับอะเส' ? 'แปลนคานระดับอะเส' : notes.steelPlan, '1:100', planFig(T, notes.steelPlan, { disc: 'roofbeam', ghost: 0.1 }) + `<div style="width:72mm"><h4>สัญลักษณ์</h4><ul>${notes.tie}</ul>${notes.tieAsk ? `<p class="bad">${notes.tieAsk}</p>` : ''}</div>`);
   add('S-07', 'แปลนโครงหลังคาเหล็ก', '1:100', planFig(T, 'แปลนโครงหลังคาเหล็ก', { disc: 'rafter', ghost: 0.1 }) + `<div style="width:80mm"><h4>รายการเหล็ก (สุทธิ)</h4>${table(['ส่วน', 'ยาวรวม (ม.)', 'น้ำหนัก (กก.)'], Object.entries(STEEL).map(([k, s]) => [s.name, (Q.steel[k] / s.kg).toFixed(1), Q.steel[k].toFixed(0)]))}<ul>${notes.rafter}</ul></div>`);
 
